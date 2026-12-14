@@ -1,0 +1,7 @@
+ZXing Core 3.5.3
+Copyright ZXing authors. Licensed under the Apache License, Version 2.0.
+Source: https://github.com/zxing/zxing
+Artifact: https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar
+SHA-256: 8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82
+The complete license is provided in ZXing_LICENSE.txt in this directory.
+Used for local QR decoding. No network requests, image upload or telemetry are made by this decoder.

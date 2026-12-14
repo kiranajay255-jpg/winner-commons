@@ -1,0 +1,180 @@
+package cn.winnerclub.assistant.pilot;
+
+import android.app.*;
+import android.content.*;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.text.*;
+import android.widget.*;
+import org.json.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.concurrent.*;
+
+public final class LibraryActivity extends LocalActivity {
+    private PublicLibrary library;private LinearLayout rows;private EditText search;private TextView status;
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();private boolean busy;
+    private String category="全部";
+    private DraftStore tags;
+    private JSONObject marks=new JSONObject();
+    private boolean readableMarks;
+    private String searched;
+    private java.util.Map<String,String> snippets=new java.util.HashMap<>();
+    private static final int IMPORT=31,EXPORT=32;
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);library=new PublicLibrary(this);
+        LinearLayout body=new LinearLayout(this);body.setOrientation(1);body.setPadding(24,32,24,20);
+        TextView title=new TextView(this);title.setText("资源中心");title.setTextSize(26);body.addView(title);
+        status=new TextView(this);status.setText("只收允许公开分享的资料；来源和许可是人工声明，不自动证明授权。最多100份、总量48MiB，单份16MiB。");body.addView(status);
+        search=new EditText(this);search.setSingleLine(true);search.setHint("名称、标签、来源、版本或正文关键词");body.addView(search);
+        HorizontalScrollView strip=new HorizontalScrollView(this);
+        LinearLayout categories=new LinearLayout(this);strip.addView(categories);body.addView(strip);
+        for(String name:new String[]{"全部","收藏","文档","表格","PDF","搜正文"}){
+            Button option=new Button(this);option.setText(name);option.setTextSize(14);option.setMinWidth(0);option.setMinimumWidth(0);
+            option.setOnClickListener(v->{
+                if(name.equals("搜正文")){fullText();return;}
+                category=name;searched=null;render();
+            });categories.addView(option);
+        }
+        LinearLayout actions=new LinearLayout(this);
+        Button add=new Button(this);add.setText("导入资料 / 资源包");add.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("先确认分享范围")
+            .setMessage("仅导入你有权保存并公开分享的资料，不导入保密文件、账号名单或私钥。资源包的来源/许可仍需你核验；本操作只保存到本机，不自动发布。")
+            .setNegativeButton("返回",null).setPositiveButton("确认并选文件",(d,w)->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");try{startActivityForResult(i,IMPORT);}catch(ActivityNotFoundException e){status.setText("没有可用的系统文件选择器");}}).show());actions.addView(add,new LinearLayout.LayoutParams(0,-2,1));
+        Button share=new Button(this);share.setText("另存公开资源包");share.setOnClickListener(v->new AlertDialog.Builder(this).setMessage("将当前资料站全部内容导出为公开资源包。请再次核对来源和许可；已分享副本不能远程撤回。")
+            .setNegativeButton("返回",null).setPositiveButton("选择保存位置",(d,w)->{try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE,"Winner公开资源包.zip"),EXPORT);}catch(ActivityNotFoundException e){status.setText("没有可用的保存程序");}}).show());actions.addView(share,new LinearLayout.LayoutParams(0,-2,1));body.addView(actions);
+        ScrollView scroll=new ScrollView(this);rows=new LinearLayout(this);rows.setOrientation(1);scroll.addView(rows);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){searched=null;render();}public void afterTextChanged(Editable e){}});
+        tags=new DraftStore(this,"resource-marks-v1");
+        try{
+            String data=tags.load("private");
+            if(!data.isEmpty())marks=new JSONObject(data);
+            readableMarks=true;
+        }catch(Exception e){status.setText("无法读取个人标签，已保留原数据");}
+        setContentView(body);render();
+    }
+    private String kind(JSONObject row){
+        String ext=LocalPolicy.extension(row.optString("name"));
+        return ext.equals("pdf")?"PDF":ext.equals("csv")?"表格":"文档";
+    }
+    private void fullText(){
+        String term=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        if(term.isEmpty()){status.setText("输入关键词后再点搜正文");return;}
+        work(()->{
+            java.util.Map<String,String> found=new java.util.HashMap<>();
+            JSONArray items=library.list();int skipped=0;
+            for(int i=0;i<items.length();i++){
+                JSONObject row=items.getJSONObject(i);
+                if(kind(row).equals("PDF") || row.getLong("size")>1024*1024){skipped++;continue;}
+                try(InputStream in=new FileInputStream(library.resolve(row))){
+                    String text=new String(PublicLibrary.read(in,1024*1024),StandardCharsets.UTF_8);
+                    int at=text.toLowerCase(Locale.ROOT).indexOf(term);
+                    if(at>=0)found.put(row.getString("path"),text.substring(Math.max(0,Math.min(text.length(),at)-24),
+                            Math.min(text.length(),at+70)).replaceAll("\\s+"," "));
+                }catch(IOException e){skipped++;}
+            }
+            runOnUiThread(()->{
+                if(term.equals(search.getText().toString().trim().toLowerCase(Locale.ROOT))){
+                    searched=term;snippets=found;category="全部";
+                }
+            });
+            return "正文命中 "+found.size()+" 份 · 跳过 "+skipped+" 份 PDF、超过 1 MiB 或无法核验的文件";
+        });
+    }
+    private void render(){
+        if(rows==null)return;
+        rows.removeAllViews();
+        try{
+            JSONArray items=library.list();
+            String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            int visible=0;long used=0;
+            TextView heading=new TextView(this);heading.setTextColor(0xff12685e);heading.setPadding(12,16,12,16);rows.addView(heading);
+            for(int i=items.length()-1;i>=0;i--){
+                JSONObject row=items.getJSONObject(i);used+=row.getLong("size");
+                JSONObject mark=marks.optJSONObject(row.getString("path"));
+                boolean favorite=mark!=null && mark.optBoolean("favorite");
+                if(category.equals("收藏")){if(!favorite)continue;}
+                else if(!category.equals("全部") && !kind(row).equals(category))continue;
+                String detail=row.getString("name")+"\n"+row.getString("source")+" · v"+row.getString("version");
+                if(mark!=null && !mark.optString("tags").isEmpty())detail+="\n# "+mark.optString("tags");
+                if(favorite)detail="★ "+detail;
+                if(searched!=null){
+                    String hit=snippets.get(row.getString("path"));if(hit==null)continue;
+                    detail+="\n…"+hit+"…";
+                }else if(!detail.toLowerCase(Locale.ROOT).contains(q))continue;
+                visible++;
+                Button b=new Button(this);b.setAllCaps(false);b.setGravity(android.view.Gravity.START|android.view.Gravity.CENTER_VERTICAL);
+                b.setTextColor(0xff164743);b.setText(kind(row)+"   /   "+detail);b.setOnClickListener(v->details(row));rows.addView(b);
+            }
+            heading.setText((searched==null?category:"正文")+"  ·  "+visible+" 份     本机 "+String.format(Locale.ROOT,"%.2f",used/1048576.0)+" / 48 MiB");
+            if(visible==0){TextView empty=new TextView(this);empty.setText("没有匹配资料。可切换分类或导入公开资源包。");rows.addView(empty);}
+        }catch(Exception e){status.setText("资料目录无法读取，已保留原内容。请勿删除数据来排查。");}
+    }
+    private interface Work {String run()throws Exception;}
+    private void work(Work work){if(busy){status.setText("正在处理，请稍候");return;}busy=true;status.setText("正在处理本机资料…");worker.execute(()->{String message;try{message=work.run();}catch(Exception e){message=e.getMessage()==null?"操作未完成，原目录已保留":e.getMessage();}final String result=message;runOnUiThread(()->{busy=false;if(!isDestroyed()){status.setText(result);render();}});});}
+    private void details(JSONObject row){
+        try{
+            String path=row.getString("path");
+            JSONObject current=marks.optJSONObject(path);
+            LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(32,12,32,12);
+            CheckBox favorite=new CheckBox(this);favorite.setText("收藏此版本");
+            favorite.setChecked(current!=null && current.optBoolean("favorite"));box.addView(favorite);
+            EditText tagsField=new EditText(this);tagsField.setHint("个人标签，用空格分隔");
+            tagsField.setSingleLine(true);tagsField.setSaveEnabled(false);
+            tagsField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});
+            if(current!=null)tagsField.setText(current.optString("tags"));box.addView(tagsField);
+            JSONArray items=library.list();
+            java.util.List<JSONObject> versions=new java.util.ArrayList<>();
+            for(int i=items.length()-1;i>=0;i--){
+                JSONObject v=items.getJSONObject(i);
+                if(v.optString("name").equals(row.optString("name")))versions.add(v);
+            }
+            Button history=new Button(this);history.setText("同名版本 · "+versions.size()+" 份");
+            history.setOnClickListener(x->{
+                String[] titles=new String[versions.size()];
+                for(int i=0;i<titles.length;i++){
+                    JSONObject v=versions.get(i);
+                    titles[i]=v.optString("version")+"  ·  "+v.optLong("size")+" 字节\n"+v.optString("source");
+                }
+                new AlertDialog.Builder(this).setTitle("已保存版本 · 最近导入在前")
+                    .setItems(titles,(d,i)->inspect(versions.get(i))).setNegativeButton("返回",null).show();
+            });box.addView(history);
+            Button info=new Button(this);info.setText("来源、许可与移除");info.setOnClickListener(x->inspect(row));box.addView(info);
+            new AlertDialog.Builder(this).setTitle(row.optString("name")).setView(box)
+                .setPositiveButton("保存标记",(d,w)->{
+                    if(!readableMarks){status.setText("标记不可用，请检查本机存储");return;}
+                    try{
+                        JSONObject next=new JSONObject(marks.toString());
+                        String value=tagsField.getText().toString().trim().replaceAll("\\s+"," ");
+                        if(!favorite.isChecked() && value.isEmpty())next.remove(path);
+                        else next.put(path,new JSONObject().put("favorite",favorite.isChecked()).put("tags",value));
+                        tags.save("private",next.toString());marks=next;
+                        status.setText("已保存在本机，标记不随公开资源包分享");render();
+                    }catch(Exception e){status.setText("保存失败，原标记已保留");}
+                }).setNeutralButton("核验并阅读",(d,w)->read(row)).setNegativeButton("返回",null).show();
+        }catch(Exception e){status.setText("资源信息无法读取");}
+    }
+    private void inspect(JSONObject row){try{new AlertDialog.Builder(this).setTitle(row.getString("name")).setMessage("来源："+row.getString("source")+"\n许可："+row.getString("rights")+"\n版本："+row.getString("version")+"\n大小："+row.getLong("size")+" 字节\nSHA-256："+row.getString("sha256"))
+        .setNegativeButton("返回",null).setNeutralButton("从本机移除",(d,w)->new AlertDialog.Builder(this).setMessage("移除这份本机资料？不会撤回已导出的副本。")
+            .setNegativeButton("保留",null).setPositiveButton("移除",(a,b)->work(()->{library.removeVersion(row.getString("path"));
+                if(readableMarks){marks.remove(row.getString("path"));tags.save("private",marks.toString());}
+                return "已从本机资料站移除";})).show())
+        .setPositiveButton("核验并阅读",(d,w)->read(row)).show();}catch(Exception e){status.setText("条目格式异常");}}
+    private void read(JSONObject row){work(()->{File file=library.resolve(row);if(row.getString("name").toLowerCase(Locale.ROOT).endsWith(".pdf")){
+            Uri uri=new Uri.Builder().scheme("content").authority(getPackageName()+".files").appendPath("public").appendPath(file.getName()).appendQueryParameter("name",row.getString("name")).build();
+            runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(ActivityNotFoundException e){status.setText("手机没有PDF阅读器；资料仍已保存，可导出后阅读。");}});return "文件哈希已核验，使用系统PDF阅读器打开";
+        }if(file.length()>1024*1024)throw new IOException("纯文本预览限1MiB；资料仍在本机，可另存资源包后用其他阅读器查看");byte[] data;try(InputStream in=new FileInputStream(file)){data=PublicLibrary.read(in,1024*1024);}String text=new String(data,StandardCharsets.UTF_8);
+        runOnUiThread(()->{TextView content=new TextView(this);content.setText(text);content.setTextIsSelectable(true);content.setPadding(24,16,24,16);ScrollView scroll=new ScrollView(this);scroll.addView(content);new AlertDialog.Builder(this).setTitle(row.optString("name")).setView(scroll).setPositiveButton("关闭",null).show();});return "已核验并按纯文本显示（不执行HTML/脚本）";});}
+    private String name(Uri uri){try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())return LocalPolicy.filename(c.getString(0));}catch(Exception ignored){}return "资料.txt";}
+    @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();if(!"content".equals(uri.getScheme())){status.setText("仅支持系统文件选择器提供的内容");return;}
+        if(request==EXPORT){work(()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"w")){if(out==null)throw new IOException("无法写入保存位置");library.exportPack(out);}return "资源包已保存，请自行决定是否分享；没有自动发送给任何人";});return;}
+        if(request!=IMPORT)return;String filename=name(uri);
+        if(filename.toLowerCase(Locale.ROOT).endsWith(".zip")){work(()->{File temp=File.createTempFile("public-pack-",".zip",getCacheDir());try{try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(temp)){out.write(PublicLibrary.read(in,LocalPolicy.MAX_PACK+1024*1024));}int added=library.importPack(temp);return "校验通过，新导入 "+added+" 份公开资料；已有相同版本不重复";}finally{temp.delete();}});return;}
+        if(!LocalPolicy.readable(filename)){status.setText("只支持TXT、MD、CSV、PDF和Winner公开资源ZIP包");return;}
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(24,12,24,12);EditText source=new EditText(this);source.setHint("作者、出处或整理来源（必填）");form.addView(source);EditText rights=new EditText(this);rights.setHint("允许公开分享的依据或许可（必填）");form.addView(rights);
+        new AlertDialog.Builder(this).setTitle(filename).setView(form).setNegativeButton("取消",null).setPositiveButton("保存公开资料",(d,w)->{String s=source.getText().toString(),r=rights.getText().toString();work(()->{byte[] bytes;try(InputStream in=getContentResolver().openInputStream(uri)){bytes=PublicLibrary.read(in,LocalPolicy.MAX_FILE);}library.add(filename,bytes,s,r);return "已保存并记录来源与内容校验值";});}).show();
+    }
+    @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
+}

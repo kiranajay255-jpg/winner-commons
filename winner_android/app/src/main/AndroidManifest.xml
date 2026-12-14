@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.winnerclub.assistant.pilot" android:versionCode="13" android:versionName="0.12.0-pilot">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <application android:label="@string/app_name" android:icon="@drawable/ic_winner" android:theme="@style/WinnerTheme" android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/network_security_config" android:debuggable="false" android:supportsRtl="true">
+        <activity android:name=".LocalHubActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".ClubActivity" android:process=":club" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="keyboardHidden|orientation|screenSize" />
+        <activity android:name=".LibraryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".DraftActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".OfflineWorkspaceActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".OfflineActivity" android:exported="false" android:configChanges="keyboardHidden|orientation|screenSize" />
+        <activity android:name=".DownloadsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".PairedHostsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ScanActivity" android:exported="false" />
+        <service android:name=".PickerService" android:exported="false" android:foregroundServiceType="shortService" />
+        <service android:name=".PickerService$Host" android:process=":club" android:exported="false" android:foregroundServiceType="shortService" />
+        <service android:name=".ReminderJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+        <provider android:name=".LocalFileProvider" android:authorities="cn.winnerclub.assistant.pilot.files" android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>

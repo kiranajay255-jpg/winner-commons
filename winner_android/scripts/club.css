@@ -1,0 +1,33 @@
+body { background:#f1f5f4!important; color:#132f39; }
+.login-container {background:radial-gradient(ellipse at top right,#197f77,transparent 58%),linear-gradient(155deg,#0a3445,#104f51)!important;min-height:100dvh!important}
+.login-box {border-radius:25px!important;padding:28px 22px!important;box-shadow:0 15px 44px #002d3240!important}
+.login-box h2 {font-size:22px!important;line-height:1.4;color:#0d524e!important}
+.login-box input {min-height:46px;font-size:16px!important;border-radius:12px!important}
+.header {background:linear-gradient(120deg,#133a48,#117769)!important;flex-wrap:wrap;gap:10px}
+.header h1 {white-space:normal!important}
+.btn-primary,.login-box .btn {background:#106d61!important;border-radius:10px!important}
+.nav {display:flex!important;overflow-x:auto!important;flex-wrap:nowrap!important;padding:0 8px!important;scrollbar-width:none}
+.nav-item {flex:0 0 auto;min-height:44px}
+.nav-item.active {color:#106d61!important;border-color:#106d61!important}
+.card,.stat-card {border-radius:16px!important;box-shadow:0 3px 12px #113a4710!important;max-width:100%}
+@media(max-width:650px){
+  .container {padding:12px!important}
+  .card {padding:14px!important;overflow-x:auto}
+  .stats-grid {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  .stat-card {padding:12px!important;overflow-wrap:anywhere}
+  .modal-content {max-width:95vw!important;max-height:85dvh!important;overflow:auto}
+  .form-row {display:flex!important;flex-wrap:wrap!important}
+  .form-group {min-width:0;max-width:100%}
+  input,textarea,select {max-width:100%;font-size:16px!important}
+  .btn {min-height:38px}
+  .header {padding:14px!important}
+  .header .user-info {flex-wrap:wrap}
+}
+
+.nav {position:sticky;top:0;z-index:50;align-items:center}
+.club-menu {position:sticky;left:0;flex:none;min-height:42px;padding:0 12px;background:#125d56;color:white;border:none;border-radius:12px;font-weight:600;box-shadow:5px 0 8px #fff}
+.nav.club-open {display:grid!important;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px;max-height:55vh;overflow:auto!important;padding:10px!important;box-shadow:0 12px 18px #183b4426}
+.club-open .nav-item {background:#eff7f5;border-radius:10px;white-space:normal;overflow-wrap:anywhere;display:flex;align-items:center;justify-content:center;text-align:center;padding:8px}
+.club-open .nav-item.active {background:#d7f1e9}
+.modal-content {border-radius:18px!important}
+.modal-footer {position:sticky;bottom:0;background:white;flex-wrap:wrap}

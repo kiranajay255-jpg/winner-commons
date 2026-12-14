@@ -1,0 +1,31 @@
+# Winner Commons
+
+[中文](README.md) · [Project history](docs/history.md) · [Contributing](CONTRIBUTING.md)
+
+A local workspace for student clubs, labs and small teams that need to keep projects moving as people rotate out. Connect a project to its owner, next deliverable, review criteria and competition deadline. Keep evidence for decisions and point adjustments. Retrieve approved knowledge before drafting an answer.
+
+![Project cards in the synthetic studio](docs/assets/projects.png)
+
+## Try it locally
+
+Use Python 3.12. Extract the source, open its root in a terminal and run the following on macOS or Linux.
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python run.py --demo
+```
+
+On Windows use `python -m venv .venv`, then replace `.venv/bin/python` with `.\.venv\Scripts\python.exe`. Open http://127.0.0.1:8080/ and sign in as `admin` using the random password printed in the terminal. Keep it private. The interface is primarily in Chinese.
+
+Open **项目管理** (Projects) and locate **纸桥实验室** (Paper Bridge Lab). Under **任务与工单** (Tasks and tickets), check the acceptance criteria for the load test. **比赛管理** shows a synthetic competition. Stop with Ctrl+C. Demo records are temporary. Omit `--demo` to create a persistent, empty workspace under `~/.winner-commons`. Set `COMMONS_HOME` to a separate empty directory to keep organizations apart.
+
+## Scope and trust
+
+The reference entry point runs on loopback. Keep it off the public internet. Database files, logs and exports may contain private data. Do not commit them. The demo clears external model settings. For a persistent workspace, enable a compatible service only after reviewing data sharing, using the three `COMMONS_AI_*` variables in [.env.example](.env.example). The example file is not loaded automatically.
+
+The Python and SQLite application lives in [winner_agent_mvp](winner_agent_mvp). [Android](winner_android) includes local operations and peer collaboration. The [Swift prototype](winner_ios) covers temporary rooms only. The [public site template](winner-official-demo) is independent of the private workspace. No production databases, original deployment history, photos or signing keys are included.
+
+Winner Commons grew out of real organizational needs at Winner 青创社. It was developed collaboratively by @kiranajay255-jpg and @LingXianKe. OpenAI GPT assisted with design, implementation, testing, troubleshooting and documentation. The runtime does not require a GPT account.
+
+[Runbook](docs/start.md) · [Governance playbook](docs/practice.md) · [Architecture](docs/development.md) · [Mobile builds](docs/mobile.md) · [Security](SECURITY.md) · [Licensing](THIRD_PARTY.md)

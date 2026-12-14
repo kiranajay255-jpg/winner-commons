@@ -1,0 +1,641 @@
+package cn.winnerclub.assistant.pilot;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
+import com.chaquo.python.*;
+import com.chaquo.python.android.AndroidPlatform;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.zip.*;
+import org.json.JSONObject;
+
+/** Separate process: locking destroys Python sessions and the in-memory SQLite database. */
+public final class ClubActivity extends LocalActivity {
+    private static final String ORIGIN = "https://club.winner.invalid";
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private ClubVault vault;
+    private WebView web;
+    private TextView status;
+    private PyObject engine;
+    private Uri incoming;
+    private File root;
+    private boolean busy, picking, autoCheck, checking;
+    private String lastExportKey;
+    private volatile boolean failed;
+
+    private int dp(int n) { return (int)(n * getResources().getDisplayMetrics().density + .5); }
+    private TextView label(String text, int size) {
+        TextView v = new TextView(this);
+        v.setText(text);
+        v.setTextSize(size);
+        v.setTextColor(Color.rgb(22, 48, 65));
+        v.setPadding(0, dp(8), 0, dp(8));
+        return v;
+    }
+    private Button action(String title, Runnable run) {
+        Button b = new Button(this);
+        b.setText(title);
+        b.setAllCaps(false);
+        b.setTextColor(0xff105e58);
+        b.setTextSize(15);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(6),dp(8),dp(6),dp(8));
+        b.setBackgroundResource(android.R.drawable.list_selector_background);
+        b.setOnClickListener(v -> run.run());
+        return b;
+    }
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (android.os.Build.VERSION.SDK_INT >= 28) WebView.setDataDirectorySuffix("winner_club");
+        renderLock(getPreferences(0).getBoolean("lastPc",false));
+    }
+
+    private void renderLock(boolean pc) {
+        incoming = null;
+        vault = new ClubVault(this, pc);
+        lastExportKey = pc ? "pcExport" : "localExport";
+        root = new File(getFilesDir(), "club-runtime-13");
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(38), dp(22), dp(30));
+        scroll.setBackgroundColor(0xfff3f7f7);
+        scroll.addView(box);
+        box.addView(label("WINNER    /    本机管理室", 13));
+        box.addView(label(pc ? "电脑同步库" : "手机独立库", 30));
+        box.addView(label(vault.exists() ? "输入本机库口令解锁，随后用业务账号登录。" :
+                pc ? "请先选择电脑导出的加密包，输入两遍交换口令。登录沿用原账号密码。" :
+                "新建后管理员为 admin，初始密码同库口令。已有电脑账号请切换到电脑同步库。", 16));
+        EditText secret = new EditText(this);
+        secret.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        secret.setHint("至少 12 位，包含英文字母和数字");
+        secret.setSaveEnabled(false);
+        box.addView(secret);
+        EditText repeat = new EditText(this);
+        repeat.setInputType(secret.getInputType());
+        repeat.setHint("确认新口令");
+        repeat.setSaveEnabled(false);
+        if (!vault.exists()) box.addView(repeat);
+        status = label("口令无法找回。换机或清除应用前，请先导出加密包。", 14);
+        CheckBox auto = new CheckBox(this);
+        auto.setText("解锁后自动联网核对赛事官网（每项每天一次）");
+        String setting = pc ? "pcRefresh" : "localRefresh";
+        auto.setChecked(getPreferences(0).getBoolean(setting, false));
+        box.addView(auto);
+        if (vault.exists()) {
+            long last = getPreferences(0).getLong(lastExportKey,0);
+            String when = last == 0 ? "尚未导出" : "上次导出 " + android.text.format.DateFormat.format("yyyy-MM-dd HH:mm",last);
+            box.addView(label(when + (System.currentTimeMillis()-last >= 604800000L ?
+                    (pc ? " · 建议本周同步，回传前请先预检" : " · 建议本周备份") : ""),14));
+        }
+        Button open = action(vault.exists() ? "解锁本机库" : "创建或打开本机库", () -> {
+            String password = secret.getText().toString();
+            if (!password.matches("(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{12,64}")) {
+                status.setText("请输入 12–64 位英文字母与数字组合");
+                return;
+            }
+            if (!vault.exists() && !password.equals(repeat.getText().toString())) {
+                status.setText("两次口令不一致");
+                return;
+            }
+            if (busy) return;
+            if (pc && !vault.exists() && incoming == null) {
+                status.setText("请先选择电脑导出的加密包");
+                return;
+            }
+            autoCheck = auto.isChecked();
+            getPreferences(0).edit().putBoolean(setting,autoCheck).apply();
+            busy = true;
+            secret.setText("");
+            repeat.setText("");
+            status.setText("正在核对口令并启动本机平台…");
+            worker.execute(() -> unlock(password,pc));
+        });
+        primary(open);
+        open.setTextColor(Color.WHITE);
+        box.addView(open);
+        box.addView(action(pc ? "选择电脑导出的加密包" : "恢复手机独立库备份", () -> {
+            if (busy) return;
+            Runnable pick = () -> {
+                picking = true;
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+                        .addCategory(Intent.CATEGORY_OPENABLE), 71);
+            };
+            if (!vault.exists()) pick.run();
+            else new AlertDialog.Builder(this).setTitle("用所选备份替换当前库？")
+                    .setMessage("请先导出手机加密包。未传回电脑的修改会被替换。只接受同一主机和相同口令。")
+                    .setNegativeButton("取消", null).setPositiveButton("继续选文件", (d,w) -> pick.run()).show();
+        }));
+        box.addView(action(pc ? "切换到手机独立库" : "已有电脑账号 · 切换到电脑同步库", () -> {
+            if (!busy) renderLock(!pc);
+        }));
+        if (vault.hasBackup()) box.addView(action("导出上次无线同步前的副本", () -> {
+            if (busy) return;
+            picking = true;
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream")
+                    .putExtra(Intent.EXTRA_TITLE,"Winner-before-"+System.currentTimeMillis()+".winnerphone"),73);
+        }));
+        box.addView(status);
+        setContentView(scroll);
+    }
+
+    private void unlock(String password, boolean pcSlot) {
+        try {
+            String saved;
+            try (InputStream in = incoming == null ? null : getContentResolver().openInputStream(incoming)) {
+                if (incoming != null && in == null) throw new IOException();
+                saved = vault.unlock(password, in);
+            }
+            unpack();
+            if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
+            engine = Python.getInstance().getModule("phone_engine");
+            String initial = engine.callAttr("start", root.getAbsolutePath(), password, saved).toString();
+            if (new JSONObject(initial).getString("base").isEmpty() == pcSlot) throw new IOException();
+            vault.save(initial);
+            lastSaved = initial;
+            getPreferences(0).edit().putBoolean("lastPc",pcSlot).apply();
+            runOnUiThread(this::showClub);
+        } catch (Throwable error) {
+            android.util.Log.e("WinnerClub", "startup " + error.getClass().getSimpleName());
+
+            runOnUiThread(() -> {
+                busy = engine != null;
+                status.setText(busy ? "本机引擎未就绪，请返回首页重试。原加密包已保留。" : "无法打开，请检查口令和文件，或返回首页重试。");
+            });
+        }
+    }
+
+    private void unpack() throws IOException {
+        try (ZipInputStream zip = new ZipInputStream(getAssets().open("club.zip"))) {
+            ZipEntry entry;
+            byte[] buffer = new byte[32768];
+            while ((entry = zip.getNextEntry()) != null) {
+                File file = new File(root, entry.getName());
+                if (!file.getCanonicalPath().startsWith(root.getCanonicalPath() + "/")) throw new IOException();
+                file.getParentFile().mkdirs();
+                try (FileOutputStream out = new FileOutputStream(file)) {
+                    int count;
+                    while ((count = zip.read(buffer)) > 0) out.write(buffer, 0, count);
+                }
+            }
+        }
+    }
+
+    private WebResourceResponse asset(Uri uri) {
+        try {
+            if (!ORIGIN.equals(uri.getScheme() + "://" + uri.getAuthority())) throw new IOException();
+            String path = uri.getPath();
+            if (path.equals("/")) path = "/index.html";
+            if (path.startsWith("/web/")) path = path.substring(4);
+            File dir = new File(root, "v2.0");
+            File file = new File(dir, path.substring(1));
+            if (!file.getCanonicalPath().startsWith(dir.getCanonicalPath() + "/")) throw new IOException();
+            String ext = path.substring(path.lastIndexOf('.') + 1);
+            String type = ext.equals("js") ? "text/javascript" : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            if (type == null) throw new IOException();
+            return new WebResourceResponse(type,"UTF-8",200,"OK",
+                    Collections.singletonMap("Cache-Control","no-store"),new FileInputStream(file));
+        } catch (Exception e) {
+            return new WebResourceResponse("text/plain","UTF-8",403,"Blocked", Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
+        }
+    }
+
+    private boolean syncing;
+    private AlertDialog progress;
+
+    private Set<String> addresses(){
+        java.util.Set<String> addresses = new LinkedHashSet<>();
+        try {
+            android.net.ConnectivityManager networks = (android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+            for (android.net.Network net : networks.getAllNetworks()) {
+                android.net.NetworkCapabilities caps = networks.getNetworkCapabilities(net);
+                android.net.LinkProperties props = networks.getLinkProperties(net);
+                if (caps == null || props == null || !(caps.hasTransport(1) || caps.hasTransport(3))) continue;
+                for (android.net.LinkAddress address : props.getLinkAddresses()) {
+                    String ip = address.getAddress().getHostAddress();
+                    if (privateAddress(ip)) addresses.add(ip);
+                }
+            }
+        } catch (Exception ignored) {}
+        return addresses;
+    }
+
+    private void wireMenu() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(12), dp(20), dp(18));
+        content.addView(label("无线同步", 24));
+        content.addView(label("两端须持有同一管理库和口令。请先保存表单。只同步业务记录与公开论坛，同一条记录有分歧时两边都保留。", 14));
+        String last = getPreferences(0).getString(lastExportKey+"result","尚未同步");
+        content.addView(label(last,14));
+        EditText target = new EditText(this);
+        target.setSingleLine(true);
+        target.setInputType(InputType.TYPE_CLASS_PHONE);
+        target.setHint("对方显示的 Wi-Fi 地址");
+        target.setText(getPreferences(0).getString(lastExportKey+"peer",""));
+        content.addView(target);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content);
+        AlertDialog menu = new AlertDialog.Builder(this).setView(scroll).setNegativeButton("关闭",null).create();
+        Button send = action("立即双向同步", () -> {
+            String ip = target.getText().toString().trim();
+            if (!privateAddress(ip)) { target.setError("请输入局域网 IPv4 地址"); return; }
+            menu.dismiss();
+            beginWire(ip,false);
+        });
+        primary(send);
+        content.addView(send);
+        content.addView(action("扫码连接同库手机",()->{
+            menu.dismiss();
+            picking=true;
+            startActivityForResult(new Intent(this,ScanActivity.class).putExtra("prefix","winnersync://"),91);
+        }));
+        content.addView(label("另一台手机也可以接收",17));
+        content.addView(label("在本机开启 90 秒接收窗口，仅允许一台同库管理设备接入。请保持页面打开。",14));
+        Set<String> addresses=addresses();
+        if (addresses.isEmpty()) content.addView(label("未检测到可用的 Wi-Fi 地址，请检查网络后再打开。",14));
+        for (String ip : addresses) content.addView(action("本机接收  ·  "+ip, () -> {
+            menu.dismiss();
+            beginWire(ip,true);
+        }));
+        content.addView(action("资料速览 · 项目 / 比赛 / 成员",()->{ menu.dismiss(); openRoom(null); }));
+        menu.show();
+    }
+
+    private void openRoom(String address){
+        web.evaluateJavascript("localStorage.getItem('token') || ''",raw->{
+            worker.execute(()->{
+                try {
+                    String token=new org.json.JSONArray("["+raw+"]").getString(0);
+                    JSONObject rows=new JSONObject(engine.callAttr("catalog",token).toString());
+                    runOnUiThread(()->{
+                        if(isFinishing() || room!=null || circle!=null)return;
+                        if(address!=null && address.startsWith("circle:")){
+                            circle=new CirclePanel(this);
+                            circle.host(address.substring(7),rows,(group,device,req)->worker.submit(()->{
+                                if(failed || isFinishing())throw new IOException();
+                                JSONObject response=new JSONObject(engine.callAttr("circle_jobs",token,group,device,req.toString()).toString());
+                                if(response.optBoolean("saved"))persist();
+                                return response;
+                            }).get(7,TimeUnit.SECONDS));
+                            return;
+                        }
+                        if(address==null)RoomPanel.directory(this,rows.optJSONArray("社长"));
+                        else {
+                            room=new RoomPanel(this,rows);
+                            room.host(address);
+                        }
+                    });
+                } catch(Exception e) {runOnUiThread(()->Toast.makeText(this,"请先使用社长账号登录",Toast.LENGTH_LONG).show());}
+            });
+        });
+    }
+
+    private void desk(){
+        web.evaluateJavascript("localStorage.getItem('token') || ''",raw->{
+            new SmartDesk(this,(op,arg,done)->worker.execute(()->{
+                try{
+                    if(failed)throw new IOException();
+                    String token=new org.json.JSONArray("["+raw+"]").getString(0);
+                    JSONObject data=new JSONObject(engine.callAttr("desk",token,op,arg).toString());
+                    if(data.optBoolean("saved"))persist();
+                    runOnUiThread(()->{if(!isFinishing())done.accept(data);});
+                }catch(Exception e){runOnUiThread(()->{if(!isFinishing())done.accept(null);});}
+            })).open();
+        });
+    }
+
+    private void roomOptions(){
+        LinearLayout choices=new LinearLayout(this);
+        choices.setOrientation(LinearLayout.VERTICAL);
+        choices.setPadding(dp(18),dp(12),dp(18),dp(8));
+        choices.addView(label("临时房间仅本场保留。固定群在本机加密保存最近 120 条文字，已授权设备可重连。成员看比赛、已发布通知的标题，部长另可看项目与成员名录。请核对内容后再授权。",15));
+        AlertDialog pick=new AlertDialog.Builder(this).setTitle("协作室").setView(choices).setNegativeButton("取消",null).create();
+        choices.addView(action("智能工作台 · 小Win",()->{pick.dismiss();desk();}));
+        choices.addView(action("预览资料",()->{pick.dismiss();openRoom(null);}));
+        Set<String> networks=addresses();
+        if(networks.isEmpty())choices.addView(label("请先连接 Wi-Fi",14));
+        for(String ip:networks)choices.addView(action("开启房间  ·  "+ip,()->{pick.dismiss();openRoom(ip);}));
+        for(String ip:networks)choices.addView(action("开启固定群  ·  "+ip,()->{pick.dismiss();openRoom("circle:"+ip);}));
+        pick.show();
+    }
+
+    private boolean privateAddress(String value) {
+        if (value == null || !android.util.Patterns.IP_ADDRESS.matcher(value).matches() || value.contains(":")) return false;
+        try { return java.net.InetAddress.getByName(value).isSiteLocalAddress(); }
+        catch (Exception e) { return false; }
+    }
+
+    private void beginWire(String address, boolean receive) {
+        if (syncing || failed) return;
+        syncing = true;
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(receive ? "开启接收" : "正在双向同步")
+                .setMessage("正在核对登录身份和本地记录…").setCancelable(false)
+                .setNegativeButton(receive ? "停止等待" : "同步中",null);
+        if(receive){
+            ImageView qr=new ImageView(this);
+            qr.setImageBitmap(RoomPanel.qrImage("winnersync://"+address));
+            qr.setAdjustViewBounds(true); qr.setMaxHeight(dp(190));
+            builder.setView(qr);
+        }
+        progress=builder.show();
+        Button cancel = progress.getButton(AlertDialog.BUTTON_NEGATIVE);
+        cancel.setEnabled(false);
+        cancel.setOnClickListener(v -> {
+            cancel.setEnabled(false);
+            new Thread(() -> engine.callAttr("cancel_receive")).start();
+        });
+        web.evaluateJavascript("localStorage.getItem('token') || ''", raw -> {
+            String token;
+            try { token = new org.json.JSONArray("["+raw+"]").getString(0); }
+            catch (Exception e) { token = ""; }
+            final String credential = token;
+            worker.execute(() -> {
+                try {
+                    persist();
+                    String response = engine.callAttr("wireless",address,receive,credential,new WireSink(address)).toString();
+                    JSONObject result = new JSONObject(response);
+                    runOnUiThread(() -> finishWire(address,receive,result));
+                } catch (Exception e) { runOnUiThread(() -> finishWire(address,receive,null)); }
+            });
+        });
+    }
+
+    public final class WireSink {
+        private final String address;
+        WireSink(String ip) { address = ip; }
+        public void ready() {
+            runOnUiThread(() -> {
+                if (!isFinishing() && progress != null) {
+                    progress.setMessage("请用另一台管理手机扫码，或填写\n\n"+address+"\n\n点「立即双向同步」。90 秒内有效。");
+                    progress.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
+                }
+            });
+        }
+        public void store(String document) throws IOException {
+            if (isFinishing() || failed) throw new IOException();
+            if (!document.equals(lastSaved)) vault.saveWithBackup(document);
+            lastSaved = document;
+        }
+    }
+
+    private void finishWire(String address, boolean receive, JSONObject result) {
+        syncing = false;
+        if (isFinishing()) return;
+        progress.dismiss();
+        progress = null;
+        String title = "同步未确认";
+        String detail = "请核对两端数据后重试";
+        if (result != null && result.has("error")) detail = result.optString("error");
+        else if (result != null) {
+            int conflicts = result.optInt("conflicts");
+            title = conflicts == 0 ? "同步完成" : "已跳过冲突记录";
+            detail = "发送 "+result.optInt("sent")+"  ·  接收 "+result.optInt("received")+"  ·  冲突 "+conflicts;
+            SharedPreferences.Editor prefs = getPreferences(0).edit();
+            if (!receive) prefs.putString(lastExportKey+"peer",address);
+            prefs.putString(lastExportKey+"result",android.text.format.DateFormat.format("MM-dd HH:mm",System.currentTimeMillis())+"  "+detail).apply();
+            if (conflicts > 0) {
+                detail += "\n\n请核对以下记录（最多 8 条），勿直接用整库替换。论坛有冲突时整组帖子暂缓同步。";
+                org.json.JSONArray items = result.optJSONArray("items");
+                for (int i=0; items != null && i<items.length(); i++) detail+="\n"+items.optString(i);
+            }
+            if (result.optInt("received") > 0) web.evaluateJavascript("document.querySelector('.nav-item.active')?.click()",null);
+        }
+        AlertDialog.Builder summary=new AlertDialog.Builder(this).setTitle(title).setMessage(detail).setPositiveButton("完成",null);
+        if(result!=null && result.has("review"))summary.setNeutralButton("逐条核对",(d,w)->review(result.optJSONArray("review"),0));
+        summary.show();
+    }
+
+    private void review(org.json.JSONArray entries,int i){
+        if(i>=entries.length() || isFinishing())return;
+        new AlertDialog.Builder(this).setTitle("冲突核对  "+(i+1)+" / "+entries.length())
+            .setMessage("按整条记录选择。仅在本机保存，再次同步后才会传给对方。长字段可能截断。\n\n"+entries.optString(i))
+            .setPositiveButton("用对方版本",(d,w)->choose(entries,i,true))
+            .setNegativeButton("用本机版本",(d,w)->choose(entries,i,false))
+            .setNeutralButton("暂缓",(d,w)->review(entries,i+1)).show();
+    }
+
+    private void choose(org.json.JSONArray entries,int i,boolean remote){
+        web.evaluateJavascript("localStorage.getItem('token') || ''",raw->worker.execute(()->{
+            try{
+                String token=new org.json.JSONArray("["+raw+"]").getString(0);
+                engine.callAttr("resolve_review",token,i,remote,new WireSink(""));
+                runOnUiThread(()->{
+                    if(web==null)return;
+                    web.evaluateJavascript("document.querySelector('.nav-item.active')?.click()",null);
+                    Toast.makeText(this,"已保存选择，请再次同步",Toast.LENGTH_SHORT).show();
+                    review(entries,i+1);
+                });
+            }catch(Exception e){runOnUiThread(()->Toast.makeText(this,"未能保存，请重新登录并同步",Toast.LENGTH_LONG).show());}
+        }));
+    }
+
+    private void primary(Button b) {
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xff12675e,0xff128577});
+        bg.setCornerRadius(dp(14));
+        b.setBackground(bg);
+        b.setTextColor(Color.WHITE);
+    }
+
+    private void showClub() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout bar = new LinearLayout(this);
+        box.addView(bar);
+        bar.setPadding(dp(4),dp(4),dp(4),dp(4));
+        bar.setBackgroundColor(0xfff3f8f7);
+        bar.addView(action("锁定",this::finish),new LinearLayout.LayoutParams(0,-2,0.8f));
+        bar.addView(action("协作室",this::roomOptions),new LinearLayout.LayoutParams(0,-2,1.1f));
+        Button sync = action("无线同步",this::wireMenu);
+        primary(sync);
+        bar.addView(sync,new LinearLayout.LayoutParams(0,-2,1.4f));
+        bar.addView(action("查赛事",() -> checkSources(false)),new LinearLayout.LayoutParams(0,-2,1));
+        bar.addView(action("导出", () -> {
+            picking = true;
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream")
+                    .putExtra(Intent.EXTRA_TITLE, "Winner-"+System.currentTimeMillis()+".winnerphone"),72);
+        }),new LinearLayout.LayoutParams(0,-2,0.8f));
+        web = new WebView(this);
+        WebSettings settings = web.getSettings();
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setJavaScriptEnabled(true);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        settings.setBlockNetworkLoads(true);
+        settings.setSaveFormData(false);
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) { return true; }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+                return asset(req.getUrl());
+            }
+        });
+        web.addJavascriptInterface(new Bridge(), "WinnerLocal");
+        box.addView(web,new LinearLayout.LayoutParams(-1,0,1));
+        dock = new LinearLayout(this);
+        dock.setVisibility(View.GONE);
+        dock.setBackgroundColor(Color.WHITE);
+        dock.setPadding(dp(4),dp(3),dp(4),dp(3));
+        String[] titles = {"总览","项目","比赛","待办","论坛"};
+        for (int i=0;i<titles.length;i++) {
+            final String route = routes[i];
+            Button tab = action(titles[i], () -> web.evaluateJavascript("window.clubNavigate('"+route+"')",null));
+            dock.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        dock.addView(action("智能台",this::desk),new LinearLayout.LayoutParams(0,-2,1.2f));
+        box.addView(dock);
+        setContentView(box);
+        web.loadUrl(ORIGIN + "/");
+        if (autoCheck) checkSources(true);
+    }
+
+    private LinearLayout dock;
+    private final String[] routes = {"dashboard","projects","competitions","todos","community"};
+    private final class Bridge {
+        @JavascriptInterface public void navigation(String page) {
+            runOnUiThread(() -> {
+                if (web == null || dock == null) return;
+                dock.setVisibility(page.isEmpty() ? View.GONE : View.VISIBLE);
+                for (int i=0;i<routes.length;i++) {
+                    Button button = (Button)dock.getChildAt(i);
+                    if (routes[i].equals(page)) primary(button);
+                    else {
+                        button.setBackgroundResource(android.R.drawable.list_selector_background);
+                        button.setTextColor(0xff365d61);
+                    }
+                }
+            });
+        }
+        @JavascriptInterface public void send(int id, String method, String path, String auth, String type, String payload) {
+            worker.execute(() -> {
+                String answer = "null";
+                try {
+                    if (failed) throw new IOException();
+                    answer = engine.callAttr("request",method,path,auth,type,payload).toString();
+                    if (method.equals("POST") || method.equals("GET")) {
+                        persist();
+                    }
+                } catch (Exception e) { answer = "null"; }
+                String script = "window.clubReply(" + id + "," + answer + ")";
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(script,null); });
+            });
+        }
+    }
+
+    private String lastSaved;
+    private void persist() throws Exception {
+        String next = engine.callAttr("export_data").toString();
+        if (!next.equals(lastSaved)) {
+            try { vault.save(next); lastSaved = next; }
+            catch (Exception e) {
+                failed = true;
+                runOnUiThread(() -> new AlertDialog.Builder(this).setMessage("加密保存失败，已暂停操作。请检查可用空间后重新打开并核对记录。")
+                        .setPositiveButton("锁定",(d,w) -> finish()).setCancelable(false).show());
+                throw e;
+            }
+        }
+    }
+
+    private void checkSources(boolean automatic) {
+        if (checking) {
+            Toast.makeText(this,"核对中，请稍后再查看",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        checking = true;
+        if (!automatic)
+        Toast.makeText(this,"正在检查赛事官网，单次最多 3 项",Toast.LENGTH_SHORT).show();
+        worker.execute(() -> {
+            try {
+                String pending = engine.callAttr("pending_sources").toString();
+                new Thread(() -> {
+                    try {
+                        String fetched = engine.callAttr("fetch_sources",pending).toString();
+                        worker.execute(() -> showSources(fetched,automatic));
+                    } catch (Exception error) { sourceError(automatic); }
+                }).start();
+            } catch (Exception error) { sourceError(automatic); }
+        });
+    }
+
+    private void sourceError(boolean automatic) {
+        runOnUiThread(() -> {
+            checking = false;
+            if (!automatic && !isFinishing()) Toast.makeText(this,"官网暂不可用，请检查网络和来源",Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void showSources(String fetched, boolean automatic) {
+            try {
+                JSONObject data = new JSONObject(engine.callAttr("merge_sources",fetched).toString());
+                runOnUiThread(() -> checking = false);
+                persist();
+                if (automatic) return;
+                StringBuilder message = new StringBuilder("本次成功核对 " + data.getInt("checked") + " 项，24 小时内复用结果。请核对原文后更新正式截止日。");
+                org.json.JSONArray rows = data.getJSONArray("items");
+                for (int i=0; i<rows.length(); i++) {
+                    JSONObject row = rows.getJSONObject(i);
+                    message.append("\n\n").append(row.optBoolean("changed") ? "有变化 · " : "").append(row.optString("title"))
+                           .append("\n").append(row.optString("summary")).append("\n").append(row.getString("url"));
+                }
+                runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("赛事官网摘要")
+                        .setMessage(message).setPositiveButton("知道了",null).show());
+            } catch (Exception e) { sourceError(automatic); }
+    }
+
+    @Override protected void onActivityResult(int code,int result,Intent intent) {
+        super.onActivityResult(code,result,intent);
+        picking = false;
+        if (code!=91 && (result != RESULT_OK || intent == null || intent.getData() == null)) return;
+        if (code==91 && result==RESULT_OK && intent!=null){
+            String qr=intent.getStringExtra("qr");
+            String ip=qr!=null && qr.startsWith("winnersync://") ? qr.substring(13) : "";
+            if(privateAddress(ip))new AlertDialog.Builder(this).setMessage("与 "+ip+" 双向同步管理库？")
+                .setPositiveButton("同步",(d,w)->beginWire(ip,false)).setNegativeButton("取消",null).show();
+            else Toast.makeText(this,"无效的同步地址",Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (code == 71) {
+            incoming = intent.getData();
+            status.setText("已选择加密包，请输入导出时设置的口令。");
+        } else if (code == 73) {
+            try (OutputStream out = getContentResolver().openOutputStream(intent.getData(),"wt")) {
+                vault.exportBackup(out);
+                Toast.makeText(this,"已导出同步前的加密副本",Toast.LENGTH_LONG).show();
+            } catch (Exception e) { Toast.makeText(this,"导出失败",Toast.LENGTH_LONG).show(); }
+        } else if (code == 72) {
+            try (OutputStream out = getContentResolver().openOutputStream(intent.getData(),"wt")) {
+                vault.export(out);
+                getPreferences(0).edit().putLong(lastExportKey,System.currentTimeMillis()).apply();
+                Toast.makeText(this,"加密包已导出",Toast.LENGTH_LONG).show();
+            } catch (Exception e) { Toast.makeText(this,"导出失败，请重试",Toast.LENGTH_LONG).show(); }
+        }
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (!picking && !roomPicking && !isChangingConfigurations()) finish();
+    }
+
+    @Override protected void onDestroy() {
+        if (progress != null) progress.dismiss();
+        if (web != null) { web.destroy(); web = null; }
+        super.onDestroy();
+        worker.shutdown();
+        new Thread(() -> {
+            try { worker.awaitTermination(6, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+            android.os.Process.killProcess(android.os.Process.myPid());
+        }).start();
+    }
+}

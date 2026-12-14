@@ -1,0 +1,26 @@
+{
+  "version": "V2.2",
+  "states": {
+    "development": {
+      "label": "开发版",
+      "allow_test_data": true,
+      "allow_old_keys": false
+    },
+    "acceptance": {
+      "label": "验收版",
+      "allow_test_data": true,
+      "allow_old_keys": false
+    },
+    "formal": {
+      "label": "正式版",
+      "allow_test_data": false,
+      "allow_old_keys": false
+    }
+  },
+  "formal_release_requirements": [
+    "acceptance_report.status == PASS",
+    "backup_restore_drill == PASS",
+    "no_test_data",
+    "no_old_api_keys"
+  ]
+}

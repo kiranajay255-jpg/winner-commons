@@ -1,0 +1,65 @@
+package cn.winnerclub.assistant.pilot;
+
+import android.content.Context;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import android.util.AtomicFile;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import org.json.JSONObject;
+
+/** Private, encrypted, atomic local drafts. No tokens or cloud synchronization. */
+public final class DraftStore {
+    private final File folder;
+    private static final String ALIAS="winner.local.drafts.v1";
+    public DraftStore(Context context) { this(context,false); }
+    DraftStore(Context context,boolean downloads) { folder=new File(context.getFilesDir(),downloads?"download-vault":"draft-vault");folder.mkdirs(); }
+    DraftStore(Context context,String namespace) {
+        folder=new File(context.getNoBackupFilesDir(),namespace);
+        folder.mkdirs();
+    }
+    public static String hash(String text) throws Exception {
+        byte[] bytes=MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+        StringBuilder out=new StringBuilder();for(byte b:bytes) out.append(String.format("%02x",b&255));return out.toString();
+    }
+    private static synchronized SecretKey key() throws Exception {
+        KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
+        if(!store.containsAlias(ALIAS)) {
+            KeyGenerator generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
+            generator.init(new KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+            generator.generateKey();
+        }
+        return (SecretKey)store.getKey(ALIAS,null);
+    }
+    private AtomicFile file(String scope) throws Exception { return new AtomicFile(new File(folder,hash(scope)+".json")); }
+    public synchronized void save(String scope,String value) throws Exception {
+        if(value.length()>(folder.getName().equals("winner-circles-v1")?160000:64000)) throw new IllegalArgumentException("草稿过长（最多64000字符）");
+        Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key());
+        cipher.updateAAD(scope.getBytes(StandardCharsets.UTF_8));
+        JSONObject record=new JSONObject().put("schema",1).put("iv",Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP))
+            .put("body",Base64.encodeToString(cipher.doFinal(value.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP));
+        AtomicFile target=file(scope);FileOutputStream stream=target.startWrite();
+        try { stream.write(record.toString().getBytes(StandardCharsets.UTF_8));target.finishWrite(stream); }
+        catch(Exception error) { target.failWrite(stream);throw error; }
+    }
+    public synchronized String load(String scope) throws Exception {
+        AtomicFile target=file(scope);if(!target.getBaseFile().exists()) return "";
+        JSONObject record=new JSONObject(new String(target.readFully(),StandardCharsets.UTF_8));
+        if(record.getInt("schema")!=1) throw new IllegalArgumentException("草稿版本无法读取，已保留原文件");
+        Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(record.getString("iv"),Base64.NO_WRAP)));
+        cipher.updateAAD(scope.getBytes(StandardCharsets.UTF_8));
+        return new String(cipher.doFinal(Base64.decode(record.getString("body"),Base64.NO_WRAP)),StandardCharsets.UTF_8);
+    }
+    public synchronized void remove(String scope) throws Exception { file(scope).delete(); }
+    public synchronized void clear() { File[] list=folder.listFiles();if(list!=null) for(File f:list) if(f.isFile())f.delete(); }
+}

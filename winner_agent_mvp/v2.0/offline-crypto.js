@@ -1,0 +1,9 @@
+(function(root){'use strict';
+ const bytes=text=>new TextEncoder().encode(text),text=data=>new TextDecoder().decode(data);
+ const b64=data=>{let s='';for(const b of new Uint8Array(data))s+=String.fromCharCode(b);return btoa(s);};
+ const raw=value=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
+ async function key(password,salt,iterations){if(typeof password!=='string'||password.length<12||password.length>200)throw Error('离线口令须12至200个字符');const material=await crypto.subtle.importKey('raw',bytes(password),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
+ async function seal(value,password){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),iterations=210000,k=await key(password,salt,iterations);const body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:bytes('winner-offline-v1')},k,bytes(JSON.stringify(value)));return {schema:1,algorithm:'PBKDF2-SHA256/AES-256-GCM',iterations,salt:b64(salt),iv:b64(iv),body:b64(body)};}
+ async function open(record,password){if(!record||record.schema!==1||record.algorithm!=='PBKDF2-SHA256/AES-256-GCM'||record.iterations!==210000||typeof record.body!=='string'||record.body.length>200000)throw Error('离线文件格式或大小无效');const salt=raw(record.salt),iv=raw(record.iv);if(salt.length!==16||iv.length!==12)throw Error('离线加密参数无效');const k=await key(password,salt,record.iterations);try{return JSON.parse(text(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:bytes('winner-offline-v1')},k,raw(record.body))));}catch(e){throw Error('口令不正确或离线文件已损坏');}}
+ const api={seal,open};if(typeof module!=='undefined')module.exports=api;root.WinnerOfflineCrypto=api;
+})(globalThis);

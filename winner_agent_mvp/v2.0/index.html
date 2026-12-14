@@ -1,0 +1,2515 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Winner Commons · V2.2</title><link rel="stylesheet" href="/web/theme.css"><link rel="stylesheet" href="/web/modules.css"><script src="/web/modules.js"></script><script src="/web/project-module.js"></script><script src="/web/assistant-module.js"></script><script src="/web/workorders-module.js"></script><link rel="stylesheet" href="/web/ui-refinement.css"><script src="/web/ui-refinement.js"></script><link rel="stylesheet" href="/web/control-refinement.css"><script src="/web/control-refinement.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f7fa; color: #333; }
+.header { background: linear-gradient(135deg, #1a365d 0%, #2c5282 100%); color: white; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+.header h1 { font-size: 18px; font-weight: 600; }
+.header .subtitle { font-size: 12px; opacity: 0.8; margin-top: 2px; }
+.header .user-info { display: flex; align-items: center; gap: 12px; }
+.header .user-info .badge { background: rgba(255,255,255,0.2); padding: 4px 12px; border-radius: 12px; font-size: 12px; }
+.header .user-info button { background: rgba(255,255,255,0.2); color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+.header .user-info button:hover { background: rgba(255,255,255,0.3); }
+.nav { background: white; border-bottom: 1px solid #e2e8f0; padding: 0 24px; display: flex; gap: 0; flex-wrap: wrap; }
+.nav-item { padding: 12px 20px; cursor: pointer; font-size: 14px; color: #64748b; border-bottom: 2px solid transparent; transition: all 0.2s; }
+.nav-item:hover { color: #2c5282; background: #f8fafc; }
+.nav-item.active { color: #2c5282; border-bottom-color: #2c5282; font-weight: 600; }
+.container { max-width: 1400px; margin: 0 auto; padding: 20px 24px; }
+.page { display: none; }
+.page.active { display: block; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.stat-card { background: white; border-radius: 8px; padding: 16px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border-left: 4px solid #2c5282; }
+.stat-card.green { border-left-color: #38a169; }
+.stat-card.yellow { border-left-color: #d69e2e; }
+.stat-card.red { border-left-color: #e53e3e; }
+.stat-card .label { font-size: 12px; color: #718096; margin-bottom: 4px; }
+.stat-card .value { font-size: 28px; font-weight: 700; color: #2d3748; }
+.stat-card .sub { font-size: 11px; color: #a0aec0; margin-top: 4px; }
+.card { background: white; border-radius: 8px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.card h3 { font-size: 15px; color: #2d3748; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #edf2f7; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { background: #f7fafc; padding: 10px 12px; text-align: left; font-weight: 600; color: #4a5568; border-bottom: 2px solid #e2e8f0; }
+td { padding: 10px 12px; border-bottom: 1px solid #edf2f7; }
+tr:hover { background: #f7fafc; }
+.tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; }
+.tag-green { background: #c6f6d5; color: #22543d; }
+.tag-yellow { background: #fefcbf; color: #744210; }
+.tag-red { background: #fed7d7; color: #742a2a; }
+.tag-blue { background: #bee3f8; color: #2a4365; }
+.tag-gray { background: #e2e8f0; color: #4a5568; }
+.btn { padding: 6px 14px; border: none; border-radius: 4px; cursor: pointer; font-size: 13px; transition: all 0.2s; }
+.btn-primary { background: #2c5282; color: white; }
+.btn-primary:hover { background: #2a4365; }
+.btn-success { background: #38a169; color: white; }
+.btn-success:hover { background: #2f855a; }
+.btn-danger { background: #e53e3e; color: white; }
+.btn-danger:hover { background: #c53030; }
+.btn-sm { padding: 3px 8px; font-size: 11px; }
+.form-group { margin-bottom: 12px; }
+.form-group label { display: block; font-size: 12px; color: #4a5568; margin-bottom: 4px; font-weight: 500; }
+.form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 4px; font-size: 13px; font-family: inherit; }
+.form-group textarea { min-height: 60px; resize: vertical; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center; }
+.modal.active { display: flex; }
+.modal-content { background: white; border-radius: 8px; padding: 24px; width: 90%; max-width: 600px; max-height: 80vh; overflow-y: auto; }
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.modal-header h3 { margin: 0; border: none; padding: 0; }
+.modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: #718096; }
+.modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.login-container { display: flex; justify-content: center; align-items: center; min-height: 100vh; background: linear-gradient(135deg, #1a365d 0%, #2c5282 100%); }
+.login-box { background: white; border-radius: 12px; padding: 32px; width: 90%; max-width: 400px; box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
+.login-box h2 { text-align: center; color: #2d3748; margin-bottom: 8px; }
+.login-box .subtitle { text-align: center; color: #718096; font-size: 13px; margin-bottom: 24px; }
+.login-box .form-group { margin-bottom: 16px; }
+.login-box .btn { width: 100%; padding: 10px; font-size: 14px; }
+.login-box .login-footer { text-align: center; margin-top: 16px; font-size: 12px; color: #718096; }
+.login-box .login-footer a { color: #2c5282; text-decoration: none; cursor: pointer; }
+.alert { padding: 12px 16px; border-radius: 4px; margin-bottom: 16px; font-size: 13px; }
+.alert-info { background: #ebf8ff; color: #2c5282; border: 1px solid #bee3f8; }
+.alert-warning { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+.alert-danger { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.alert-success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+.empty-state { text-align: center; padding: 40px; color: #a0aec0; }
+.loading { text-align: center; padding: 20px; color: #718096; }
+.tabs { display: flex; gap: 0; margin-bottom: 16px; border-bottom: 1px solid #e2e8f0; }
+.tab { padding: 10px 20px; cursor: pointer; font-size: 13px; color: #64748b; border-bottom: 2px solid transparent; transition: all 0.2s; }
+.tab:hover { color: #2c5282; }
+.tab.active { color: #2c5282; border-bottom-color: #2c5282; font-weight: 600; }
+.badge-count { background: #e53e3e; color: white; border-radius: 10px; padding: 1px 6px; font-size: 10px; margin-left: 4px; }
+@media (max-width: 768px) {
+  .header { padding: 12px 14px; align-items: flex-start; gap: 8px; }
+  .header h1 { font-size: 15px; }
+  .header .user-info { gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .header .user-info .badge { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav { padding: 0 8px; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+  .nav-item { flex: 0 0 auto; padding: 10px 12px; font-size: 12px; }
+  .container { padding: 12px; }
+  .card { padding: 14px; overflow-x: auto; }
+  .form-row { grid-template-columns: 1fr; }
+  table { min-width: 680px; }
+  .modal-content { width: calc(100% - 24px); padding: 16px; }
+  .btn { min-height: 34px; }
+}
+/* Winner 小win桌宠 */
+.win-pet { position:fixed; right:22px; bottom:22px; z-index:900; width:182px; user-select:none; }
+.win-pet.is-hidden { display:none; }
+.win-pet-bubble { width:178px; background:rgba(255,255,255,.96); border:1px solid #f0d5a1; border-radius:14px 14px 4px 14px; padding:9px 11px; margin:0 0 7px 4px; box-shadow:0 8px 24px rgba(80,52,32,.14); color:#55352c; font-size:12px; line-height:1.45; overflow-wrap:anywhere; word-break:break-word; }
+.win-pet-bubble strong { color:#9e2928; display:block; margin-bottom:2px; }
+.win-pet-card { position:relative; height:142px; cursor:pointer; filter:drop-shadow(0 10px 12px rgba(70,44,30,.18)); transition:transform .2s ease; transform-origin:50% 100%; }
+.win-pet-card:hover { transform:translateY(-4px); }
+.win-pet-gear { position:absolute; left:17px; top:17px; width:120px; height:102px; border:10px solid #b9853e; border-radius:34%; background:linear-gradient(145deg,#a52d2c 0 18%,#fffaf2 19% 77%,#e9f9f7 78%); box-shadow:inset 0 0 0 3px #7a351f, inset 0 -8px 12px rgba(54,169,225,.12); }
+.win-pet-gear:before,.win-pet-gear:after { content:''; position:absolute; background:#b9853e; border:3px solid #7a351f; border-radius:4px; z-index:-1; }
+.win-pet-gear:before { width:20px; height:18px; left:40px; top:-25px; box-shadow:-44px 12px 0 -1px #b9853e,44px 12px 0 -1px #b9853e,-30px 95px 0 -1px #b9853e,30px 95px 0 -1px #b9853e; }
+.win-pet-gear:after { width:24px; height:24px; left:-25px; top:33px; box-shadow:116px 0 0 -1px #b9853e; }
+.win-pet-face { position:absolute; left:26px; top:30px; width:98px; height:74px; }
+.win-pet-eye { position:absolute; top:24px; width:17px; height:21px; border-radius:50%; background:#3b2730; box-shadow:inset 4px 4px 0 #9e2928,2px 3px 0 rgba(255,255,255,.9); }
+.win-pet-eye.left { left:18px; } .win-pet-eye.right { right:18px; }
+.win-pet-mouth { position:absolute; left:40px; top:51px; width:22px; height:12px; border-bottom:4px solid #9e2928; border-radius:0 0 18px 18px; }
+.win-pet-bulb { position:absolute; left:61px; top:-32px; width:28px; height:34px; border:4px solid #e7a51e; border-radius:50% 50% 45% 45%; background:#fff9a8; box-shadow:0 0 13px rgba(244,232,74,.9); z-index:2; }
+.win-pet-bulb:after { content:''; position:absolute; left:5px; bottom:-8px; width:11px; height:7px; border:3px solid #7a351f; border-top:0; }
+.win-pet-chest { position:absolute; left:57px; bottom:11px; width:25px; height:25px; border:4px solid #e7a51e; border-radius:50%; background:#fff; box-shadow:0 0 0 3px #36d6c0; }
+.win-pet-chest:after { content:''; position:absolute; left:7px; top:7px; width:7px; height:7px; border-radius:50%; background:#36d6c0; }
+.win-pet-arm { position:absolute; top:76px; width:32px; height:12px; border-radius:12px; background:#fff; border:3px solid #7a351f; z-index:-1; }
+.win-pet-arm.left { left:-14px; transform:rotate(-32deg); } .win-pet-arm.right { right:-14px; transform:rotate(32deg); }
+.win-pet.status-welcome .win-pet-card { animation:winFloat 2.4s ease-in-out infinite; }
+.win-pet.status-welcome .win-pet-arm.right { animation:winWave .65s ease-in-out infinite alternate; transform-origin:left center; }
+.win-pet.status-thinking .win-pet-card { animation:winThink 1.8s ease-in-out infinite; }
+.win-pet.status-thinking .win-pet-bulb { opacity:.65; animation:winThinkBulb 1.2s ease-in-out infinite alternate; }
+.win-pet.status-working .win-pet-card { animation:winWork .55s ease-in-out infinite alternate; }
+.win-pet.status-working .win-pet-chest { animation:winSpin 1.2s linear infinite; }
+.win-pet.status-success .win-pet-card { animation:winBounce .7s ease-in-out infinite alternate; }
+.win-pet.status-success .win-pet-bulb { animation:winPulse .65s ease-in-out infinite alternate; }
+.win-pet.status-tired { filter:grayscale(.2) drop-shadow(0 8px 9px rgba(70,44,30,.13)); opacity:.9; }
+.win-pet.status-tired .win-pet-card { animation:winTired 3s ease-in-out infinite; }
+.win-pet.status-tired .win-pet-bulb { box-shadow:none; opacity:.4; }
+.win-pet.status-inspiration .win-pet-bulb { box-shadow:0 0 25px 8px rgba(244,232,74,.95); animation:winPulse 1s infinite alternate; }
+.win-pet.status-encourage .win-pet-card { animation:winEncourage .8s ease-in-out infinite alternate; }
+.win-pet.status-encourage .win-pet-arm.right { animation:winFist 1s ease-in-out infinite alternate; transform-origin:left center; }
+.win-pet.status-encourage .win-pet-bulb { box-shadow:0 0 20px rgba(55,214,192,.9); }
+.win-pet-svg { display:block; width:170px; height:178px; overflow:visible; }
+.win-pet-svg path,.win-pet-svg circle,.win-pet-svg rect,.win-pet-svg ellipse { vector-effect:non-scaling-stroke; }
+.win-pet-gear-svg { fill:#b9853e; stroke:#7a351f; stroke-width:5; stroke-dasharray:10 5; }
+.win-pet-shell-svg { stroke:#7a351f; stroke-width:4; }
+.win-pet-face-svg { stroke:#7a351f; stroke-width:3; }
+.win-pet-eye-svg { fill:#3b2730; stroke:#3b2730; } .win-pet-eye-glint { fill:#fff; }
+.win-pet-brow-svg,.win-pet-smile-svg { fill:none; stroke:#7a351f; stroke-width:4; stroke-linecap:round; }
+.win-pet-chest-svg { fill:#fff; stroke:#36d6c0; stroke-width:4; } .win-pet-chest-gear { fill:#f4e84a; stroke:#b9853e; stroke-width:2; }
+.win-pet-arm-svg,.win-pet-leg-svg { fill:none; stroke:#7a351f; stroke-width:9; stroke-linecap:round; }
+.win-pet-hand-svg { fill:#fff; stroke:#7a351f; stroke-width:3; } .win-pet-leg-svg { stroke-width:11; } .win-pet-shoe-svg { fill:#9e2928; stroke:#7a351f; stroke-width:3; }
+.win-pet-bulb-svg circle { fill:#fff59a; stroke:#e7a51e; stroke-width:3; filter:drop-shadow(0 0 5px rgba(244,232,74,.95)); } .win-pet-bulb-svg path { fill:none; stroke:#7a351f; stroke-width:3; stroke-linecap:round; }
+.win-pet.status-welcome .win-pet-arm-right-svg { transform-box:fill-box; transform-origin:left center; animation:winSvgWave .65s ease-in-out infinite alternate; }
+.win-pet.status-thinking .win-pet-robot { transform-box:fill-box; transform-origin:center bottom; animation:winSvgThink 1.8s ease-in-out infinite; }
+.win-pet.status-working .win-pet-chest-svg { transform-box:fill-box; transform-origin:center; animation:winSvgSpin 1.1s linear infinite; }
+.win-pet.status-success .win-pet-robot { transform-box:fill-box; transform-origin:center bottom; animation:winSvgJump .7s ease-in-out infinite alternate; }
+.win-pet.status-tired .win-pet-robot { transform-box:fill-box; transform-origin:center bottom; animation:winSvgTired 3s ease-in-out infinite; }
+.win-pet.status-encourage .win-pet-arm-right-svg { transform-box:fill-box; transform-origin:left center; animation:winSvgFist 1s ease-in-out infinite alternate; }
+@keyframes winSvgWave { to { transform:rotate(-28deg); } } @keyframes winSvgThink { 50% { transform:rotate(-2deg) translateY(-2px); } }
+@keyframes winSvgSpin { to { transform:rotate(360deg); } } @keyframes winSvgJump { to { transform:translateY(-8px) rotate(-2deg); } }
+@keyframes winSvgTired { 50% { transform:rotate(2deg) translateY(3px); } } @keyframes winSvgFist { to { transform:rotate(-18deg) translateY(-6px); } }
+@keyframes winPulse { to { transform:scale(1.18); } } @keyframes winSpin { to { transform:rotate(360deg); } } @keyframes winBounce { to { transform:translateY(-9px) rotate(-2deg); } }
+@keyframes winFloat { 50% { transform:translateY(-4px); } } @keyframes winWave { to { transform:rotate(-48deg); } }
+@keyframes winThink { 50% { transform:rotate(-2deg) translateY(-2px); } } @keyframes winThinkBulb { to { transform:rotate(-12deg) translateY(-3px); } }
+@keyframes winWork { to { transform:translateX(2px); } } @keyframes winTired { 50% { transform:rotate(2deg) translateY(3px); } }
+@keyframes winEncourage { to { transform:translateY(-5px); } } @keyframes winFist { to { transform:rotate(-22deg) translateY(-6px); } }
+@media(max-width:768px){.win-pet{right:10px;bottom:10px;transform:scale(.86);transform-origin:bottom right;}}
+</style>
+<link rel="stylesheet" href="/web/update-center.css?v=22"><script src="/web/update-center.js?v=22" defer></script>
+<script src="/web/learning.js?v=22" defer></script><link rel="stylesheet" href="/web/learning.css?v=22">
+<link rel="stylesheet" href="/web/assistant-versions.css?v=23i2"><script src="/web/assistant-versions.js?v=23i2" defer></script>
+<link rel="stylesheet" href="/web/resource-center.css?v=23i1"><script src="/web/resource-center.js?v=23i1" defer></script>
+<link rel="stylesheet" href="/web/governance.css?v=22"><script src="/web/governance.js?v=23h1" defer></script>
+<script src="/web/offline-crypto.js?v=24p1" defer></script><script src="/web/offline-workspace.js?v=24p1" defer></script>
+<link rel="stylesheet" href="/web/community.css?v=23m1"><script src="/web/community.js?v=23m1" defer></script>
+<link rel="stylesheet" href="/web/todo-center.css?v=23f1"><script src="/web/todo-center.js?v=23i1" defer></script>
+<link rel="stylesheet" href="/web/record-center.css?v=23h1"><script src="/web/record-center.js?v=23h1" defer></script>
+<script src="/web/host-network.js?v=23b1" defer></script>
+<script src="/web/reliable-operations.js?v=23i2" defer></script>
+</head>
+<body>
+
+<!-- 登录页面 -->
+<div id="loginPage" class="login-container">
+  <div class="login-box">
+    <h2>协作工作台</h2>
+    <p class="subtitle">管理层助理Agent · V2.2</p>
+    <div class="form-group">
+      <label>用户名</label>
+      <input type="text" id="loginUsername" placeholder="请输入用户名">
+    </div>
+    <div class="form-group">
+      <label>密码</label>
+      <input type="password" id="loginPassword" placeholder="请输入密码">
+    </div>
+    <button class="btn btn-primary" onclick="doLogin()">登录</button>
+    <div class="login-footer">
+      没有账号？<a onclick="showRegister()">立即注册</a><br>
+      注册需使用社长或副社长生成的邀请码
+    </div>
+  </div>
+</div>
+
+<!-- 注册页面 -->
+<div id="registerPage" class="login-container" style="display:none;">
+  <div class="login-box">
+    <h2>注册账号</h2>
+    <p class="subtitle">Winner Commons</p>
+    <div class="form-group">
+      <label>用户名 *</label>
+      <input type="text" id="regUsername" placeholder="3-32位，仅字母和数字">
+    </div>
+    <div class="form-group">
+      <label>密码 *</label>
+      <input type="password" id="regPassword" placeholder="8-64位，仅数字和字母">
+    </div>
+    <div class="form-group">
+      <label>确认密码 *</label>
+      <input type="password" id="regConfirmPassword" placeholder="再次输入密码">
+    </div>
+    <div class="form-group">
+      <label>姓名 *</label>
+      <input type="text" id="regName" placeholder="请输入真实姓名">
+    </div>
+    <div class="form-group">
+      <label>部门</label>
+      <input type="text" id="regDepartment" placeholder="所在部门">
+    </div>
+    <div class="form-group">
+      <label>邀请码 *</label>
+      <input type="text" id="regInviteCode" placeholder="请输入管理层提供的邀请码">
+    </div>
+    <button class="btn btn-primary" onclick="doRegister()">注册</button>
+    <div class="login-footer">
+      已有账号？<a onclick="showLogin()">立即登录</a>
+    </div>
+  </div>
+</div>
+
+<!-- 主应用界面 -->
+<div id="mainApp" style="display:none;">
+  <div class="header">
+    <div>
+      <h1>Winner Commons</h1>
+      <div class="subtitle">社团治理数字化 · 部门赋能 · V2.2</div>
+    </div>
+    <div class="user-info">
+      <button onclick="openPersonalCenter()">个人中心</button>
+      <span class="badge" id="userBadge">系统管理员 (社长)</span>
+      <button onclick="doLogout()">退出登录</button>
+    </div>
+  </div>
+
+  <div class="nav"><div class="nav-item" onclick="switchPage('learning', this)">学习资源</div>
+    <div class="nav-item" onclick="switchPage('updates', this)">更新公告 <span id="updateUnreadBadge" class="badge-count"></span></div>
+    <div class="nav-item" onclick="switchPage('offline', this)">离线工作区</div>
+    <div class="nav-item" onclick="switchPage('community', this)">论坛与交流</div>
+    <div class="nav-item" onclick="switchPage('todos', this)">待办中心 <span id="todoCountBadge" class="badge-count" aria-live="polite"></span></div>
+    <div class="nav-item" onclick="switchPage('records', this)">记录与商品历史</div>
+    <div class="nav-item active" onclick="switchPage('dashboard', this)">仪表盘</div>
+    <div class="nav-item" onclick="switchPage('projects', this)">项目管理</div>
+    <div class="nav-item" onclick="switchPage('competitions', this)">比赛管理</div>
+    <div class="nav-item" onclick="switchPage('tasks', this)">任务管理</div>
+    <div class="nav-item" onclick="switchPage('mentors', this)">导师库</div>
+    <div class="nav-item" onclick="switchPage('notifications', this)">社团通知</div>
+    <a class="nav-item" data-min-role="部长" href="/activity-proposals.html">活动提案</a>
+    <div class="nav-item" data-min-role="部长" onclick="switchPage('decisions', this)">决策管理</div>
+    <div class="nav-item" data-min-role="副社长" onclick="switchPage('members', this)">成员管理</div>
+    <div class="nav-item" onclick="switchPage('governance', this)">积分与兑换治理</div><div class="nav-item" onclick="switchPage('points', this)">积分历史</div>
+
+    <div class="nav-item" data-min-role="部长" onclick="switchPage('analytics', this)">运营分析</div>
+    <div class="nav-item" data-min-role="部长" onclick="switchPage('business', this)">公司业务预留</div>
+    <div class="nav-item" onclick="switchPage('v151', this)">贡献与协作</div>
+    <div class="nav-item" onclick="switchPage('knowledge', this)">知识库与小Win</div>
+    <div class="nav-item" onclick="switchPage('ai', this)">小Win</div>
+    <div class="nav-item" onclick="switchPage('reports', this)">报告中心</div>
+    <div class="nav-item" data-min-role="副社长" onclick="switchPage('audit', this)">操作日志</div>
+    <div class="nav-item" data-min-role="副社长" onclick="switchPage('backup', this)">数据备份</div>
+  </div>
+
+  <div class="container"><div id="page-learning" class="page"><section id="resourceCenter" class="card"><h3>社团资源库</h3><p class="library-notice">成员投稿，经人工核验后在内网发布。链接导航不等于取得转载许可；请说明来源、访问条件与权利依据，勿提交保密材料或含身份令牌的链接。</p><div class="library-views"><button type="button" class="btn btn-gray" data-library-view="published">已发布资源</button><button type="button" class="btn btn-gray" data-library-view="mine">我的投稿</button><button type="button" class="btn btn-gray" data-library-view="favorites">我的收藏</button><button type="button" class="btn btn-gray" data-library-view="review" data-min-role="部长">待我审核</button><button type="button" class="btn btn-gray" data-library-view="feedback">资源反馈</button></div><div class="library-controls"><input type="search" data-library-filter="q" maxlength="200" aria-label="搜索社团资源" placeholder="标题、来源、标签或用途"><input data-library-filter="category" maxlength="80" aria-label="资源分类精确匹配" placeholder="分类（留空全部）"><button type="button" class="btn btn-primary" data-library-search>查询</button><button type="button" class="btn btn-gray" data-library-create>推荐资源</button></div><p class="library-state" data-library-state role="status" aria-live="polite"></p><div class="library-list" data-library-list></div><div class="library-pages" data-library-pages></div></section><div class="card"><h3>固定资源入口（历史整理）</h3><p>按来源和用途查找资料。外部内容由原站提供，访问条件以原站为准。</p><div class="learning-controls"><input type="search" data-resource-search aria-label="搜索学习资源" placeholder="搜索标题、用途或来源"><select data-resource-filter aria-label="资源分类"><option value="">全部分类</option><option>编程与技术</option><option>学校与政策</option></select></div><div class="learning-grid"><article class="learning-card" data-resource-category="编程与技术"><span>编程与技术</span><h3><a href="https://docs.python.org/zh-cn/3/tutorial/" target="_blank" rel="noopener noreferrer">Python 官方中文教程 ↗</a></h3><p>学习 Python 语法、数据结构、模块与标准库。</p><p>适用：已有基本编程经验，准备学习 Python 的成员</p><small>来源：Python Software Foundation<br>访问：公开文档；以来源站点说明为准<br>链接核验：2026-10-09</small></article><article class="learning-card" data-resource-category="编程与技术"><span>编程与技术</span><h3><a href="https://developer.mozilla.org/zh-CN/docs/Learn_web_development" target="_blank" rel="noopener noreferrer">MDN：学习 Web 开发 ↗</a></h3><p>HTML、CSS、JavaScript 与 Web 开发学习材料。</p><p>适用：学习网页开发与项目实践的成员</p><small>来源：MDN Web Docs<br>访问：公开文档；部分内容可能为英文<br>链接核验：2026-10-09</small></article><article class="learning-card" data-resource-category="学校与政策"><span>学校与政策</span><h3><a href="https://www.moe.gov.cn/" target="_blank" rel="noopener noreferrer">教育部 ↗</a></h3><p>以学校最新正式通知为准；社团说明不代替学校政策。</p><p>适用：查找公开教育政策的成员</p><small>来源：教育部<br>访问：公开网站<br>链接核验：2026-10-09</small></article></div><p data-resource-empty hidden>没有匹配的资源。</p><p>推荐新资源请使用上方“推荐资源”。以下固定入口保留原整理日期，不代表本次重新核验。</p></div></div>
+    <div id="page-records" class="page"><div class="card"><h3>记录查询与商品历史</h3><p>按权限查询原始记录；积分流水、贡献变化与订单占用分别核对。商品完整历史仅社长可查。</p><div class="record-filters"><label>记录类型<select data-record-filter="kind"><option value="points">积分申请</option><option value="votes">社长表决</option><option value="orders">奖励订单</option><option value="ledger">积分流水</option><option value="products" data-record-products-option hidden>商品与删除归档</option></select></label><label>成员账号/创建人<input data-record-filter="member" maxlength="100" placeholder="留空查询有权查看的成员"></label><label>状态<select data-record-filter="status"></select></label><label>开始日期<input type="date" data-record-filter="from"></label><label>结束日期<input type="date" data-record-filter="to"></label><label>来源包含<input data-record-filter="source" maxlength="200" placeholder="任务、成果或来源编号"></label><button type="button" class="btn btn-primary" data-record-search>查询记录</button></div><div class="record-actions"><button type="button" class="btn btn-gray" data-record-export disabled>导出全部匹配记录（最多5000条）</button><span>导出包含筛选条件、操作者、时间和规则版本。</span></div><p class="record-state" data-record-state role="status" aria-live="polite"></p><div data-record-download></div></div><div class="record-list" data-record-list></div><div class="record-pages" data-record-pages></div><div data-record-history></div></div>
+    <div id="page-offline" class="page"></div>
+    <div id="page-community" class="page"></div>
+    <div id="page-todos" class="page"><div class="card"><h3>我的待办中心</h3><p>集中查看积分、奖励订单、知识审核与纠错反馈。进入原流程核对后处理。</p><div class="todo-filters"><label>待办类型<select data-todo-kind><option value="all">全部类型</option><option value="points">积分表决</option><option value="orders">奖励订单</option><option value="knowledge">知识审核</option><option value="feedback">纠错反馈</option><option value="resources">资源审核</option><option value="resource_feedback">资源反馈</option></select></label><label>处理范围<select data-todo-scope><option value="all">全部相关</option><option value="action">待我处理</option><option value="waiting">等待他人或状态核验</option></select></label><button type="button" class="btn btn-primary" data-todo-refresh>刷新待办</button></div><p class="todo-state" data-todo-state role="status" aria-live="polite"></p></div><div class="stats-grid" data-todo-summary></div><div class="todo-list" data-todo-list></div><div class="todo-pages" data-todo-pages></div></div>
+    <div id="page-governance" class="page"><div class="card"><h3>积分与兑换治理 · 规则与知识</h3><p>查看来源、审批、余额和履约记录。人工积分增减由社长严格多数表决。</p></div><div class="governance-wallet" data-gov-wallet></div><div class="governance-tabs"><button class="btn btn-gray" data-gov-tab="points">积分表决</button><button class="btn btn-gray" data-gov-tab="mall">奖励与订单</button><button class="btn btn-gray" data-gov-tab="rules">规则中心</button><button class="btn btn-gray" data-gov-tab="knowledge">知识版本与反馈</button><button class="btn btn-gray" data-min-role="副社长" data-gov-tab="maintenance">到期任务</button></div><div data-gov-body aria-live="polite"></div></div>
+<div id="page-updates" class="page">
+      <div class="card"><h3>更新公告 · 版本记录</h3><p>查看功能变化、修复内容和依据来源。历史补录日期与正式上线日期分别标明。</p></div>
+      <div class="update-toolbar"><input type="search" data-update-search placeholder="搜索版本、功能或修复…" aria-label="搜索更新公告"><select data-update-scope aria-label="公告范围"><option value="">全部范围</option><option>官网</option><option>内网</option></select><label><input type="checkbox" data-update-unread> 仅看未读</label><button type="button" class="btn btn-gray" data-update-refresh>刷新</button><button type="button" class="btn btn-primary" data-update-create hidden>起草公告</button></div>
+      <div data-update-list aria-live="polite"></div>
+    </div>
+
+    <!-- 仪表盘页面 -->
+    <div id="page-dashboard" class="page active"><div id="updateDashboardBanner" class="alert alert-info update-dashboard-banner"><span>正在加载更新公告…</span><button class="btn btn-gray" onclick="switchPage('updates', document.querySelector('[onclick*=updates]'))">查看更新</button></div>
+      <div class="stats-grid" id="dashboardStats">
+        <div class="loading">加载中...</div>
+      </div>
+      <div class="card">
+        <h3>缺失负责人的项目</h3>
+        <div id="missingLeaderProjects">
+          <div class="loading">加载中...</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>逾期任务预警</h3>
+        <div id="overdueAlert">
+          <div class="loading">加载中...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 项目管理页面 -->
+    <div id="page-projects" class="page">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;">项目管理</h3>
+        <button class="btn btn-primary" data-project-manage onclick="showCreateProjectModal()">新建项目</button>
+      </div>
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>项目名称</th>
+              <th>负责人</th>
+              <th>状态</th>
+              <th>红黄绿灯</th>
+              <th>进度</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="projectsTable">
+            <tr><td colspan="6" class="loading">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card" id="permissionsPanel" style="display:none;margin-top:16px;">
+        <h3>角色权限配置</h3>
+        <p style="color:#718096;font-size:13px;">设置各接口的最低角色。账号提权、密码重置、权限配置和备份恢复等安全底线不可下调。</p>
+        <div class="table-wrap"><table><thead><tr><th>接口</th><th>最低角色</th></tr></thead><tbody id="permissionsTable"></tbody></table></div>
+        <button class="btn btn-primary" onclick="savePermissions()">保存权限配置</button>
+      </div>
+    </div>
+
+    <!-- 比赛管理页面 -->
+    <div id="page-competitions" class="page">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;">比赛管理</h3>
+        <div>
+          <button class="btn btn-primary btn-sm" data-competition-manage onclick="showCreateCompetitionModal()">添加比赛</button>
+          <button class="tab active" onclick="filterComps('all', this)">全部</button>
+          <button class="tab" onclick="filterComps('urgent', this)">紧急/近期</button>
+        </div>
+      </div>
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>比赛名称</th>
+              <th>级别</th>
+              <th>时间预警</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="competitionsTable">
+            <tr><td colspan="5" class="loading">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 工单管理页面 -->
+    <div id="page-tickets" class="page">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;">工单管理</h3>
+        <button class="btn btn-primary" onclick="showCreateTicketModal()">新建工单</button>
+      </div>
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>工单标题</th>
+              <th>类型</th>
+              <th>状态</th>
+              <th>创建人</th>
+              <th>创建时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="ticketsTable">
+            <tr><td colspan="6" class="loading">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 任务管理页面 -->
+    <div id="page-tasks" class="page">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;">任务管理</h3>
+        <span style="font-size:12px;color:#718096">所有角色均可认领/转接；点击“编辑”并输入 transfer:用户名 可快速转接</span>
+        <button class="btn btn-primary" data-min-role="部长" onclick="showCreateTaskModal()">新建任务</button>
+      </div>
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>任务名称</th>
+              <th>负责人</th>
+              <th>截止时间</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="tasksTable">
+            <tr><td colspan="5" class="loading">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="page-mentors" class="page">
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">导师库</h3><button class="btn btn-primary" data-min-role="部长" onclick="showCreateMentorModal()">新增导师</button></div><p style="font-size:12px;color:#718096;margin:12px 0">原始资料中的职务可能已变化；仅有公开来源链接的近况和联系方式视为已核实。机构电话或邮箱须通过机构转接，具体指导安排需人工确认。</p><div class="form-group"><input id="mentorSearch" placeholder="按姓名、职位或指导方向搜索" oninput="loadMentors()"></div><div id="mentorGrid" class="stats-grid"></div></div>
+    </div>
+
+    <div id="page-notifications" class="page">
+      <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">社团通知</h3><button class="btn btn-primary" data-min-role="副社长" onclick="showCreateNotificationModal()">发布通知</button></div><div id="notificationsList" style="margin-top:16px"></div></div>
+    </div>
+
+    <!-- 决策管理页面 -->
+    <div id="page-decisions" class="page">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;">决策管理</h3>
+        <button class="btn btn-primary" onclick="showCreateDecisionModal()">新建决策</button>
+      </div>
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>决策主题</th>
+              <th>决策内容</th>
+              <th>状态</th>
+              <th>创建时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="decisionsTable">
+            <tr><td colspan="5" class="loading">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 成员管理页面 -->
+    <div id="page-members" class="page">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;">成员管理</h3>
+        <div>
+          <button class="btn btn-primary btn-sm" id="addMemberButton" onclick="showAddMemberModal()">添加成员</button>
+          <button class="btn btn-success btn-sm" onclick="showInviteCodeModal()">生成邀请码</button>
+        </div>
+      </div>
+      <div class="card">
+        <table>
+          <thead>
+            <tr>
+              <th>用户名</th>
+              <th>姓名</th>
+              <th>部门</th>
+              <th>角色</th>
+              <th>最后登录</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="membersTable">
+            <tr><td colspan="6" class="loading">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 积分管理页面 -->
+    <div id="page-points" class="page">
+      <div class="tabs">
+        <div class="tab active" onclick="switchPointsTab('account', this)">我的积分</div>
+        <div class="tab" onclick="switchPointsTab('apply', this)">积分申请</div>
+        <div class="tab" onclick="switchPointsTab('pending', this)">待审核<span id="ptPendingBadge" class="badge-count" style="display:none;">0</span></div>
+        <div class="tab" onclick="switchPointsTab('leaderboard', this)">积分榜</div>
+      </div>
+
+      <div id="pointsTab-account" class="points-tab">
+        <div class="stats-grid">
+          <div class="stat-card green">
+            <div class="label">当前积分</div>
+            <div class="value" id="ptCurrentPoints">0</div>
+            <div class="sub" id="ptCurrentLevel">等级：成员</div>
+          </div>
+          <div class="stat-card">
+            <div class="label">距下一等级</div>
+            <div class="value" id="ptNextLevel">100</div>
+            <div class="sub">还需积分</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>积分明细</h3>
+          <table>
+            <thead>
+              <tr><th>时间</th><th>类型</th><th>变动</th><th>说明</th></tr>
+            </thead>
+            <tbody id="ptLogsTable">
+              <tr><td colspan="4" class="loading">加载中...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="pointsTab-apply" class="points-tab" style="display:none;">
+        <div class="card">
+          <h3>贡献积分申报</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label>积分类型</label>
+              <select id="ptApplyType" onchange="updatePointRange()">
+                <option value="">请选择</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>积分数量</label>
+              <input type="number" id="ptApplyAmount" placeholder="输入积分数量">
+              <small id="ptApplyRange" style="color:#999;">请先选择积分类型</small>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>贡献说明</label>
+            <textarea id="ptApplyDesc" rows="3" placeholder="详细描述贡献内容..."></textarea>
+          </div>
+          <button class="btn btn-primary" onclick="submitPointApply()">提交申请</button>
+        </div>
+      </div>
+
+      <div id="pointsTab-pending" class="points-tab" style="display:none;">
+        <div class="card">
+          <h3>待审核积分申请</h3>
+          <table>
+            <thead>
+              <tr><th>申请时间</th><th>申请人</th><th>类型</th><th>积分</th><th>说明</th><th>操作</th></tr>
+            </thead>
+            <tbody id="ptPendingTable">
+              <tr><td colspan="6" class="loading">加载中...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="pointsTab-leaderboard" class="points-tab" style="display:none;">
+        <div class="card">
+          <h3>积分排行榜</h3>
+          <table>
+            <thead>
+              <tr><th>排名</th><th>姓名</th><th>部门</th><th>积分</th><th>等级</th><th>个性签名</th></tr>
+            </thead>
+            <tbody id="ptLeaderboardTable">
+              <tr><td colspan="5" class="loading">加载中...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- V1.5.1 贡献激励与弹性协作 -->
+    <div id="page-v151" class="page">
+      <div class="stats-grid" id="v151ActivityStats"><div class="loading">加载中...</div></div>
+      <div class="card">
+        <h3>我的成就徽章</h3>
+        <div id="v151Badges" class="stats-grid"><div class="loading">加载中...</div></div>
+      </div>
+      <div class="card">
+        <h3>弹性协作说明</h3>
+        <p style="color:#64748b;font-size:13px;line-height:1.8;">任务支持自主认领、产出记录和阻塞说明。工时仅用于计划与复盘，不直接等同于贡献积分；任务完成后由负责人验收，项目结项再按流程批量评定。</p>
+      </div>
+      <div class="card" id="v151ManagementCard" style="display:none;">
+        <h3>成员活跃度管理</h3>
+        <table><thead><tr><th>成员</th><th>状态</th><th>分数</th><th>连续未参与</th><th>操作</th></tr></thead><tbody id="v151ActivityTable"></tbody></table>
+      </div>
+    </div>
+
+    <!-- V1.7 积分商城 -->
+    <div id="page-mall" class="page">
+      <div class="card"><h3>积分兑换商城</h3><div id="mallProducts" class="stats-grid"><div class="loading">加载中...</div></div></div>
+      <div class="card"><h3>我的兑换订单</h3><table><thead><tr><th>商品</th><th>积分</th><th>状态</th><th>申请时间</th><th>操作</th></tr></thead><tbody id="mallOrders"></tbody></table></div>
+      <div class="card" id="mallManage" style="display:none"><h3>商城运营看板</h3><div id="mallDashboard" class="stats-grid"></div><button class="btn btn-primary btn-sm" onclick="addMallProduct()">新增商品</button></div>
+    </div>
+    <!-- V1.7 治理数据看板 -->
+    <div id="page-analytics" class="page"><div class="card"><h3>治理数据看板</h3><p style="font-size:12px;color:#64748b">所有指标附带定义、时间口径、数据来源和更新时间。</p><div id="analyticsCards" class="stats-grid"></div><div id="analyticsMeta" class="alert alert-info"></div></div></div>
+    <div id="page-business" class="page"><div class="card"><h3>公司业务预留架构</h3><p>公司业务与社团治理数据分属不同租户。当前仅提供契约和只读浏览，不启用完整财务系统。</p><div id="businessBoundaryInfo" class="alert alert-info"></div><table><thead><tr><th>领域</th><th>接口对象</th><th>说明</th></tr></thead><tbody id="businessSchemasTable"></tbody></table></div></div>
+
+    <!-- V1.6 知识库 -->
+    <div id="page-knowledge" class="page">
+      <div class="card"><h3>知识库问答</h3><div class="form-group"><label>问题</label><textarea id="knowledgeQuestion" rows="2" placeholder="例如：项目立项需要哪些审批？"></textarea></div><button class="btn btn-primary" onclick="askKnowledge()">基于知识库回答</button><div id="knowledgeAnswer" class="alert alert-info" style="margin-top:12px;white-space:pre-wrap;display:none"></div></div>
+      <div class="card"><h3>沉淀候选知识</h3><div class="form-group"><label>标题</label><input id="knowledgeTitle" placeholder="知识条目标题"></div><div class="form-group"><label>正文</label><textarea id="knowledgeContent" rows="5" placeholder="粘贴高质量问答、制度条款或资料摘要"></textarea></div><button class="btn btn-primary" onclick="saveKnowledgeDraft()">提交待审核</button></div>
+      <div class="card"><h3>已发布知识资产</h3><table><thead><tr><th>标题</th><th>来源</th><th>版本</th><th>状态</th></tr></thead><tbody id="knowledgeAssetsTable"></tbody></table></div>
+    </div>
+
+    <!-- 小Win AI助手页面 -->
+    <div id="page-ai" class="page">
+      <div class="card"><h3>小Win任务对话工作台</h3><p style="font-size:12px;color:#718096;margin-bottom:10px">选择技能及版本，按输入要求补充有权提供的材料；确认后生成待审核草稿。同一会话固定版本。</p><div class="form-row"><div class="form-group"><label>选择技能及版本</label><select id="skillSelector" onchange="startSkillChat()"><option value="">请选择</option></select></div><div class="form-group"><label>会话状态</label><input id="skillChatStatus" value="等待选择Skill" disabled></div></div><div id="skillChatHistory" style="min-height:90px;max-height:280px;overflow:auto;background:#f7fafc;padding:12px;margin-bottom:10px;white-space:pre-wrap"></div><div class="form-group"><textarea id="skillChatInput" rows="3" placeholder="选择Skill后，在这里回答小Win的问题"></textarea></div><button class="btn btn-primary" onclick="sendSkillChat(false)">发送回答</button> <button class="btn btn-success" onclick="sendSkillChat(true)">确认材料并生成草稿</button> <button class="btn btn-gray" onclick="resetSkillChat()">重置会话</button><div id="skillChatResult" class="alert alert-info" style="margin-top:12px;white-space:pre-wrap;display:none"></div></div>
+      <div class="alert alert-info" id="aiStatusInfo">正在检测AI服务连接状态...</div>
+      <div class="card"><h3>小Win治理摘要</h3><p style="font-size:12px;color:#718096;margin-bottom:10px">汇总当前任务、工单、项目与比赛；数据仅来自系统已记录内容。</p><button class="btn btn-primary btn-sm" onclick="loadAISummary()">刷新当前摘要</button><div id="aiSummaryContent" class="alert alert-info" style="margin-top:12px;white-space:pre-wrap">点击刷新查看</div></div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="label">今日调用次数</div>
+          <div class="value" id="aiTodayCalls">0</div>
+        </div>
+        <div class="stat-card green">
+          <div class="label">今日消耗Token</div>
+          <div class="value" id="aiTodayTokens">0</div>
+        </div>
+        <div class="stat-card yellow">
+          <div class="label">总调用次数</div>
+          <div class="value" id="aiTotalCalls">0</div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>小Win AI生成功能</h3>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div>
+            <h4 style="margin-bottom:8px;">生成立项申请书</h4>
+            <p style="font-size:12px;color:#718096;margin-bottom:12px;">根据项目信息生成完整立项申请书草稿</p>
+            <button class="btn btn-primary btn-sm" onclick="aiGenerateProposal()">生成申请书</button>
+          </div>
+          <div>
+            <h4 style="margin-bottom:8px;">生成日报简报</h4>
+            <p style="font-size:12px;color:#718096;margin-bottom:12px;">将结构化日报转化为适合群发布的文字简报</p>
+            <button class="btn btn-primary btn-sm" onclick="aiGenerateDaily()">生成日报简报</button>
+          </div>
+          <div>
+            <h4 style="margin-bottom:8px;">生成周报文字版</h4>
+            <p style="font-size:12px;color:#718096;margin-bottom:12px;">根据本周项目、赛事和风险数据生成管理层周报</p>
+            <button class="btn btn-primary btn-sm" onclick="aiGenerateWeeklyReport()">生成周报</button>
+          </div>
+          <div>
+            <h4 style="margin-bottom:8px;">Go/No-Go五问评估</h4>
+            <div class="form-group">
+              <label>赛事信息</label>
+              <textarea id="aiCompInfo" rows="2" placeholder="如：中国国际大学生创新大赛，高教主赛道"></textarea>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="aiGenerateCompEval()">生成赛事评估</button>
+          </div>
+          <div>
+            <h4 style="margin-bottom:8px;">赛事-项目匹配</h4>
+            <div class="form-group"><input type="text" id="aiMatchInfo" placeholder="输入赛事名称或通知摘要"></div>
+            <button class="btn btn-primary btn-sm" onclick="aiMatchCompetition()">开始匹配</button>
+          </div>
+          <div>
+            <h4 style="margin-bottom:8px;">制度查询</h4>
+            <p style="font-size:12px;color:#718096;margin-bottom:12px;">基于社团制度文件自动检索回答，标注来源</p>
+            <div class="form-group">
+              <label>问题</label>
+              <input type="text" id="aiPolicyQ" placeholder="如：项目立项需要经过哪些审批？">
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="aiQueryPolicy()">查询制度</button>
+          </div>
+        </div>
+      </div>
+      <div class="card" id="aiResultCard" style="display:none;">
+        <h3>AI生成结果</h3>
+        <div id="aiResultContent" style="white-space:pre-wrap;font-size:13px;line-height:1.6;"></div>
+      </div>
+    </div>
+
+    <!-- 报告中心页面 -->
+    <div id="page-reports" class="page">
+      <div class="card">
+        <h3>运营报告</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="loadReport('daily')">管理日报</button>
+          <button class="btn btn-primary" onclick="loadReport('weekly')">周度项目评审</button>
+          <button class="btn btn-primary" onclick="loadReport('competition')">赛事节点看板</button>
+        </div>
+      </div>
+      <div class="card"><pre id="reportContent" style="white-space:pre-wrap;line-height:1.6;font-family:inherit;">请选择报告类型</pre></div>
+    </div>
+
+    <!-- 操作日志页面 -->
+    <div id="page-audit" class="page">
+      <div class="stats-grid" id="auditStatsGrid">
+        <div class="loading">加载中...</div>
+      </div>
+      <div class="card">
+        <div style="display:flex;gap:12px;margin-bottom:16px;">
+          <select id="auditFilterAction" onchange="loadAuditLogs()">
+            <option value="">全部操作</option>
+            <option value="创建">创建</option>
+            <option value="修改">修改</option>
+            <option value="删除">删除</option>
+            <option value="状态变更">状态变更</option>
+            <option value="审核">审核</option>
+          </select>
+          <select id="auditFilterTarget" onchange="loadAuditLogs()">
+            <option value="">全部对象</option>
+            <option value="项目">项目</option>
+            <option value="比赛">比赛</option>
+            <option value="成员">成员</option>
+            <option value="工单">工单</option>
+            <option value="任务">任务</option>
+          </select>
+          <button class="btn btn-primary btn-sm" onclick="loadAuditLogs()">刷新</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>时间</th><th>操作</th><th>对象类型</th><th>对象名称</th><th>操作人</th><th>详情</th><th>级别</th></tr>
+          </thead>
+          <tbody id="auditTable">
+            <tr><td colspan="7" class="loading">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 数据备份页面 -->
+    <div id="page-backup" class="page">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h3 style="margin:0;">数据备份</h3>
+        <button class="btn btn-primary" onclick="createBackup()">创建备份</button>
+      </div>
+      <div class="alert alert-info">
+        <strong>备份说明：</strong><br>
+        1. 备份内容：项目、赛事、工单、任务、决策、成员、用户、审计日志、积分账户、积分日志、AI用量等所有数据<br>
+        2. 恢复备份前会自动创建当前数据的紧急备份，防止数据丢失<br>
+        3. 后续版本将支持云端备份和服务器同步
+      </div>
+      <div class="stats-grid" id="backupStatsGrid">
+        <div class="loading">加载中...</div>
+      </div>
+      <div class="card">
+        <h3>备份列表</h3>
+        <table>
+          <thead>
+            <tr><th>备份名称</th><th>创建时间</th><th>大小</th><th>操作</th></tr>
+          </thead>
+          <tbody id="backupTable">
+            <tr><td colspan="4" class="loading">加载中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 个人设置页面 -->
+    <div id="page-profile" class="page">
+      <div class="card">
+        <h3>个人资料</h3>
+        <div class="form-row">
+          <div class="form-group">
+            <label>用户名（不可修改）</label>
+            <input type="text" id="profileUsername" disabled>
+          </div>
+          <div class="form-group">
+            <label>姓名</label>
+            <input type="text" id="profileName">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>部门</label>
+            <input type="text" id="profileDepartment">
+          </div>
+          <div class="form-group">
+            <label>学号</label>
+            <input type="text" id="profileStudentId">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>联系电话</label>
+            <input type="text" id="profilePhone">
+          </div>
+          <div class="form-group">
+            <label>邮箱</label>
+            <input type="text" id="profileEmail">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>个性签名（有积分且进入排行榜后展示）</label>
+          <input type="text" id="profileSignature" maxlength="80" placeholder="例如：用项目创造真实改变">
+        </div>
+        <div class="form-group">
+          <label>个人背书信息（用于导师/成员介绍，可分段填写）</label>
+          <textarea id="profileEndorsement" rows="7" maxlength="3000" placeholder="填写项目经历、竞赛荣誉、专业能力、学生工作与可提供的支持方向"></textarea>
+        </div>
+        <button class="btn btn-primary" onclick="saveProfile()">保存修改</button>
+      </div>
+      <div class="card">
+        <h3>修改密码</h3>
+        <div class="form-group">
+          <label>原密码</label>
+          <input type="password" id="oldPassword">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>新密码</label>
+            <input type="password" id="newPassword">
+          </div>
+          <div class="form-group">
+            <label>确认新密码</label>
+            <input type="password" id="confirmPassword">
+          </div>
+        </div>
+        <p style="font-size:12px;color:#718096;margin-bottom:12px;">密码要求：8-64位，必须包含数字、大写字母、小写字母和特殊符号</p>
+        <button class="btn btn-primary" onclick="changePassword()">确认修改</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 模态框容器 -->
+<div id="modalContainer"></div>
+
+<aside id="winPet" class="win-pet is-hidden" aria-label="小win桌宠">
+  <div id="winPetBubble" class="win-pet-bubble"><strong>小win</strong><span>准备陪你一起完成今天的任务。</span></div>
+  <div class="win-pet-card" onclick="openWinPetWorkspace()" title="点击打开小Win工作台">
+    <svg class="win-pet-svg" viewBox="0 0 180 190" role="img" aria-label="小win智能机器人">
+      <defs><linearGradient id="winShell" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c94a45"/><stop offset="1" stop-color="#8f2528"/></linearGradient><linearGradient id="winFace" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf8"/><stop offset="1" stop-color="#eaf7f7"/></linearGradient><filter id="winShadow"><feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#57352c" flood-opacity=".24"/></filter></defs>
+      <g class="win-pet-robot" filter="url(#winShadow)">
+        <g class="win-pet-limbs"><path class="win-pet-arm-svg win-pet-arm-left-svg" d="M34 111 Q12 120 21 139"/><path class="win-pet-arm-svg win-pet-arm-right-svg" d="M146 111 Q168 120 159 139"/><circle class="win-pet-hand-svg" cx="21" cy="140" r="7"/><circle class="win-pet-hand-svg" cx="159" cy="140" r="7"/><path class="win-pet-leg-svg" d="M70 149 L61 174 Q60 181 70 182 L83 182 L88 151"/><path class="win-pet-leg-svg" d="M110 149 L119 174 Q120 181 110 182 L97 182 L92 151"/><path class="win-pet-shoe-svg" d="M56 173 Q70 169 84 178 L82 187 L55 187 Q51 181 56 173Z"/><path class="win-pet-shoe-svg" d="M124 173 Q110 169 96 178 L98 187 L125 187 Q129 181 124 173Z"/></g>
+        <circle class="win-pet-gear-svg" cx="90" cy="89" r="65"/>
+        <circle class="win-pet-shell-svg" cx="90" cy="89" r="57" fill="url(#winShell)"/>
+        <rect class="win-pet-face-svg" x="38" y="42" width="104" height="94" rx="42" fill="url(#winFace)"/>
+        <path class="win-pet-brow-svg" d="M62 78 Q69 72 76 77"/><path class="win-pet-brow-svg" d="M104 77 Q111 72 118 78"/>
+        <ellipse class="win-pet-eye-svg" cx="68" cy="91" rx="8" ry="11"/><ellipse class="win-pet-eye-svg" cx="112" cy="91" rx="8" ry="11"/><circle class="win-pet-eye-glint" cx="70" cy="88" r="3"/><circle class="win-pet-eye-glint" cx="114" cy="88" r="3"/>
+        <path class="win-pet-smile-svg" d="M80 111 Q90 120 100 111"/>
+        <circle class="win-pet-chest-svg" cx="90" cy="143" r="14"/><path class="win-pet-chest-gear" d="M90 134 L93 140 L100 140 L96 146 L99 152 L90 149 L81 152 L84 146 L80 140 L87 140Z"/>
+        <g class="win-pet-bulb-svg"><circle cx="90" cy="14" r="13"/><path d="M84 27 L96 27"/><path d="M86 31 L94 31"/></g>
+      </g>
+    </svg>
+  </div>
+</aside>
+
+<script>
+// ========== 全局变量 ==========
+let currentUser = null;
+let currentRole = '社长';
+let currentPage = 'dashboard';
+let currentCompFilter = 'all';
+let winPetTimer = null;
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
+function csvList(value) {
+  return String(value || '').replace(/，/g, ',').split(',').map(item => item.trim()).filter(Boolean);
+}
+
+function safeImageUrl(value) {
+  const url = String(value || '').trim();
+  return /^(https:\/\/|\/web\/)/i.test(url) ? escapeHtml(url) : '';
+}
+
+function parseJsonArray(value, label) {
+  const text = String(value || '').trim();
+  if (!text) return [];
+  let parsed;
+  try { parsed = JSON.parse(text); } catch (_) { throw new Error(label + '必须是有效的 JSON'); }
+  if (!Array.isArray(parsed)) throw new Error(label + '必须是 JSON 数组');
+  return parsed;
+}
+
+function hasRole(minRole) {
+  const levels = { '成员': 1, '部长': 2, '副社长': 3, '社长': 4 };
+  return (levels[currentUser?.role] || 0) >= (levels[minRole] || 99);
+}
+
+function canManageDomain(domain) {
+  if (!currentUser) return false;
+  if (currentUser.role === '社长') return true;
+  if (currentUser.role === '副社长') return true;
+  if (currentUser.role === '部长') return String(currentUser.department || '').includes(domain);
+  return false;
+}
+
+// ========== API工具函数 ==========
+async function apiGet(path) {
+  try {
+    const res = await fetch(path, {
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('token') || '') }
+    });
+    return await res.json();
+  } catch(e) {
+    return { success: false, message: '网络请求失败: ' + e.message };
+  }
+}
+
+async function apiPost(path, data) {
+  try {
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + (localStorage.getItem('token') || '')
+      },
+      body: JSON.stringify(data)
+    });
+    return await res.json();
+  } catch(e) {
+    return { success: false, message: '网络请求失败: ' + e.message };
+  }
+}
+
+// ========== 登录/注册 ==========
+function showLogin() {
+  document.getElementById('loginPage').style.display = 'flex';
+  document.getElementById('registerPage').style.display = 'none';
+}
+
+function showRegister() {
+  document.getElementById('loginPage').style.display = 'none';
+  document.getElementById('registerPage').style.display = 'flex';
+}
+
+async function doLogin() {
+  const username = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  if (!username || !password) {
+    alert('请输入用户名和密码');
+    return;
+  }
+  const res = await apiPost('/api/auth/login', { username, password });
+  if (res.success) {
+    currentUser = res.user;
+    currentRole = res.user.role;
+    localStorage.setItem('token', res.token);
+    localStorage.setItem('user', JSON.stringify(res.user));
+    document.getElementById('loginPage').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'block';
+    updateUserInfo();
+    initWinPet();
+    loadDashboard();
+    if (res.must_change_password) forceChangePassword(password);
+  } else {
+    alert(res.message || '登录失败');
+  }
+}
+
+async function doRegister() {
+  const username = document.getElementById('regUsername').value.trim();
+  const password = document.getElementById('regPassword').value;
+  const confirmPassword = document.getElementById('regConfirmPassword').value;
+  const name = document.getElementById('regName').value.trim();
+  const department = document.getElementById('regDepartment').value.trim();
+  const inviteCode = document.getElementById('regInviteCode').value.trim();
+  if (!username || !password || !name) {
+    alert('请填写必填项');
+    return;
+  }
+  if (password !== confirmPassword) {
+    alert('两次输入的密码不一致');
+    return;
+  }
+  if (!/^[A-Za-z0-9]{3,32}$/.test(username)) { alert('用户名必须为3-32位数字和字母'); return; }
+  if (!/^[A-Za-z0-9]{8,64}$/.test(password)) { alert('密码必须为8-64位数字和字母'); return; }
+  if (!inviteCode) { alert('请输入邀请码'); return; }
+  const res = await apiPost('/api/auth/register', { username, password, name, department, invite_code: inviteCode });
+  if (res.success) {
+    alert('注册成功，请登录');
+    showLogin();
+  } else {
+    alert(res.message || '注册失败');
+  }
+}
+
+function doLogout() {
+  if (!confirm('确定要退出登录吗？')) return;
+  apiPost('/api/auth/logout', {}).catch(() => {});
+  if(window.WinnerOperations)window.WinnerOperations.clear();
+  if(window.WinnerTodos)window.WinnerTodos.clear();
+  if(window.WinnerCommunity)window.WinnerCommunity.clear();
+  if(window.WinnerOffline)window.WinnerOffline.clear();
+  if(window.WinnerResources)window.WinnerResources.clear();
+  if(window.WinnerAssistant)window.WinnerAssistant.clear();
+  if(window.WinnerRecords)window.WinnerRecords.clear();
+  if(window.resetGovernance)window.resetGovernance();
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  currentUser = null;
+  document.getElementById('mainApp').style.display = 'none';
+  document.getElementById('loginPage').style.display = 'flex';
+}
+
+function updateUserInfo() {
+  if (!currentUser) return;
+  if(window.WinnerTodos)window.WinnerTodos.refresh();
+  if(window.WinnerResources)window.WinnerResources.clear();
+  if(window.WinnerAssistant)window.WinnerAssistant.clear();
+  if(window.WinnerRecords)window.WinnerRecords.clear();
+  if(window.resetGovernance)window.resetGovernance();
+  document.getElementById('userBadge').textContent = currentUser.name + ' (' + currentUser.role + ')';
+  document.querySelectorAll('[data-min-role]').forEach(item => {
+    item.style.display = hasRole(item.dataset.minRole) ? '' : 'none';
+  });
+  document.querySelectorAll('[data-project-manage]').forEach(item => {
+    item.style.display = canManageDomain('项目') ? '' : 'none';
+  });
+  document.querySelectorAll('[data-competition-manage]').forEach(item => {
+    item.style.display = canManageDomain('赛事') ? '' : 'none';
+  });
+}
+
+function forceChangePassword(oldPassword) {
+  showModal('请先修改密码', '<div class="alert alert-warning">当前密码不符合新的规则，仅允许数字和字母。修改完成前不能继续使用系统。</div><div class="form-group"><label>新密码 *</label><input type="password" id="forcedNewPassword" placeholder="8-64位，仅数字和字母"></div><div class="form-group"><label>确认新密码 *</label><input type="password" id="forcedConfirmPassword"></div>', async () => {
+    const newPassword = document.getElementById('forcedNewPassword').value;
+    const confirmPassword = document.getElementById('forcedConfirmPassword').value;
+    if (newPassword !== confirmPassword) { alert('两次输入的新密码不一致'); return false; }
+    if (!/^[A-Za-z0-9]{8,64}$/.test(newPassword)) { alert('新密码必须为8-64位数字和字母'); return false; }
+    const result = await apiPost('/api/auth/change-password', { old_password: oldPassword, new_password: newPassword });
+    if (!result.success) { alert(result.message || '密码修改失败'); return false; }
+    alert('密码已修改，请重新登录'); closeModal(); doLogout(); return true;
+  });
+}
+
+async function loadObjectAttachments(objectType, objectId, targetId) {
+  const target = document.getElementById(targetId);
+  if (!target) return;
+  const res = await apiGet(`/api/attachments?object_type=${encodeURIComponent(objectType)}&object_id=${encodeURIComponent(objectId)}`);
+  const assets = res.data || [];
+  target.innerHTML = assets.length ? assets.map(asset => `
+    <div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #edf2f7;">
+      <span>${escapeHtml(asset.name)} (${Math.ceil(Number(asset.size || 0) / 1024)} KB)</span>
+      <span><button class="btn btn-sm btn-primary" onclick="downloadAttachment('${asset.id}','${encodeURIComponent(asset.name)}')">下载</button>
+      <button class="btn btn-sm btn-danger" onclick="deleteAttachment('${asset.id}','${objectType}','${objectId}','${targetId}')">删除</button></span>
+    </div>`).join('') : '<span style="color:#718096;">暂无附件</span>';
+}
+
+async function uploadAttachment(objectType, objectId, inputId, targetId) {
+  const input = document.getElementById(inputId);
+  if (!input?.files?.length) { alert('请先选择文件'); return; }
+  const form = new FormData();
+  form.append('file', input.files[0]);
+  form.append('object_type', objectType);
+  form.append('object_id', objectId);
+  const response = await fetch('/api/attachment/upload', {
+    method: 'POST', headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('token') || '') }, body: form
+  });
+  const res = await response.json();
+  if (!res.success) { alert(res.message || '附件上传失败'); return; }
+  input.value = '';
+  await loadObjectAttachments(objectType, objectId, targetId);
+}
+
+async function downloadAttachment(assetId, encodedName) {
+  const response = await fetch('/api/attachment/download?id=' + encodeURIComponent(assetId), {
+    headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('token') || '') }
+  });
+  if (!response.ok) { alert('附件下载失败'); return; }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url; link.download = decodeURIComponent(encodedName); link.click();
+  URL.revokeObjectURL(url);
+}
+
+async function deleteAttachment(assetId, objectType, objectId, targetId) {
+  if (!confirm('确定删除该附件吗？')) return;
+  const res = await apiPost('/api/attachment/delete', { id: assetId });
+  if (!res.success) { alert(res.message || '附件删除失败'); return; }
+  await loadObjectAttachments(objectType, objectId, targetId);
+}
+
+// ========== 页面切换 ==========
+function switchPage(page, navItem) {
+  // 隐藏所有页面
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  // 显示目标页面
+  document.getElementById('page-' + page).classList.add('active');
+  // 更新导航状态
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  if (navItem) navItem.classList.add('active');
+  currentPage = page;
+  // 加载页面数据
+  loadPageData(page);
+}
+
+function loadPageData(page) {
+  switch(page) {
+    case 'offline': window.WinnerOffline?.load(); break;
+    case 'community': window.WinnerCommunity?.load(); break;
+    case 'todos': loadTodos(); break;
+    case 'records': loadRecords(); break;
+    case 'learning': loadResources(); break;
+    case 'governance': loadGovernance(); break;
+    case 'updates': loadUpdates(); break;
+    case 'dashboard': loadDashboard(); break;
+    case 'projects': loadProjects(); break;
+    case 'competitions': loadCompetitions(); break;
+    case 'tickets': loadTickets(); break;
+    case 'tasks': loadTasks(); break;
+    case 'mentors': loadMentors(); break;
+    case 'notifications': loadNotifications(); break;
+    case 'decisions': loadDecisions(); break;
+    case 'members': loadMembers(); break;
+    case 'points': loadPoints(); break;
+    case 'v151': loadV151(); break;
+    case 'knowledge': loadKnowledgePage(); break;
+    case 'mall': loadMallPage(); break;
+    case 'analytics': loadAnalyticsPage(); break;
+    case 'business': loadBusinessPage(); break;
+    case 'ai': loadAIStatus(); break;
+    case 'reports': loadReport('daily'); break;
+    case 'audit': loadAuditStats(); loadAuditLogs(); break;
+    case 'backup': loadBackupStats(); loadBackups(); break;
+    case 'profile': loadProfile(); break;
+  }
+}
+
+function openWinPetWorkspace() {
+  const nav = Array.from(document.querySelectorAll('.nav-item')).find(n => n.textContent.includes('小Win'));
+  switchPage('ai', nav || null);
+  setWinPetState('welcome', '已打开小Win工作台', '选择一个Skill，开始把想法变成行动。');
+}
+
+function setWinPetState(state, title, message) {
+  const pet = document.getElementById('winPet'); if (!pet) return;
+  pet.className = `win-pet status-${state}`;
+  const bubble = document.getElementById('winPetBubble');
+  bubble.innerHTML = `<strong>${escapeHtml(title || '小win')}</strong><span>${escapeHtml(message || '')}</span>`;
+}
+
+function updateWinPetFromSnapshot(data) {
+  const tasks = data.tasks || [], tickets = data.tickets || [], projects = data.projects || [], competitions = data.competitions || [];
+  const overdue = tasks.filter(x => ['逾期','已逾期'].includes(x.task_status) || x.overdue === true).length;
+  const pending = tasks.filter(x => !['已完成','已取消'].includes(x.task_status)).length;
+  const urgent = competitions.filter(x => ['紧急','高'].includes(x.warning_level) || Number(x.days_remaining) <= 7).length;
+  if (overdue > 0) setWinPetState('tired', '需要优先处理', `当前有 ${overdue} 项逾期任务，小win建议先清理风险。`);
+  else if (urgent > 0) setWinPetState('thinking', '正在提醒你', `有 ${urgent} 个赛事节点临近，记得确认内部截止。`);
+  else if (pending > 0) setWinPetState('working', '执行中', `还有 ${pending} 项开放任务，小win陪你逐项推进。`);
+  else if (projects.length > 0 || tickets.length > 0) setWinPetState('encourage', '状态不错', '基础数据已同步，继续保持推进节奏。');
+  else setWinPetState('welcome', '你好，我是小win', '欢迎回来，今天也一起把创意变成成果。');
+}
+
+async function refreshWinPetState() {
+  if (!currentUser) return;
+  try { const res = await apiGet('/api/ai/summary'); if (res.success !== false) updateWinPetFromSnapshot(res.data || {}); }
+  catch (e) { setWinPetState('thinking', '小win正在连接', '暂时无法读取实时状态，请稍后再试。'); }
+}
+
+function initWinPet() {
+  const pet = document.getElementById('winPet'); if (!pet) return;
+  pet.classList.remove('is-hidden'); refreshWinPetState();
+  if (winPetTimer) clearInterval(winPetTimer);
+  winPetTimer = setInterval(refreshWinPetState, 30000);
+}
+
+function openPersonalCenter() {
+  const item = Array.from(document.querySelectorAll('.nav-item')).find(n => n.textContent.includes('个人中心'));
+  switchPage('profile', item || null);
+}
+
+// ========== V1.5.1 贡献激励与弹性协作 ==========
+async function loadMentors() {
+  const q = (document.getElementById('mentorSearch')?.value || '').trim().toLowerCase();
+  const res = await apiGet('/api/mentors');
+  const rows = (res.data || []).filter(x => !q || [x.name, x.title, x.profile, x.guidance].join(' ').toLowerCase().includes(q));
+  document.getElementById('mentorGrid').innerHTML = rows.map(x => `<div class="card" style="margin:0"><h3>${escapeHtml(x.name || '-')}</h3><p style="font-size:13px;color:#2c5282;font-weight:600;line-height:1.6">${escapeHtml(x.title || '-')}</p><p style="font-size:12px;line-height:1.7;margin-top:8px">${escapeHtml(x.profile || '-')}</p><p style="font-size:12px;color:#38a169;margin-top:8px"><strong>可提供指导：</strong>${escapeHtml(x.guidance || '待确认')}</p><p style="font-size:12px;line-height:1.7;margin-top:8px"><strong>邮箱：</strong>${x.email ? `<a href="mailto:${escapeHtml(x.email)}">${escapeHtml(x.email)}</a>` : '待核实'}<br><strong>电话：</strong>${x.phone ? escapeHtml(x.phone) : '待核实'}<br>${escapeHtml(x.contact_note || '')}</p>${x.contact_source ? `<p style="font-size:11px"><a href="${escapeHtml(x.contact_source)}" target="_blank" rel="noopener noreferrer">联系方式来源</a></p>` : ''}${x.latest_update ? `<p style="font-size:12px;line-height:1.7;margin-top:8px"><strong>近期动态：</strong>${escapeHtml(x.latest_update)} ${x.latest_source ? `<a href="${escapeHtml(x.latest_source)}" target="_blank" rel="noopener noreferrer">来源</a>` : ''}</p>` : ''}<p style="font-size:11px;color:#a0aec0;margin-top:8px">原始来源：${escapeHtml(x.source || '内部导师库')}${x.verified_at ? ` · 核查日期：${escapeHtml(x.verified_at)}` : ''}</p></div>`).join('') || '<div class="empty-state">未找到匹配导师</div>';
+}
+
+function showCreateMentorModal() {
+  showModal('新增导师', '<div class="form-group"><label>姓名 *</label><input id="mentorName" maxlength="80"></div><div class="form-group"><label>职务/机构</label><input id="mentorTitle" maxlength="200"></div><div class="form-group"><label>简介</label><textarea id="mentorProfile" rows="3"></textarea></div><div class="form-group"><label>可提供指导</label><input id="mentorGuidance"></div><div class="form-group"><label>公开邮箱</label><input id="mentorEmail" type="email"></div><div class="form-group"><label>公开电话</label><input id="mentorPhone" type="tel"></div><div class="form-group"><label>联系方式说明</label><input id="mentorContactNote" placeholder="例如：学校办公室公开电话，需转接"></div><div class="form-group"><label>联系方式来源链接</label><input id="mentorContactSource" type="url" placeholder="https://"></div><div class="form-group"><label>近期动态</label><textarea id="mentorLatestUpdate" rows="2"></textarea></div><div class="form-group"><label>近期动态来源链接</label><input id="mentorLatestSource" type="url" placeholder="https://"></div>', async () => {
+    const value = id => document.getElementById(id).value.trim();
+    const name = value('mentorName');
+    if (!name) { alert('请填写导师姓名'); return false; }
+    const res = await apiPost('/api/mentor/create', {name, title:value('mentorTitle'), profile:value('mentorProfile'), guidance:value('mentorGuidance'), email:value('mentorEmail'), phone:value('mentorPhone'), contact_note:value('mentorContactNote'), contact_source:value('mentorContactSource'), latest_update:value('mentorLatestUpdate'), latest_source:value('mentorLatestSource')});
+    if (!res.success) { alert(res.message || '新增失败'); return false; }
+    loadMentors(); return true;
+  });
+}
+
+async function loadNotifications() {
+  const res = await apiGet('/api/notifications'); const rows = res.data || [];
+  document.getElementById('notificationsList').innerHTML = rows.map(x => `<div style="padding:14px 0;border-bottom:1px solid #edf2f7"><div style="display:flex;justify-content:space-between"><strong>${escapeHtml(x.title || '-')}</strong><span style="font-size:11px;color:#a0aec0">${escapeHtml(x.created_at || '')}</span></div><p style="white-space:pre-wrap;line-height:1.7;margin-top:8px;font-size:13px">${escapeHtml(x.content || '')}</p><div style="font-size:11px;color:#718096;margin-top:6px">发布人：${escapeHtml(x.publisher || '-')}</div></div>`).join('') || '<div class="empty-state">暂无社团通知</div>';
+}
+
+function showCreateNotificationModal() {
+  showModal('发布社团通知', '<div class="form-group"><label>标题 *</label><input id="noticeTitle"></div><div class="form-group"><label>通知内容 *</label><textarea id="noticeContent" rows="7" placeholder="请输入面向全体成员的通知内容"></textarea></div>', async () => {
+    const title = document.getElementById('noticeTitle').value.trim(), content = document.getElementById('noticeContent').value.trim();
+    if (!title || !content) { alert('请填写标题和内容'); return false; }
+    const res = await apiPost('/api/notification/create', { title, content });
+    if (!res.success) { alert(res.message || '发布失败'); return false; }
+    loadNotifications(); alert('通知已发布'); return true;
+  });
+}
+
+async function loadV151() {
+  const [activityRes, badgeRes] = await Promise.all([apiGet('/api/activity/me'), apiGet('/api/badges')]);
+  const activity = activityRes.data || {};
+  document.getElementById('v151ActivityStats').innerHTML = `
+    <div class="stat-card green"><div class="label">活跃状态</div><div class="value">${escapeHtml(activity.state || '-')}</div><div class="sub">当前窗口 ${activity.window_days || 30} 天</div></div>
+    <div class="stat-card"><div class="label">活跃度分数</div><div class="value">${Number(activity.score || 0).toFixed(1)}</div><div class="sub">有效事件 ${activity.event_count || 0} 次</div></div>
+    <div class="stat-card yellow"><div class="label">连续未参与</div><div class="value">${activity.inactive_days || 0}</div><div class="sub">天</div></div>`;
+  const badges = badgeRes.awards || [];
+  document.getElementById('v151Badges').innerHTML = badges.length ? badges.map(b => `<div class="stat-card"><div style="font-size:30px">${escapeHtml(b.icon || '🏅')}</div><div class="label">${escapeHtml(b.name || b.badge_code)}</div><div class="sub">${escapeHtml(b.awarded_at || '')}</div></div>`).join('') : '<div class="empty-state">暂未获得徽章，完成有效任务后会自动评估</div>';
+  if (['部长', '副社长', '社长'].includes(currentUser.role)) {
+    document.getElementById('v151ManagementCard').style.display = 'block';
+    const dash = await apiGet('/api/activity/dashboard');
+    const members = dash.data?.members || [];
+    document.getElementById('v151ActivityTable').innerHTML = members.map(m => `<tr><td>${escapeHtml(m.member_id)}</td><td><span class="tag tag-blue">${escapeHtml(m.state)}</span></td><td>${m.score}</td><td>${m.inactive_days} 天</td><td><button class="btn btn-sm btn-primary" onclick="remindActivity('${escapeHtml(m.member_id)}')">温和提醒</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty-state">暂无数据</td></tr>';
+  }
+}
+
+async function remindActivity(memberId) {
+  const message = prompt('提醒内容（可留空使用默认文案）：', '最近有适合你的任务或培训，欢迎回来参与。');
+  if (message === null) return;
+  const res = await apiPost('/api/activity/remind', { member_id: memberId, message });
+  alert(res.success ? '提醒已记录' : (res.message || '提醒失败'));
+}
+
+async function loadKnowledgePage() {
+  const res = await apiGet('/api/knowledge/assets?status=已发布');
+  const rows = res.data || [];
+  document.getElementById('knowledgeAssetsTable').innerHTML = rows.map(x => `<tr><td>${escapeHtml(x.title || '-')}</td><td>${escapeHtml(x.source_url || x.source_type || '内部资料')}</td><td>v${x.version || 1}</td><td><span class="tag tag-green">${escapeHtml(x.status)}</span></td></tr>`).join('') || '<tr><td colspan="4" class="empty-state">暂无已发布知识</td></tr>';
+}
+// I2 knowledge answers and citation review are implemented in assistant-versions.js.
+async function saveKnowledgeDraft() {
+  const title = document.getElementById('knowledgeTitle').value.trim(), content = document.getElementById('knowledgeContent').value.trim();
+  if (!title || !content) { alert('请填写标题和正文'); return; }
+  const res = await apiPost('/api/knowledge/create', {title, content, source_type:'问答沉淀'}); alert(res.success ? '已提交，等待负责人审核' : (res.message || '提交失败')); if (res.success) loadKnowledgePage();
+}
+
+async function loadMallPage() {
+  const [pRes, oRes] = await Promise.all([apiGet('/api/mall/products'), apiGet('/api/mall/orders')]); const products=pRes.data||[], orders=oRes.data||[];
+  document.getElementById('mallProducts').innerHTML=products.map(p=>`<div class="stat-card"><div class="label">${escapeHtml(p.name||p.resource_type||'商城资源')}</div><div class="value">${p.price||0} 分</div><div class="sub">库存 ${p.stock||0} · ${escapeHtml(p.delivery_method||'负责人发放')}</div><button class="btn btn-primary btn-sm" onclick="redeemMall('${p.id}')" ${Number(p.stock||0)<=0?'disabled':''}>申请兑换</button></div>`).join('')||'<div class="empty-state">暂无可兑换资源</div>';
+  document.getElementById('mallOrders').innerHTML=orders.map(o=>`<tr><td>${escapeHtml(o.product_id)}</td><td>${o.price}</td><td><span class="tag tag-blue">${escapeHtml(o.status)}</span></td><td>${escapeHtml(o.created_at||'')}</td><td>${o.status==='待确认'?`<button class="btn btn-sm btn-success" onclick="confirmMall('${o.id}')">确认收货</button>`:''}${o.status==='已完成'?`<button class="btn btn-sm btn-primary" onclick="reviewMall('${o.id}')">评价</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="empty-state">暂无订单</td></tr>';
+  if(['部长','副社长','社长'].includes(currentUser?.role)){document.getElementById('mallManage').style.display='block';const d=(await apiGet('/api/mall/dashboard')).data||{};document.getElementById('mallDashboard').innerHTML=`<div class="stat-card"><div class="label">积分消耗</div><div class="value">${d.consumed_points||0}</div></div><div class="stat-card"><div class="label">订单数</div><div class="value">${d.orders||0}</div></div><div class="stat-card yellow"><div class="label">满意度</div><div class="value">${d.satisfaction??'-'}</div></div>`;}
+}
+async function redeemMall(id){if(!confirm('确认提交兑换申请？积分将在发放时扣减。'))return;const r=await apiPost('/api/mall/order/create',{product_id:id});alert(r.success?'兑换申请已提交':(r.message||'兑换失败'));if(r.success)loadMallPage();}
+async function confirmMall(id){const r=await apiPost('/api/mall/order/confirm',{order_id:id});alert(r.success?'已确认收货':(r.message||'操作失败'));if(r.success)loadMallPage();}
+async function reviewMall(id){const rating=prompt('请评分 1-5：','5');if(rating===null)return;const r=await apiPost('/api/mall/order/review',{order_id:id,rating:Number(rating),comment:prompt('评价内容：','')||''});alert(r.success?'评价已提交':(r.message||'评价失败'));}
+async function addMallProduct(){const name=prompt('商品名称：','培训名额');if(!name)return;const r=await apiPost('/api/mall/product/save',{name,resource_type:name,price:Number(prompt('兑换积分：','20')),stock:Number(prompt('库存：','10')),approval_required:true,delivery_method:'负责人发放'});alert(r.success?'商品已保存':(r.message||'保存失败'));loadMallPage();}
+async function loadAnalyticsPage(){const r=await apiGet('/api/analytics/dashboard'),d=r.data||{};document.getElementById('analyticsCards').innerHTML=Object.entries(d.metrics||{}).map(([k,v])=>`<div class="stat-card"><div class="label">${escapeHtml(k)}</div><div class="value">${escapeHtml(String(v.value))}</div><div class="sub">${escapeHtml(v.definition)}<br>来源：${escapeHtml(v.source)}</div></div>`).join('');document.getElementById('analyticsMeta').textContent=`口径：${d.period||'-'}；更新时间：${d.updated_at||'-'}；数据源：${(d.data_sources||[]).join('、')}`;}
+async function loadBusinessPage(){const r=await apiGet('/api/v1/business/schemas'),d=r.data||{};document.getElementById('businessBoundaryInfo').textContent=`租户：${d.tenant||'-'}；领域：${d.domain||'-'}；API：${d.api_version||'-'}。社团数据默认不导出，积分不等同薪酬，首期不保存银行卡/身份证。`;document.getElementById('businessSchemasTable').innerHTML=Object.entries(d.contracts||{}).map(([k,v])=>`<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v.object)}</td><td>${escapeHtml(v.fields.join('、'))}</td></tr>`).join('');}
+
+// ========== 仪表盘 ==========
+async function loadDashboard() {
+  // 加载统计数据
+  const [projectsRes, compsRes, ticketsRes, tasksRes] = await Promise.all([
+    apiGet('/api/projects'),
+    apiGet('/api/competitions'),
+    apiGet('/api/tickets'),
+    apiGet('/api/tasks')
+  ]);
+  const projects = projectsRes.data || projectsRes.projects || [];
+  const comps = compsRes.data || compsRes.competitions || [];
+  const tickets = ticketsRes.data || ticketsRes.tickets || [];
+  const tasks = tasksRes.data || tasksRes.tasks || [];
+  const urgentComps = comps.filter(c => ['紧急', '近期', '已逾期'].includes(c.time_alert)).length;
+  const pendingTickets = tickets.filter(t => t.ticket_status === '待受理').length;
+  const today = new Date().toISOString().slice(0, 10);
+  const overdueTasks = tasks.filter(t => t.deadline && t.deadline < today && !['已完成', '已取消'].includes(t.task_status)).length;
+  document.getElementById('dashboardStats').innerHTML = `
+    <div class="stat-card"><div class="label">项目总数</div><div class="value">${projects.length}</div><div class="sub">进行中 ${projects.filter(p => p.status === '进行中').length}</div></div>
+    <div class="stat-card green"><div class="label">赛事总数</div><div class="value">${comps.length}</div><div class="sub">紧急/近期 ${urgentComps}</div></div>
+    <div class="stat-card yellow"><div class="label">工单总数</div><div class="value">${tickets.length}</div><div class="sub">待处理 ${pendingTickets}</div></div>
+    <div class="stat-card red"><div class="label">任务总数</div><div class="value">${tasks.length}</div><div class="sub">已逾期 ${overdueTasks}</div></div>
+  `;
+  // 加载缺失负责人的项目
+  const missingRes = await apiGet('/api/missing-leader-projects');
+  const missing = missingRes.data || missingRes.projects || [];
+  if (missing.length > 0) {
+    document.getElementById('missingLeaderProjects').innerHTML = `
+      <div class="alert alert-warning">缺失负责人的项目 (${missing.length})：<br>${missing.map(p => '· ' + (p.name || p.project_name)).join('<br>')}</div>
+    `;
+  } else {
+    document.getElementById('missingLeaderProjects').innerHTML = '<div class="alert alert-success">所有项目都有负责人</div>';
+  }
+  // 加载逾期任务
+  const overdueRes = await apiGet('/api/overdue-tasks');
+  const overdue = overdueRes.data || overdueRes.tasks || [];
+  if (overdue.length > 0) {
+    document.getElementById('overdueAlert').innerHTML = `<div class="alert alert-danger">有 ${overdue.length} 个逾期任务需处理</div>`;
+  } else {
+    document.getElementById('overdueAlert').innerHTML = '<div class="alert alert-success">暂无逾期任务</div>';
+  }
+}
+
+// ========== 项目管理 ==========
+async function loadProjects() {
+  const res = await apiGet('/api/projects');
+  const projects = res.data || res.projects || [];
+  const tbody = document.getElementById('projectsTable');
+  if (projects.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无项目，点击右上角新建项目</td></tr>';
+    return;
+  }
+  const canManageProjects = canManageDomain('项目');
+  const canDeleteProjects = ['副社长', '社长'].includes(currentUser?.role);
+  tbody.innerHTML = projects.map(p => `
+    <tr>
+      <td>${p.is_featured ? '<span title="重点项目" style="color:#d69e2e;font-size:18px">★</span> ' : ''}${escapeHtml(p.name || p.project_name || '-')}</td>
+      <td>${p.sole_leader || p.leader ? escapeHtml(p.sole_leader || p.leader) : '<span class="tag tag-red">待补充</span>'}</td>
+      <td><span class="tag ${p.status === '进行中' ? 'tag-blue' : p.status === '已完成' ? 'tag-green' : 'tag-gray'}">${escapeHtml(p.status || '-')}</span></td>
+      <td><span class="tag ${p.traffic_light === '绿' ? 'tag-green' : p.traffic_light === '黄' ? 'tag-yellow' : p.traffic_light === '红' ? 'tag-red' : 'tag-gray'}">${escapeHtml(p.traffic_light || '-')}</span></td>
+      <td>${Number(p.progress || 0)}%</td>
+      <td>
+        ${canManageProjects ? `<button class="btn btn-sm btn-primary" onclick="editProject('${p.id || p._id}')">编辑</button>` : ''}
+        ${['社长','副社长'].includes(currentUser?.role) ? `<button class="btn btn-sm btn-secondary" onclick="toggleProjectFeatured('${p.id || p._id}', ${!p.is_featured})">${p.is_featured ? '取消重点' : '标记重点'}</button><button class="btn btn-sm btn-secondary" onclick="adjustProjectOrder('${p.id || p._id}', ${Number(p.sort_order || 0) - 1})">↑</button><button class="btn btn-sm btn-secondary" onclick="adjustProjectOrder('${p.id || p._id}', ${Number(p.sort_order || 0) + 1})">↓</button>` : ''}
+        ${canDeleteProjects ? `<button class="btn btn-sm btn-danger" onclick="deleteProject('${p.id || p._id}')">删除</button>` : ''}
+      </td>
+    </tr>
+  `).join('');
+}
+
+function showCreateProjectModal() {
+  showModal('新建项目', `
+    <div class="form-group"><label>项目名称 *</label><input type="text" id="newProjName"></div>
+    <div class="form-row">
+      <div class="form-group"><label>唯一负责人</label><input type="text" id="newProjLeader"></div>
+      <div class="form-group"><label>负责人电话</label><input type="text" id="newProjLeaderPhone"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>项目等级</label><select id="newProjLevel"><option>储备</option><option>C</option><option>B</option><option>A</option></select></div>
+      <div class="form-group"><label>项目来源</label><input type="text" id="newProjSource"></div>
+    </div>
+    <div class="form-group"><label>项目目标</label><textarea id="newProjGoal" rows="3"></textarea></div>
+    <div class="form-group"><label>可验收交付物</label><textarea id="newProjDeliverables" rows="2"></textarea></div>
+  `, async () => {
+    const data = {
+      name: document.getElementById('newProjName').value.trim(),
+      sole_leader: document.getElementById('newProjLeader').value.trim(),
+      leader_phone: document.getElementById('newProjLeaderPhone').value.trim(),
+      level: document.getElementById('newProjLevel').value,
+      project_source: document.getElementById('newProjSource').value.trim(),
+      goal: document.getElementById('newProjGoal').value.trim(),
+      deliverables: document.getElementById('newProjDeliverables').value.trim()
+    };
+    if (!data.name) { alert('请输入项目名称'); return false; }
+    const res = await apiPost('/api/project/create', data);
+    if (res.success) {
+      alert('创建成功');
+      loadProjects();
+      return true;
+    } else {
+      alert(res.message || '创建失败');
+      return false;
+    }
+  });
+}
+
+async function editProject(id) {
+  const res = await apiGet('/api/project?id=' + id);
+  const p = res.data || res.project || {};
+  showModal('编辑项目', `
+    <div class="form-group"><label>项目名称 *</label><input type="text" id="editProjName" value="${escapeHtml(p.name || p.project_name || '')}"></div>
+    <div class="form-row">
+      <div class="form-group"><label>唯一负责人</label><input type="text" id="editProjLeader" value="${escapeHtml(p.sole_leader || p.leader || '')}"></div>
+      <div class="form-group"><label>绑定负责人账号</label><input type="text" id="editProjBoundLeader" value="${escapeHtml(p.bound_leader || '')}"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>负责人电话</label><input type="text" id="editProjLeaderPhone" value="${escapeHtml(p.leader_phone || '')}"></div>
+      <div class="form-group"><label>负责人邮箱</label><input type="email" id="editProjLeaderEmail" value="${escapeHtml(p.leader_email || '')}"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>项目等级</label><select id="editProjLevel">${['储备','C','B','A'].map(v => `<option ${p.level === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="form-group"><label>项目阶段</label><select id="editProjStage">${['创意构思','需求调研','方案设计','实验研发','原型制作','用户测试','商业验证','成果申报','参赛打磨','暂停','终止归档'].map(v => `<option ${p.stage === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>状态</label><select id="editProjStatus">${['活跃','进行中','已完成','暂停','已终止'].map(v => `<option ${p.status === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="form-group"><label>红黄绿灯</label><select id="editProjTrafficLight"><option value="绿" ${p.traffic_light === '绿' ? 'selected' : ''}>绿</option><option value="黄" ${p.traffic_light === '黄' ? 'selected' : ''}>黄</option><option value="红" ${p.traffic_light === '红' ? 'selected' : ''}>红</option></select></div>
+    </div>
+    <div class="form-group"><label>进度：<output id="editProjProgressValue">${Number(p.progress || 0)}%</output></label><input type="range" id="editProjProgress" min="0" max="100" step="1" value="${Number(p.progress || 0)}" oninput="document.getElementById('editProjProgressValue').value=this.value+'%'" style="width:100%;"></div>
+    <div class="form-group"><label>项目目标</label><textarea id="editProjGoal" rows="2">${escapeHtml(p.goal || '')}</textarea></div>
+    <div class="form-row">
+      <div class="form-group"><label>协作人（逗号分隔）</label><input type="text" id="editProjCollaborators" value="${escapeHtml((p.collaborators || []).join(','))}"></div>
+      <div class="form-group"><label>支持部门（逗号分隔）</label><input type="text" id="editProjSupport" value="${escapeHtml((p.support_departments || []).join(','))}"></div>
+    </div>
+    <div class="form-group"><label>可验收交付物</label><textarea id="editProjDeliverables" rows="2">${escapeHtml(p.deliverables || '')}</textarea></div>
+    <div class="form-group"><label>里程碑（JSON数组）</label><textarea id="editProjMilestones" rows="3" placeholder='[{"name":"原型","date":"2026-09-01","status":"待开始"}]'>${escapeHtml(JSON.stringify(p.milestones || [], null, 2))}</textarea></div>
+    <div class="form-group"><label>资源与约束</label><textarea id="editProjResources" rows="2">${escapeHtml(p.resources || '')}</textarea></div>
+    <div class="form-group"><label>依赖</label><textarea id="editProjDependencies" rows="2">${escapeHtml(p.dependencies || '')}</textarea></div>
+    <div class="form-group"><label>风险</label><textarea id="editProjRisks" rows="2">${escapeHtml(p.risks || '')}</textarea></div>
+    <div class="form-row">
+      <div class="form-group"><label>求助对象</label><input type="text" id="editProjHelp" value="${escapeHtml(p.help_contact || '')}"></div>
+      <div class="form-group"><label>复审日期</label><input type="date" id="editProjReviewDate" value="${escapeHtml(p.review_date || '')}"></div>
+    </div>
+    <div class="form-group"><label>继续/调整/终止标准</label><textarea id="editProjTermination" rows="2">${escapeHtml(p.termination_criteria || '')}</textarea></div>
+    <div class="form-row">
+      <div class="form-group"><label>本周承诺</label><textarea id="editProjWeekly" rows="2">${escapeHtml(p.weekly_commitment || '')}</textarea></div>
+      <div class="form-group"><label>上周交付</label><textarea id="editProjLastDelivery" rows="2">${escapeHtml(p.last_week_delivery || '')}</textarea></div>
+    </div>
+    <div class="form-group"><label>关联赛事（逗号分隔）</label><input type="text" id="editProjCompetitions" value="${escapeHtml((p.competition_links || []).join(','))}"></div>
+    <div class="form-group"><label>关联成员（逗号分隔）</label><input type="text" id="editProjMembers" value="${escapeHtml((p.member_links || []).join(','))}"></div>
+    <div class="form-group"><label>关联资产（逗号分隔）</label><input type="text" id="editProjAssets" value="${escapeHtml((p.asset_links || []).join(','))}"></div>
+    <div class="form-row">
+      <div class="form-group"><label>项目来源</label><input type="text" id="editProjSource" value="${escapeHtml(p.project_source || '')}"></div>
+      <div class="form-group"><label>所获荣誉</label><input type="text" id="editProjHonors" value="${escapeHtml(p.honors || '')}"></div>
+    </div>
+    <div class="form-group"><label>项目成果</label><textarea id="editProjAchievements" rows="2">${escapeHtml(p.achievements || '')}</textarea></div>
+    <div class="form-group"><label>专利和软著</label><textarea id="editProjPatents" rows="2">${escapeHtml(p.patents || '')}</textarea></div>
+    <div class="form-row">
+      <div class="form-group"><label>LOGO附件/链接</label><input type="text" id="editProjLogo" value="${escapeHtml(p.logo || '')}"></div>
+      <div class="form-group"><label>视频附件/链接</label><input type="text" id="editProjVideo" value="${escapeHtml(p.video || '')}"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>BP附件/链接</label><input type="text" id="editProjBp" value="${escapeHtml(p.bp || '')}"></div>
+      <div class="form-group"><label>PPT附件/链接</label><input type="text" id="editProjPpt" value="${escapeHtml(p.ppt || '')}"></div>
+    </div>
+    <div class="form-group"><label>真实附件（最大50MB）</label><input type="file" id="projectAttachmentFile"></div>
+    <button class="btn btn-success btn-sm" onclick="uploadAttachment('project','${id}','projectAttachmentFile','projectAttachmentsList')">上传附件</button>
+    <div id="projectAttachmentsList" style="margin-top:8px;"></div>
+  `, async () => {
+    let milestones;
+    try { milestones = parseJsonArray(document.getElementById('editProjMilestones').value, '里程碑'); }
+    catch (error) { alert(error.message); return false; }
+    const data = {
+      id: id,
+      name: document.getElementById('editProjName').value.trim(),
+      sole_leader: document.getElementById('editProjLeader').value.trim(),
+      bound_leader: document.getElementById('editProjBoundLeader').value.trim(),
+      leader_phone: document.getElementById('editProjLeaderPhone').value.trim(),
+      leader_email: document.getElementById('editProjLeaderEmail').value.trim(),
+      level: document.getElementById('editProjLevel').value,
+      stage: document.getElementById('editProjStage').value,
+      status: document.getElementById('editProjStatus').value,
+      progress: parseInt(document.getElementById('editProjProgress').value, 10) || 0,
+      goal: document.getElementById('editProjGoal').value.trim(),
+      collaborators: csvList(document.getElementById('editProjCollaborators').value),
+      support_departments: csvList(document.getElementById('editProjSupport').value),
+      deliverables: document.getElementById('editProjDeliverables').value.trim(),
+      milestones: milestones,
+      resources: document.getElementById('editProjResources').value.trim(),
+      dependencies: document.getElementById('editProjDependencies').value.trim(),
+      risks: document.getElementById('editProjRisks').value.trim(),
+      help_contact: document.getElementById('editProjHelp').value.trim(),
+      review_date: document.getElementById('editProjReviewDate').value,
+      traffic_light: document.getElementById('editProjTrafficLight').value,
+      termination_criteria: document.getElementById('editProjTermination').value.trim(),
+      weekly_commitment: document.getElementById('editProjWeekly').value.trim(),
+      last_week_delivery: document.getElementById('editProjLastDelivery').value.trim(),
+      competition_links: csvList(document.getElementById('editProjCompetitions').value),
+      member_links: csvList(document.getElementById('editProjMembers').value),
+      asset_links: csvList(document.getElementById('editProjAssets').value),
+      project_source: document.getElementById('editProjSource').value.trim(),
+      honors: document.getElementById('editProjHonors').value.trim(),
+      achievements: document.getElementById('editProjAchievements').value.trim(),
+      patents: document.getElementById('editProjPatents').value.trim(),
+      logo: document.getElementById('editProjLogo').value.trim(),
+      video: document.getElementById('editProjVideo').value.trim(),
+      bp: document.getElementById('editProjBp').value.trim(),
+      ppt: document.getElementById('editProjPpt').value.trim()
+    };
+    const res = await apiPost('/api/project/update', data);
+    if (res.success) {
+      alert('更新成功');
+      loadProjects();
+      return true;
+    } else {
+      alert(res.message || '更新失败');
+      return false;
+    }
+  });
+  await loadObjectAttachments('project', id, 'projectAttachmentsList');
+}
+
+async function toggleProjectFeatured(id, value) { const res = await apiPost('/api/project/feature', {id, is_featured:value}); if (res.success) loadProjects(); else alert(res.message || '标记失败'); }
+async function adjustProjectOrder(id, value) { const res = await apiPost('/api/project/sort', {id, sort_order:value}); if (res.success) loadProjects(); else alert(res.message || '排序失败'); }
+
+async function deleteProject(id) {
+  if (!confirm('确定要删除这个项目吗？此操作不可恢复！')) return;
+  const res = await apiPost('/api/project/delete', { id });
+  if (res.success) {
+    alert('删除成功');
+    loadProjects();
+  } else {
+    alert(res.message || '删除失败');
+  }
+}
+
+// ========== 比赛管理 ==========
+async function loadCompetitions() {
+  const res = await apiGet('/api/competitions');
+  let comps = res.data || res.competitions || [];
+  if (currentCompFilter === 'urgent') {
+    comps = comps.filter(c => ['紧急', '近期', '已逾期'].includes(c.time_alert));
+  }
+  const tbody = document.getElementById('competitionsTable');
+  if (comps.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-state">暂无比赛</td></tr>';
+    return;
+  }
+  const canManageCompetitions = canManageDomain('赛事');
+  const canDeleteCompetitions = ['副社长', '社长'].includes(currentUser?.role);
+  tbody.innerHTML = comps.map(c => `
+    <tr>
+      <td>${safeImageUrl(c.logo_url || c.logo) ? `<img src="${safeImageUrl(c.logo_url || c.logo)}" alt="赛事Logo" style="width:30px;height:30px;object-fit:contain;vertical-align:middle;margin-right:6px;">` : ''}${escapeHtml(c.official_name || c.name || c.competition_name || '-')}</td>
+      <td><span class="tag tag-blue">${escapeHtml(c.level || '-')}</span></td>
+      <td><span class="tag ${c.time_alert === '紧急' ? 'tag-red' : c.time_alert === '近期' || c.time_alert === '临期' ? 'tag-yellow' : c.time_alert === '已逾期' ? 'tag-red' : 'tag-gray'}">${escapeHtml(c.time_alert || '-')}</span></td>
+      <td><span class="tag ${c.status === '进行中' ? 'tag-blue' : c.status === '已完成' ? 'tag-green' : 'tag-gray'}">${escapeHtml(c.status || '-')}</span></td>
+      <td>
+        ${canManageCompetitions ? `<button class="btn btn-sm btn-primary" onclick="editCompetition('${c.id || c._id}')">编辑</button>
+        ${['社长','副社长'].includes(currentUser?.role) ? `<button class="btn btn-sm btn-secondary" onclick="adjustCompetitionOrder('${c.id || c._id}', ${Number(c.sort_order || 0) - 1})">↑</button><button class="btn btn-sm btn-secondary" onclick="adjustCompetitionOrder('${c.id || c._id}', ${Number(c.sort_order || 0) + 1})">↓</button>` : ''}
+        ${canDeleteCompetitions ? `<button class="btn btn-sm btn-danger" onclick="deleteCompetition('${c.id || c._id}')">删除</button>` : ''}` : '-'}
+      </td>
+    </tr>
+  `).join('');
+}
+
+function filterComps(filter, btn) {
+  currentCompFilter = filter;
+  document.querySelectorAll('#page-competitions .tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  loadCompetitions();
+}
+
+function showCreateCompetitionModal() {
+  showModal('添加比赛', `
+    <div class="form-group"><label>比赛规范全称 *</label><input type="text" id="newCompName"></div>
+    <div class="form-row"><div class="form-group"><label>简称</label><input type="text" id="newCompShortName"></div><div class="form-group"><label>比赛级别</label><input type="text" id="newCompLevel" placeholder="如：国家级/省级/校级"></div></div>
+    <div class="form-row"><div class="form-group"><label>类别/赛道</label><input type="text" id="newCompCategory"></div><div class="form-group"><label>主办单位</label><input type="text" id="newCompOrganizer"></div></div>
+    <div class="form-row"><div class="form-group"><label>官方截止日期</label><input type="date" id="newCompDeadline"></div><div class="form-group"><label>官方来源网站</label><input type="url" id="newCompSource" placeholder="https://..."></div></div>
+    <div class="form-group"><label>校内负责老师规则（可编辑）</label><textarea id="newCompTeacher" rows="3"></textarea></div>
+    <div class="form-group"><label>赛事说明</label><textarea id="newCompMaterials" rows="2"></textarea></div>
+  `, async () => {
+    const data = {
+      official_name: document.getElementById('newCompName').value.trim(),
+      short_name: document.getElementById('newCompShortName').value.trim(),
+      level: document.getElementById('newCompLevel').value.trim(),
+      category: document.getElementById('newCompCategory').value.trim(),
+      organizer: document.getElementById('newCompOrganizer').value.trim(),
+      official_deadline: document.getElementById('newCompDeadline').value,
+      official_source: document.getElementById('newCompSource').value.trim(),
+      school_teacher: document.getElementById('newCompTeacher').value.trim(),
+      materials: document.getElementById('newCompMaterials').value.trim()
+    };
+    if (!data.official_name) { alert('请输入比赛名称'); return false; }
+    const res = await apiPost('/api/competition/create', data);
+    if (!res.success) { alert(res.message || '添加失败'); return false; }
+    alert('比赛添加成功'); loadCompetitions(); return true;
+  });
+}
+
+async function adjustCompetitionOrder(id, value) { const res = await apiPost('/api/competition/sort', {id, sort_order:value}); if (res.success) loadCompetitions(); else alert(res.message || '排序失败'); }
+
+async function editCompetition(id) {
+  const res = await apiGet('/api/competition?id=' + id);
+  const c = res.data || res.competition || {};
+  showModal('编辑比赛', `
+    <div class="form-group"><label>比赛规范全称 *</label><input type="text" id="editCompName" value="${escapeHtml(c.official_name || c.name || c.competition_name || '')}"></div>
+    <div class="form-row">
+      <div class="form-group"><label>简称</label><input type="text" id="editCompShortName" value="${escapeHtml(c.short_name || '')}"></div>
+      <div class="form-group"><label>比赛级别</label><input type="text" id="editCompLevel" value="${escapeHtml(c.level || '')}"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>类别/赛道</label><input type="text" id="editCompCategory" value="${escapeHtml(c.category || '')}"></div>
+      <div class="form-group"><label>届次</label><input type="text" id="editCompEdition" value="${escapeHtml(c.edition || '')}"></div>
+    </div>
+    <div class="form-group"><label>主办单位</label><input type="text" id="editCompOrganizer" value="${escapeHtml(c.organizer || '')}"></div>
+    <div class="form-group"><label>官方来源链接</label><input type="url" id="editCompSource" value="${escapeHtml(c.official_source || '')}"></div>
+    <div class="form-row">
+      <div class="form-group"><label>官方截止</label><input type="date" id="editCompOfficialDeadline" value="${escapeHtml(c.official_deadline || c.deadline || '')}"></div>
+      <div class="form-group"><label>内部截止</label><input type="date" id="editCompInternalDeadline" value="${escapeHtml(c.internal_deadline || '')}"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>校内截止</label><input type="date" id="editCompSchoolDeadline" value="${escapeHtml(c.school_deadline || '')}"></div>
+      <div class="form-group"><label>时间预警</label>
+        <select id="editCompTimeAlert">
+          <option value="" ${!c.time_alert ? 'selected' : ''}>无</option>
+          <option value="紧急" ${c.time_alert === '紧急' ? 'selected' : ''}>紧急</option>
+          <option value="近期" ${c.time_alert === '近期' ? 'selected' : ''}>近期</option>
+          <option value="已逾期" ${c.time_alert === '已逾期' ? 'selected' : ''}>已逾期</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group"><label>参赛资格</label><textarea id="editCompEligibility" rows="2">${escapeHtml(c.eligibility || '')}</textarea></div>
+    <div class="form-group"><label>材料清单</label><textarea id="editCompMaterials" rows="2">${escapeHtml(c.materials || '')}</textarea></div>
+    <div class="form-group"><label>关键节点（JSON数组）</label><textarea id="editCompKeyNodes" rows="3" placeholder='[{"node":"校赛","date":"2026-10-01","source":"官网"}]'>${escapeHtml(JSON.stringify(c.key_nodes || [], null, 2))}</textarea></div>
+    <div class="form-row">
+      <div class="form-group"><label>报名费</label><input type="text" id="editCompFee" value="${escapeHtml(c.fee || '')}"></div>
+      <div class="form-group"><label>优先级</label><input type="number" id="editCompPriority" value="${Number(c.priority || 0)}" min="0"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>校内负责老师</label><input type="text" id="editCompTeacher" value="${escapeHtml(c.school_teacher || '')}"></div>
+      <div class="form-group"><label>社团对接人</label><input type="text" id="editCompClubContact" value="${escapeHtml(c.club_contact || '')}"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>当前阶段</label><input type="text" id="editCompPhase" value="${escapeHtml(c.current_phase || '')}"></div>
+      <div class="form-group"><label>下一节点</label><input type="text" id="editCompNextNode" value="${escapeHtml(c.next_node || '')}"></div>
+    </div>
+    <div class="form-group"><label>下一节点日期</label><input type="date" id="editCompNextDate" value="${escapeHtml(c.next_node_date || '')}"></div>
+    <div class="form-group"><label>关联项目（逗号分隔）</label><input type="text" id="editCompProjects" value="${escapeHtml((c.linked_projects || []).join(','))}"></div>
+    <div class="form-row">
+      <div class="form-group"><label>跟进负责人</label><input type="text" id="editCompFollowLeader" value="${escapeHtml(c.follow_leader || '')}"></div>
+      <div class="form-group"><label>跟进联系方式</label><input type="text" id="editCompFollowContact" value="${escapeHtml(c.follow_contact || '')}"></div>
+    </div>
+    <div class="form-group"><label>校赛对接人</label><input type="text" id="editCompSchoolContact" value="${escapeHtml(c.school_contact || '')}"></div>
+    <div class="form-group"><label>赛程进度</label><input type="text" id="editCompScheduleProgress" value="${escapeHtml(c.schedule_progress || '')}" placeholder="如：报名中/校赛/省赛/国赛"></div>
+    <div class="form-group"><label>组队信息</label><input type="text" id="editCompTeamInfo" value="${escapeHtml(c.team_info || '')}"></div>
+    <div class="form-row">
+      <div class="form-group"><label>获奖数量</label><input type="text" id="editCompAwardCount" value="${escapeHtml(c.award_count || '')}"></div>
+      <div class="form-group"><label>比赛LOGO</label><input type="text" id="editCompLogo" value="${escapeHtml(c.logo || '')}"></div>
+    </div>
+    <div class="form-group"><label>参赛结果</label><textarea id="editCompResult" rows="2">${escapeHtml(c.result || '')}</textarea></div>
+    <div class="form-group"><label>获奖记录（JSON数组）</label><textarea id="editCompAwards" rows="3" placeholder='[{"award":"一等奖","date":"2026-12-01"}]'>${escapeHtml(JSON.stringify(c.awards || [], null, 2))}</textarea></div>
+  `, async () => {
+    let keyNodes, awards;
+    try {
+      keyNodes = parseJsonArray(document.getElementById('editCompKeyNodes').value, '关键节点');
+      awards = parseJsonArray(document.getElementById('editCompAwards').value, '获奖记录');
+    } catch (error) { alert(error.message); return false; }
+    const data = {
+      id: id,
+      official_name: document.getElementById('editCompName').value.trim(),
+      short_name: document.getElementById('editCompShortName').value.trim(),
+      level: document.getElementById('editCompLevel').value.trim(),
+      category: document.getElementById('editCompCategory').value.trim(),
+      edition: document.getElementById('editCompEdition').value.trim(),
+      organizer: document.getElementById('editCompOrganizer').value.trim(),
+      official_source: document.getElementById('editCompSource').value.trim(),
+      official_deadline: document.getElementById('editCompOfficialDeadline').value,
+      internal_deadline: document.getElementById('editCompInternalDeadline').value,
+      school_deadline: document.getElementById('editCompSchoolDeadline').value,
+      time_alert: document.getElementById('editCompTimeAlert').value,
+      eligibility: document.getElementById('editCompEligibility').value.trim(),
+      materials: document.getElementById('editCompMaterials').value.trim(),
+      key_nodes: keyNodes,
+      fee: document.getElementById('editCompFee').value.trim(),
+      priority: parseInt(document.getElementById('editCompPriority').value) || 0,
+      school_teacher: document.getElementById('editCompTeacher').value.trim(),
+      club_contact: document.getElementById('editCompClubContact').value.trim(),
+      current_phase: document.getElementById('editCompPhase').value.trim(),
+      next_node: document.getElementById('editCompNextNode').value.trim(),
+      next_node_date: document.getElementById('editCompNextDate').value,
+      linked_projects: csvList(document.getElementById('editCompProjects').value),
+      follow_leader: document.getElementById('editCompFollowLeader').value.trim(),
+      follow_contact: document.getElementById('editCompFollowContact').value.trim(),
+      school_contact: document.getElementById('editCompSchoolContact').value.trim(),
+      schedule_progress: document.getElementById('editCompScheduleProgress').value.trim(),
+      team_info: document.getElementById('editCompTeamInfo').value.trim(),
+      award_count: document.getElementById('editCompAwardCount').value.trim(),
+      logo: document.getElementById('editCompLogo').value.trim(),
+      result: document.getElementById('editCompResult').value.trim(),
+      awards: awards
+    };
+    const res = await apiPost('/api/competition/update', data);
+    if (res.success) {
+      alert('更新成功');
+      loadCompetitions();
+      return true;
+    } else {
+      alert(res.message || '更新失败');
+      return false;
+    }
+  });
+}
+
+async function deleteCompetition(id) {
+  if (!confirm('确定要删除这个比赛吗？此操作不可恢复！')) return;
+  const res = await apiPost('/api/competition/delete', { id });
+  if (res.success) {
+    alert('删除成功');
+    loadCompetitions();
+  } else {
+    alert(res.message || '删除失败');
+  }
+}
+
+// ========== 工单管理 ==========
+async function loadTickets() {
+  const res = await apiGet('/api/tickets');
+  const tickets = res.data || res.tickets || [];
+  const tbody = document.getElementById('ticketsTable');
+  if (tickets.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无工单，点击右上角新建工单</td></tr>';
+    return;
+  }
+  tbody.innerHTML = tickets.map(t => `
+    <tr>
+      <td>${escapeHtml(t.description || '-')}</td>
+      <td><span class="tag tag-blue">${escapeHtml(t.ticket_type || '-')}</span></td>
+      <td><span class="tag ${t.ticket_status === '待受理' ? 'tag-yellow' : t.ticket_status === '处理中' || t.ticket_status === '待审批' ? 'tag-blue' : t.ticket_status === '已完成' ? 'tag-green' : 'tag-gray'}">${escapeHtml(t.ticket_status || '-')}</span></td>
+      <td>${escapeHtml(t.requester || '-')}</td>
+      <td>${escapeHtml(t.created_time || '-')}</td>
+      <td>
+        <select onchange="updateTicketStatus('${t.id || t._id}', this.value)" style="padding:2px 4px;font-size:11px;">
+          <option value="待受理" ${t.ticket_status === '待受理' ? 'selected' : ''}>待受理</option>
+          <option value="处理中" ${t.ticket_status === '处理中' ? 'selected' : ''}>处理中</option>
+          <option value="待审批" ${t.ticket_status === '待审批' ? 'selected' : ''}>待审批</option>
+          <option value="已完成" ${t.ticket_status === '已完成' ? 'selected' : ''}>已完成</option>
+          <option value="已关闭" ${t.ticket_status === '已关闭' ? 'selected' : ''}>已关闭</option>
+        </select>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function showCreateTicketModal() {
+  showModal('新建工单', `
+    <div class="form-group"><label>工单描述 *</label><textarea id="newTicketDesc" rows="3"></textarea></div>
+    <div class="form-row">
+      <div class="form-group"><label>工单类型</label>
+        <select id="newTicketType">
+          <option value="项目">项目</option>
+          <option value="赛事">赛事</option>
+          <option value="内容">内容</option>
+          <option value="招新">招新</option>
+          <option value="行政">行政</option>
+          <option value="活动">活动</option>
+          <option value="外联">外联</option>
+          <option value="其他">其他</option>
+        </select>
+      </div>
+      <div class="form-group"><label>承办人</label><input type="text" id="newTicketAssignee"></div>
+    </div>
+    <div class="form-group"><label>预期交付</label><input type="text" id="newTicketDelivery"></div>
+    <div class="form-group"><label>验收标准</label><textarea id="newTicketAcceptance" rows="2"></textarea></div>
+  `, async () => {
+    const data = {
+      ticket_type: document.getElementById('newTicketType').value,
+      description: document.getElementById('newTicketDesc').value.trim(),
+      assignee: document.getElementById('newTicketAssignee').value.trim(),
+      expected_delivery: document.getElementById('newTicketDelivery').value.trim(),
+      acceptance_criteria: document.getElementById('newTicketAcceptance').value.trim()
+    };
+    if (!data.description) { alert('请输入工单描述'); return false; }
+    const res = await apiPost('/api/ticket/create', data);
+    if (res.success) {
+      alert('创建成功');
+      loadTickets();
+      return true;
+    } else {
+      alert(res.message || '创建失败');
+      return false;
+    }
+  });
+}
+
+async function updateTicketStatus(id, status) {
+    const res = await apiPost('/api/ticket/update-status', { ticket_id: id, status });
+  if (!res.success) {
+    alert(res.message || '更新失败');
+    loadTickets();
+  }
+}
+
+// ========== 任务管理 ==========
+async function loadTasks() {
+  const res = await apiGet('/api/tasks');
+  const tasks = res.data || res.tasks || [];
+  const tbody = document.getElementById('tasksTable');
+  if (tasks.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-state">暂无任务，点击右上角新建任务</td></tr>';
+    return;
+  }
+  tbody.innerHTML = tasks.map(t => `
+    <tr>
+      <td>${escapeHtml(t.name || t.task_name || '-')}</td>
+      <td>${escapeHtml(t.leader || '-')}</td>
+      <td>${escapeHtml(t.deadline || '-')}</td>
+      <td><span class="tag ${t.task_status === '待开始' ? 'tag-yellow' : t.task_status === '进行中' ? 'tag-blue' : t.task_status === '已完成' ? 'tag-green' : t.task_status === '阻塞' ? 'tag-red' : 'tag-gray'}">${escapeHtml(t.task_status || '-')}</span></td>
+      <td><button class="btn btn-sm btn-primary" onclick="editTask('${t.id || t._id}')">编辑</button> <button class="btn btn-sm btn-success" onclick="claimTask('${t.id || t._id}')">认领</button> <button class="btn btn-sm btn-secondary" onclick="logTaskWork('${t.id || t._id}')">记录产出</button></td>
+    </tr>
+  `).join('');
+}
+
+async function claimTask(taskId) {
+  const res = await apiPost('/api/task/claim', { task_id: taskId });
+  if (!res.success && res.message !== '任务已由你认领') alert(res.message || '认领失败');
+  else { alert(res.message || '任务已认领'); loadTasks(); }
+}
+
+async function transferTask(taskId) {
+  const assignee = prompt('请输入接收任务的用户名：', '');
+  if (!assignee) return;
+  const res = await apiPost('/api/task/transfer', { task_id: taskId, assignee });
+  if (res.success) { alert('任务已转接'); loadTasks(); } else alert(res.message || '转接失败');
+}
+
+function logTaskWork(taskId) {
+  showModal('记录任务产出', `
+    <div class="form-group"><label>投入小时</label><input type="number" id="workHours" min="0" step="0.5" value="1"></div>
+    <div class="form-group"><label>产出物</label><textarea id="workOutput" rows="3" placeholder="填写本次实际产出"></textarea></div>
+    <div class="form-group"><label>阻塞说明</label><textarea id="workBlocker" rows="2" placeholder="没有请留空"></textarea></div>
+  `, async () => {
+    const res = await apiPost('/api/work-log/create', { task_id: taskId, hours: Number(document.getElementById('workHours').value || 0), output: document.getElementById('workOutput').value.trim(), blocker: document.getElementById('workBlocker').value.trim() });
+    if (!res.success) { alert(res.message || '记录失败'); return false; }
+    alert('产出记录已保存'); return true;
+  });
+}
+
+function showCreateTaskModal() {
+  showModal('新建任务', `
+    <div class="form-group"><label>任务名称 *</label><input type="text" id="newTaskName"></div>
+    <div class="form-row">
+      <div class="form-group"><label>负责人 *</label><input type="text" id="newTaskLeader"></div>
+      <div class="form-group"><label>协作人 *</label><input type="text" id="newTaskCollaborators" placeholder="多人用逗号分隔；无则填‘无’"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>截止时间 *</label><input type="date" id="newTaskDeadline"></div>
+      <div class="form-group"><label>交付物 *</label><input type="text" id="newTaskDeliverable"></div>
+    </div>
+    <div class="form-group"><label>验收标准 *</label><textarea id="newTaskAcceptance" rows="2"></textarea></div>
+    <div class="form-group"><label>依赖 *</label><textarea id="newTaskDependencies" rows="2" placeholder="无依赖请填写‘无’"></textarea></div>
+    <div class="form-group"><label>风险 *</label><textarea id="newTaskRisks" rows="2" placeholder="暂无风险请填写‘暂无’"></textarea></div>
+  `, async () => {
+    const data = {
+      name: document.getElementById('newTaskName').value.trim(),
+      leader: document.getElementById('newTaskLeader').value.trim(),
+      collaborators: document.getElementById('newTaskCollaborators').value.trim(),
+      deadline: document.getElementById('newTaskDeadline').value,
+      deliverable: document.getElementById('newTaskDeliverable').value.trim(),
+      acceptance_criteria: document.getElementById('newTaskAcceptance').value.trim(),
+      dependencies: document.getElementById('newTaskDependencies').value.trim(),
+      risks: document.getElementById('newTaskRisks').value.trim()
+    };
+    const missing = [
+      ['任务名称', data.name], ['负责人', data.leader], ['协作人', data.collaborators],
+      ['截止时间', data.deadline], ['交付物', data.deliverable],
+      ['验收标准', data.acceptance_criteria], ['依赖', data.dependencies], ['风险', data.risks]
+    ].filter(item => !item[1]).map(item => item[0]);
+    if (missing.length) { alert('请补全任务七字段：' + missing.join('、')); return false; }
+    const res = await apiPost('/api/task/create', data);
+    if (res.success) {
+      alert('创建成功');
+      loadTasks();
+      return true;
+    } else {
+      alert(res.message || '创建失败');
+      return false;
+    }
+  });
+}
+
+async function editTask(id) {
+  // 简化版：直接更新状态
+  const newStatus = prompt('请输入新状态（待开始/进行中/阻塞/已完成/已取消）：', '进行中');
+  if (!newStatus) return;
+  if (newStatus.toLowerCase().startsWith('transfer:')) { const assignee = newStatus.substring(9).trim(); if (assignee) { const res = await apiPost('/api/task/transfer', { task_id: id, assignee }); if (res.success) { alert('任务已转接'); loadTasks(); } else alert(res.message || '转接失败'); } return; }
+    const res = await apiPost('/api/task/update', { id, status: newStatus });
+  if (res.success) {
+    alert('更新成功');
+    loadTasks();
+  } else {
+    alert(res.message || '更新失败');
+  }
+}
+
+// ========== 决策管理 ==========
+async function loadDecisions() {
+  const res = await apiGet('/api/decisions');
+  const decisions = res.data || res.decisions || [];
+  const tbody = document.getElementById('decisionsTable');
+  if (decisions.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-state">暂无决策记录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = decisions.map(d => `
+    <tr>
+      <td>${escapeHtml(d.topic || '-')}</td>
+      <td>${d.decision ? escapeHtml(d.decision.substring(0, 50)) : '<span class="tag tag-yellow">待决策</span>'}</td>
+      <td><span class="tag ${d.decision ? 'tag-green' : 'tag-yellow'}">${d.decision ? '已决策' : '待决策'}</span></td>
+      <td>${escapeHtml(d.date || d.created_at || '-')}</td>
+      <td><button class="btn btn-sm btn-primary" onclick="editDecision('${d.id || d._id}')">编辑</button></td>
+    </tr>
+  `).join('');
+}
+
+function showCreateDecisionModal() {
+  showModal('新建决策', `
+    <div class="form-group"><label>决策主题 *</label><input type="text" id="newDecTopic"></div>
+    <div class="form-group"><label>决策内容（留空则标记为待拍板）</label><textarea id="newDecContent" rows="3"></textarea></div>
+    <div class="form-group"><label>事实与来源</label><input type="text" id="newDecFacts"></div>
+    <div class="form-group"><label>备选方案</label><textarea id="newDecOptions" rows="2"></textarea></div>
+  `, async () => {
+    const data = {
+      topic: document.getElementById('newDecTopic').value.trim(),
+      decision: document.getElementById('newDecContent').value.trim(),
+      facts_and_sources: document.getElementById('newDecFacts').value.trim(),
+      options: document.getElementById('newDecOptions').value.trim()
+    };
+    if (!data.topic) { alert('请输入决策主题'); return false; }
+    const res = await apiPost('/api/decision/create', data);
+    if (res.success) {
+      alert('创建成功');
+      loadDecisions();
+      return true;
+    } else {
+      alert(res.message || '创建失败');
+      return false;
+    }
+  });
+}
+
+async function editDecision(id) {
+  const decision = prompt('请输入决策内容：', '');
+  if (decision === null) return;
+  const res = await apiPost('/api/decision/update', { id, decision, status: '已决策' });
+  if (res.success) {
+    alert('更新成功');
+    loadDecisions();
+  } else {
+    alert(res.message || '更新失败');
+  }
+}
+
+// ========== 成员管理 ==========
+async function loadMembers() {
+  const res = await apiGet('/api/auth/users');
+  const users = res.data || res.users || [];
+  const tbody = document.getElementById('membersTable');
+  if (users.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无成员</td></tr>';
+    return;
+  }
+  const canManageAccounts = currentUser && currentUser.role === '社长';
+  document.getElementById('addMemberButton').style.display = canManageAccounts ? '' : 'none';
+  tbody.innerHTML = users.map(u => `
+    <tr>
+      <td>${escapeHtml(u.username || '-')}</td>
+      <td>${escapeHtml(u.name || '-')}</td>
+      <td>${escapeHtml(u.department || '-')}</td>
+      <td><span class="tag ${u.role === '社长' ? 'tag-red' : u.role === '副社长' ? 'tag-yellow' : u.role === '部长' ? 'tag-blue' : 'tag-gray'}">${escapeHtml(u.role || '-')}</span></td>
+      <td>${escapeHtml(u.last_login || '-')}</td>
+      <td>
+        ${canManageAccounts ? `<button class="btn btn-sm btn-primary" onclick="editMemberRole('${u.username}')">改角色/部门</button>
+        <button class="btn btn-sm btn-warning" onclick="resetMemberPassword('${u.username}')">重置密码</button>
+        ${u.username !== 'admin' && u.username !== currentUser.username ? `<button class="btn btn-sm btn-danger" onclick="deleteMember('${u.username}')">删除成员</button>` : ''}` : '-'}
+      </td>
+    </tr>
+  `).join('');
+  if (canManageAccounts) loadPermissions();
+}
+
+let permissionMatrix = {};
+async function loadPermissions() {
+  const panel = document.getElementById('permissionsPanel');
+  const res = await apiGet('/api/permissions');
+  if (!res.success) { panel.style.display = 'none'; return; }
+  permissionMatrix = res.role_required || {};
+  const roles = res.roles || ['成员', '部长', '副社长', '社长'];
+  document.getElementById('permissionsTable').innerHTML = Object.entries(permissionMatrix)
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([path, selected]) => `<tr><td>${path}</td><td><select data-permission-path="${encodeURIComponent(path)}">${roles.map(role => `<option value="${role}" ${role === selected ? 'selected' : ''}>${role}</option>`).join('')}</select></td></tr>`).join('');
+  panel.style.display = 'block';
+}
+
+async function savePermissions() {
+  const role_required = {};
+  document.querySelectorAll('[data-permission-path]').forEach(select => {
+    role_required[decodeURIComponent(select.dataset.permissionPath)] = select.value;
+  });
+  const res = await apiPost('/api/permissions/update', { role_required });
+  if (res.success) { alert('权限配置已保存'); loadPermissions(); }
+  else alert(res.message || '权限配置保存失败');
+}
+
+function showAddMemberModal() {
+  showModal('添加成员', `
+    <div class="form-group"><label>用户名 *</label><input type="text" id="newMemberUsername"></div>
+    <div class="form-row">
+      <div class="form-group"><label>密码 *</label><input type="password" id="newMemberPassword"></div>
+      <div class="form-group"><label>确认密码 *</label><input type="password" id="newMemberConfirmPassword"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>姓名 *</label><input type="text" id="newMemberName"></div>
+    <div class="form-group"><label>部门</label><select id="newMemberDepartment"><option value="">未设置</option><option>赛事部</option><option>项目部</option><option>外联部</option><option>宣传部</option><option>行政部</option><option>活动部</option><option>社长团</option></select></div>
+    </div>
+    <div class="form-group"><label>角色/岗位</label>
+      <select id="newMemberRole">
+        <option value="成员" selected>成员</option>
+        <option value="部长">部长</option>
+        <option value="副社长">副社长</option>
+        <option value="社长">社长</option>
+      </select>
+    </div>
+  `, async () => {
+    const username = document.getElementById('newMemberUsername').value.trim();
+    const password = document.getElementById('newMemberPassword').value;
+    const confirmPassword = document.getElementById('newMemberConfirmPassword').value;
+    const name = document.getElementById('newMemberName').value.trim();
+    const department = document.getElementById('newMemberDepartment').value.trim();
+    const role = document.getElementById('newMemberRole').value;
+    if (!username || !password || !name) { alert('请填写必填项'); return false; }
+    if (password !== confirmPassword) { alert('两次输入的密码不一致'); return false; }
+    const res = await apiPost('/api/auth/create-user', { username, password, name, department, role });
+    if (res.success) {
+      alert('添加成功');
+      loadMembers();
+      return true;
+    } else {
+      alert(res.message || '添加失败');
+      return false;
+    }
+  });
+}
+
+async function editMemberRole(username) {
+  const user = (await apiGet('/api/auth/users')).data?.find(item => item.username === username) || {};
+  const departments = ['', '赛事部', '项目部', '外联部', '宣传部', '行政部', '活动部', '社长团'];
+  showModal('修改成员角色与部门', `<div class="form-group"><label>角色/岗位</label><select id="editMemberRole">${['成员', '部长', '副社长', '社长'].map(role => `<option value="${role}" ${user.role === role ? 'selected' : ''}>${role}</option>`).join('')}</select></div><div class="form-group"><label>所属部门</label><select id="editMemberDepartment">${departments.map(dept => `<option value="${dept}" ${user.department === dept ? 'selected' : ''}>${dept || '未设置'}</option>`).join('')}</select></div>`, async () => {
+    const newRole = document.getElementById('editMemberRole').value;
+    const department = document.getElementById('editMemberDepartment').value;
+    const res = await apiPost('/api/auth/update-role', { username, new_role: newRole, department });
+    if (!res.success) { alert(res.message || '更新失败'); return false; }
+    alert('角色和部门更新成功'); loadMembers(); return true;
+  });
+}
+
+async function deleteMember(username) {
+  if (!confirm('确定要删除成员账号“' + username + '”吗？删除后将无法登录，建议先确认已完成交接。')) return;
+  const res = await apiPost('/api/auth/delete-user', { username });
+  if (res.success) {
+    alert('成员已删除');
+    loadMembers();
+  } else {
+    alert(res.message || '删除失败');
+  }
+}
+
+async function resetMemberPassword(username) {
+  if (!confirm('确定要重置 ' + username + ' 的密码吗？')) return;
+  const newPassword = prompt('请输入新密码（8-64位，仅数字和字母）：', '');
+  if (!newPassword) return;
+  const res = await apiPost('/api/auth/reset-password', { username, new_password: newPassword });
+  if (res.success) {
+    alert('密码重置成功，新密码：' + newPassword);
+  } else {
+    alert(res.message || '重置失败');
+  }
+}
+
+function showInviteCodeModal() {
+  showModal('生成邀请码', `
+    <div class="form-group"><label>邀请码用途说明</label><input type="text" id="inviteCodeNote" maxlength="200" placeholder="如：2026秋季招新"></div>
+    <p>每个邀请码限一名成员注册使用。</p>
+    <div id="inviteCodeResult" class="alert alert-info" role="status" aria-live="polite" style="display:none"></div>
+  `, async () => {
+    const button = document.getElementById('modalConfirmBtn');
+    const box = document.getElementById('inviteCodeResult');
+    if (button.disabled) return false;
+    button.disabled = true; button.textContent = '生成中…';
+    try {
+      const res = await apiPost('/api/invite-code/generate', { note: document.getElementById('inviteCodeNote').value.trim() });
+      box.style.display = 'block';
+      if (!res.success || typeof res.code !== 'string' || !res.code.trim()) {
+        box.textContent = res.message || '未收到有效邀请码，请检查后重试';
+        button.disabled = false; button.textContent = '重试'; return false;
+      }
+      box.textContent = '邀请码：' + res.code + '（限一次使用）';
+      const copy = document.createElement('button'); copy.className = 'btn btn-gray'; copy.type = 'button'; copy.textContent = '复制邀请码';
+      copy.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(res.code); copy.textContent = '已复制'; }
+        catch (_) { copy.textContent = '请手动选择邀请码复制'; }
+      });
+      box.append(document.createElement('br'), copy);
+      button.disabled = false; button.textContent = '完成'; button.onclick = closeModal;
+      return false;
+    } catch (_) {
+      box.style.display = 'block'; box.textContent = '生成结果未确认，请稍后重试';
+      button.disabled = false; button.textContent = '重试'; return false;
+    }
+  });
+}
+
+// ========== 积分管理 ==========
+async function loadPoints() {
+  loadPointAccount();
+  loadPointTypes();
+}
+
+async function loadPointAccount() {
+  const res = await apiGet('/api/points/account?member_id=' + encodeURIComponent(currentUser.username));
+  const account = res.data || res.account || {};
+  document.getElementById('ptCurrentPoints').textContent = account.points || account.balance || 0;
+  document.getElementById('ptCurrentLevel').textContent = '等级：' + (account.level || '成员');
+  const need = (account.next_level_points || 100) - (account.points || 0);
+  document.getElementById('ptNextLevel').textContent = need > 0 ? need : 0;
+  // 加载积分明细
+  const logsRes = await apiGet('/api/points/logs?member_id=' + encodeURIComponent(currentUser.username) + '&limit=20');
+  const logs = logsRes.data || logsRes.logs || [];
+  const tbody = document.getElementById('ptLogsTable');
+  if (logs.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-state">暂无积分记录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = logs.map(l => `
+    <tr>
+      <td>${escapeHtml(l.created_at || l.time || '-')}</td>
+      <td><span class="tag tag-blue">${escapeHtml(l.type || '-')}</span></td>
+      <td style="color:${l.change > 0 ? '#38a169' : '#e53e3e'};font-weight:600;">${l.change > 0 ? '+' : ''}${l.change || 0}</td>
+      <td>${escapeHtml(l.reason || l.description || '-')}</td>
+    </tr>
+  `).join('');
+}
+
+async function loadPointTypes() {
+  const res = await apiGet('/api/points/types');
+  const rawTypes = res.data || res.types || res.point_types || {};
+  const types = Array.isArray(rawTypes) ? rawTypes : Object.entries(rawTypes).map(([id, value]) => ({ id, ...value }));
+  const select = document.getElementById('ptApplyType');
+  select.innerHTML = '<option value="">请选择</option>' + types.map(t => `<option value="${escapeHtml(t.id || t.name)}" data-min="${Number(t.min ?? t.min_points ?? 0)}" data-max="${Number(t.max ?? t.max_points ?? 100)}">${escapeHtml(t.name || t.id)} (${Number(t.min ?? t.min_points ?? 0)}-${Number(t.max ?? t.max_points ?? 100)}分)</option>`).join('');
+}
+
+function updatePointRange() {
+  const select = document.getElementById('ptApplyType');
+  const option = select.options[select.selectedIndex];
+  if (option && option.value) {
+    const min = option.getAttribute('data-min') || 0;
+    const max = option.getAttribute('data-max') || 100;
+    document.getElementById('ptApplyRange').textContent = '积分范围：' + min + '-' + max + '分';
+  } else {
+    document.getElementById('ptApplyRange').textContent = '请先选择积分类型';
+  }
+}
+
+function switchPointsTab(tab, btn) {
+  document.querySelectorAll('.points-tab').forEach(t => t.style.display = 'none');
+  document.getElementById('pointsTab-' + tab).style.display = 'block';
+  document.querySelectorAll('#page-points .tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  if (tab === 'pending') loadPendingPoints();
+  if (tab === 'leaderboard') loadPointLeaderboard();
+}
+
+async function submitPointApply() {
+  const type = document.getElementById('ptApplyType').value;
+  const amount = parseInt(document.getElementById('ptApplyAmount').value);
+  const description = document.getElementById('ptApplyDesc').value.trim();
+  if (!type || !amount || !description) {
+    alert('请填写完整信息（积分类型、积分数量、贡献说明）');
+    return;
+  }
+  const res = await apiPost('/api/points/apply', { type, amount, description });
+  if (res.success) {
+    alert('申请提交成功，等待审核');
+    document.getElementById('ptApplyType').value = '';
+    document.getElementById('ptApplyAmount').value = '';
+    document.getElementById('ptApplyDesc').value = '';
+    document.getElementById('ptApplyRange').textContent = '请先选择积分类型';
+  } else {
+    alert(res.message || '提交失败');
+  }
+}
+
+async function loadPendingPoints() {
+  const res = await apiGet('/api/points/pending');
+  const pending = res.data || res.pending || [];
+  document.getElementById('ptPendingBadge').style.display = pending.length > 0 ? 'inline-block' : 'none';
+  document.getElementById('ptPendingBadge').textContent = pending.length;
+  const tbody = document.getElementById('ptPendingTable');
+  if (pending.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无待审核申请</td></tr>';
+    return;
+  }
+  tbody.innerHTML = pending.map(p => `
+    <tr>
+      <td>${escapeHtml(p.created_at || '-')}</td>
+      <td>${escapeHtml(p.applicant || p.username || '-')}</td>
+      <td><span class="tag tag-blue">${escapeHtml(p.type || '-')}</span></td>
+      <td style="font-weight:600;">${p.amount || 0}</td>
+      <td>${escapeHtml(p.description || '-')}</td>
+      <td>
+        <button class="btn btn-sm btn-success" onclick="approvePointApply('${p.log_id || p.id || p._id}')">通过</button>
+        <button class="btn btn-sm btn-danger" onclick="rejectPointApply('${p.log_id || p.id || p._id}')">拒绝</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function approvePointApply(id) {
+  const res = await apiPost('/api/points/approve', { log_id: id });
+  if (res.success) {
+    alert('审核通过');
+    loadPendingPoints();
+  } else {
+    alert(res.message || '操作失败');
+  }
+}
+
+async function rejectPointApply(id) {
+  const reason = prompt('请输入拒绝原因：', '');
+  if (reason === null) return;
+  const res = await apiPost('/api/points/approve', { log_id: id, approved: false, comment: reason });
+  if (res.success) {
+    alert('已拒绝');
+    loadPendingPoints();
+  } else {
+    alert(res.message || '操作失败');
+  }
+}
+
+async function loadPointLeaderboard() {
+  const res = await apiGet('/api/points/leaderboard?limit=20');
+  const leaderboard = res.data || res.leaderboard || [];
+  const tbody = document.getElementById('ptLeaderboardTable');
+  if (leaderboard.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无排名数据</td></tr>';
+    return;
+  }
+  tbody.innerHTML = leaderboard.map((u, i) => `
+    <tr>
+      <td><span class="tag ${i === 0 ? 'tag-yellow' : i === 1 ? 'tag-gray' : i === 2 ? 'tag-blue' : 'tag-gray'}">${i + 1}</span></td>
+      <td>${escapeHtml(u.name || u.username || '-')}</td>
+      <td>${escapeHtml(u.department || '-')}</td>
+      <td style="font-weight:600;">${u.points || u.balance || 0}</td>
+      <td><span class="tag tag-green">${escapeHtml(u.level || '-')}</span></td>
+      <td>${(u.total_earned || u.points || u.balance || 0) > 0 ? escapeHtml(u.signature || '') : ''}</td>
+    </tr>
+  `).join('');
+}
+
+// ========== AI助手 ==========
+// I2 task conversation is implemented in assistant-versions.js.
+
+async function loadAIStatus() {
+  loadSkillOptions();
+  const res = await apiGet('/api/ai/status');
+  const info = document.getElementById('aiStatusInfo');
+  if (res.success || res.connected) {
+    info.className = 'alert alert-success';
+    info.innerHTML = '<strong>AI服务已连接</strong>（模型：' + escapeHtml(res.model || 'DeepSeek') + '）。所有生成内容均为草稿，需人工审核确认后使用。';
+  } else {
+    info.className = 'alert alert-warning';
+    info.innerHTML = '<strong>AI服务未配置</strong>。请由维护人员设置服务端环境变量 COMMONS_AI_URL、COMMONS_AI_KEY 和 COMMONS_AI_MODEL。';
+  }
+  // 加载AI用量
+  const usageRes = await apiGet('/api/ai/usage');
+  const usage = usageRes.data || usageRes.usage || usageRes || {};
+  document.getElementById('aiTodayCalls').textContent = usage.today?.calls || 0;
+  document.getElementById('aiTodayTokens').textContent = usage.today?.total_tokens || 0;
+  document.getElementById('aiTotalCalls').textContent = usage.total?.calls || 0;
+  loadAISummary();
+}
+
+async function loadAISummary() {
+  const res = await apiGet('/api/ai/summary'); const d = res.data || {}; const tasks = d.tasks || [], tickets = d.tickets || [], projects = d.projects || [], competitions = d.competitions || [];
+  const openTasks = tasks.filter(x => !['已完成','已取消'].includes(x.task_status)).length;
+  const openTickets = tickets.filter(x => !['已完成','已关闭'].includes(x.ticket_status)).length;
+  const activeProjects = projects.filter(x => !['已归档','终止'].includes(x.status) && x.stage !== '终止归档').length;
+  const urgentComps = competitions.filter(x => ['紧急','近期'].some(v => String(x.time_alert || '').includes(v))).length;
+  document.getElementById('aiSummaryContent').textContent = `当前治理摘要\n任务：${openTasks} 项未完成（共 ${tasks.length}）\n工单：${openTickets} 项待处理（共 ${tickets.length}）\n项目：${activeProjects} 个活跃项目\n比赛：${urgentComps} 个紧急/近期节点（共 ${competitions.length}）\n建议：优先检查逾期任务、近期比赛节点和未闭环工单。`;
+  updateWinPetFromSnapshot(d);
+}
+
+async function loadReport(type) {
+  const paths = { daily: '/api/daily-report', weekly: '/api/weekly-review', competition: '/api/competition-dashboard' };
+  const target = document.getElementById('reportContent');
+  target.textContent = '正在生成...';
+  const res = await apiGet(paths[type]);
+  target.textContent = res.markdown || res.message || '报告生成失败';
+}
+
+async function aiGenerate(type, extraData = {}) {
+  setWinPetState('working', '小win正在执行', '正在整理数据并生成草稿，请稍候。');
+  document.getElementById('aiResultCard').style.display = 'block';
+  document.getElementById('aiResultContent').innerHTML = '<div class="loading">AI正在生成中，请稍候...<br><small>DeepSeek模型处理中，通常需要10-30秒</small></div>';
+  const endpointByType = {
+    proposal: '/api/ai/project-proposal',
+    daily_report: '/api/ai/daily-report',
+    weekly_report: '/api/ai/weekly-review',
+    competition_evaluation: '/api/ai/gonogo',
+    policy_query: '/api/ai/policy-qa-kb'
+  };
+  const payloadByType = {
+    proposal: { project_name: extraData.project_name || '', goal: extraData.goal || '' },
+    daily_report: {},
+    weekly_report: {},
+    competition_evaluation: { competition_name: extraData.competition_info || '', project_name: '', project_info: '' },
+    policy_query: { question: extraData.question || '' }
+  };
+  const endpoint = endpointByType[type];
+  if (!endpoint) { document.getElementById('aiResultContent').textContent = '暂不支持该AI操作'; return; }
+  const res = await apiPost(endpoint, payloadByType[type]);
+  if (res.success) {
+    document.getElementById('aiResultContent').textContent = res.result || res.content || '生成成功，但无返回内容';
+    setWinPetState('success', '完成啦！', '草稿已经生成，可以继续人工审核。');
+  } else {
+    const target = document.getElementById('aiResultContent');
+    target.innerHTML = '<div style="color:#e53e3e"><strong>生成失败：</strong><span></span></div>';
+    target.querySelector('span').textContent = res.message || '未知错误';
+    setWinPetState('thinking', '需要再检查一下', res.message || '这次生成没有成功。');
+  }
+}
+
+function aiGenerateProposal() { aiGenerate('proposal'); }
+function aiGenerateDaily() { aiGenerate('daily_report'); }
+function aiGenerateWeeklyReport() { aiGenerate('weekly_report'); }
+async function aiMatchCompetition() {
+  const info = document.getElementById('aiMatchInfo').value.trim();
+  if (!info) { alert('请输入赛事信息'); return; }
+  document.getElementById('aiResultCard').style.display = 'block';
+  document.getElementById('aiResultContent').textContent = '小Win正在匹配赛事与项目...';
+  const res = await apiPost('/api/ai/match-competition', { competition_info: info });
+  document.getElementById('aiResultContent').textContent = res.success ? (res.result || res.content || '匹配完成，但无返回内容') : (res.message || '匹配失败');
+}
+function aiGonogoFiveQuestions() { aiGenerateCompEval(); }
+function aiGenerateCompEval() {
+  const compInfo = document.getElementById('aiCompInfo').value.trim();
+  if (!compInfo) { alert('请输入赛事信息'); return; }
+  aiGenerate('competition_evaluation', { competition_info: compInfo });
+}
+function aiQueryPolicy() {
+  const question = document.getElementById('aiPolicyQ').value.trim();
+  if (!question) { alert('请输入问题'); return; }
+  aiGenerate('policy_query', { question });
+}
+
+// ========== 操作日志 ==========
+async function loadAuditStats() {
+  const res = await apiGet('/api/audit/stats');
+  const stats = res.data || res.stats || {};
+  document.getElementById('auditStatsGrid').innerHTML = `
+    <div class="stat-card"><div class="label">日志总数</div><div class="value">${stats.total || 0}</div><div class="sub">今日 ${stats.today_count || 0} 条</div></div>
+    <div class="stat-card green"><div class="label">创建操作</div><div class="value">${(stats.by_action || {})['创建'] || 0}</div><div class="sub">修改 ${(stats.by_action || {})['修改'] || 0}</div></div>
+    <div class="stat-card yellow"><div class="label">状态变更</div><div class="value">${(stats.by_action || {})['状态变更'] || 0}</div><div class="sub">审核 ${(stats.by_action || {})['审核'] || 0}</div></div>
+    <div class="stat-card red"><div class="label">警告/错误</div><div class="value">${(stats.by_level || {})['WARN'] || 0 + (stats.by_level || {})['ERROR'] || 0}</div><div class="sub">INFO ${(stats.by_level || {})['INFO'] || 0}</div></div>
+  `;
+}
+
+async function loadAuditLogs() {
+  const action = document.getElementById('auditFilterAction').value;
+  const target = document.getElementById('auditFilterTarget').value;
+  let path = '/api/audit/logs?limit=100';
+  if (action) path += '&action=' + encodeURIComponent(action);
+  if (target) path += '&target_type=' + encodeURIComponent(target);
+  const res = await apiGet(path);
+  const logs = res.data || res.logs || [];
+  const tbody = document.getElementById('auditTable');
+  if (logs.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-state">暂无日志记录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = logs.map(l => `
+    <tr>
+      <td style="font-size:12px;white-space:nowrap;">${escapeHtml(l.timestamp || '-')}</td>
+      <td><span class="tag ${l.action === '创建' ? 'tag-green' : l.action === '修改' ? 'tag-blue' : l.action === '删除' ? 'tag-red' : 'tag-gray'}">${l.action || '-'}</span></td>
+      <td>${escapeHtml(l.target_type || '-')}</td>
+      <td>${escapeHtml((l.target_name || '').substring(0, 25) || '-')}</td>
+      <td>${escapeHtml(l.operator || '-')}</td>
+      <td style="font-size:12px;">${escapeHtml((l.details || '').substring(0, 60))}</td>
+      <td><span class="tag ${l.level === 'ERROR' ? 'tag-red' : l.level === 'WARN' ? 'tag-yellow' : 'tag-green'}">${l.level || 'INFO'}</span></td>
+    </tr>
+  `).join('');
+}
+
+// ========== 数据备份 ==========
+async function loadBackupStats() {
+  const res = await apiGet('/api/backup/stats');
+  const stats = res.data || res.stats || {};
+  document.getElementById('backupStatsGrid').innerHTML = `
+    <div class="stat-card"><div class="label">备份总数</div><div class="value">${stats.total_backups || 0}</div></div>
+    <div class="stat-card green"><div class="label">最新备份</div><div class="value" style="font-size:14px;">${escapeHtml(stats.latest_backup?.backup_name || '-')}</div></div>
+    <div class="stat-card yellow"><div class="label">总大小</div><div class="value">${Number(stats.total_size_mb || 0)} MB</div></div>
+  `;
+}
+
+async function loadBackups() {
+  const res = await apiGet('/api/backup/list');
+  const backups = res.data || res.backups || [];
+  const tbody = document.getElementById('backupTable');
+  if (backups.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty-state">暂无备份，点击右上角创建备份</td></tr>';
+    return;
+  }
+  tbody.innerHTML = backups.map(b => `
+    <tr>
+      <td>${escapeHtml(b.name || b.backup_name || '-')}</td>
+      <td>${escapeHtml(b.created_at || b.time || '-')}</td>
+      <td>${Number(b.files_count || 0)} 个文件</td>
+      <td>
+        <button class="btn btn-sm btn-primary" onclick="restoreBackup('${b.name || b.backup_name}')">恢复</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteBackup('${b.name || b.backup_name}')">删除</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+async function createBackup() {
+  const note = prompt('请输入备份备注（可选）：', '');
+  if (note === null) return;
+  const res = await apiPost('/api/backup/create', { note });
+  if (res.success) {
+    alert('备份创建成功');
+    loadBackupStats();
+    loadBackups();
+  } else {
+    alert(res.message || '创建失败');
+  }
+}
+
+async function restoreBackup(name) {
+  if (!confirm('确定要从备份 "' + name + '" 恢复数据吗？\n恢复前会自动创建当前数据的紧急备份。')) return;
+  const res = await apiPost('/api/backup/restore', { backup_name: name, confirm: true });
+  if (res.success) {
+    alert('恢复成功，页面将刷新');
+    setTimeout(() => location.reload(), 1000);
+  } else {
+    alert(res.message || '恢复失败');
+  }
+}
+
+async function deleteBackup(name) {
+  if (!confirm('确定要删除备份 "' + name + '" 吗？此操作不可恢复！')) return;
+  const res = await apiPost('/api/backup/delete', { backup_name: name });
+  if (res.success) {
+    alert('删除成功');
+    loadBackupStats();
+    loadBackups();
+  } else {
+    alert(res.message || '删除失败');
+  }
+}
+
+// ========== 个人设置 ==========
+async function loadProfile() {
+  if (!currentUser) return;
+  document.getElementById('profileUsername').value = currentUser.username;
+  document.getElementById('profileName').value = currentUser.name || '';
+  document.getElementById('profileDepartment').value = currentUser.department || '';
+  // 加载完整用户信息
+  const res = await apiGet('/api/user/profile?username=' + currentUser.username);
+  const profile = res.data || res.profile || currentUser;
+  document.getElementById('profileStudentId').value = profile.student_id || '';
+  document.getElementById('profilePhone').value = profile.phone || '';
+  document.getElementById('profileEmail').value = profile.email || '';
+  document.getElementById('profileSignature').value = profile.signature || '';
+  document.getElementById('profileEndorsement').value = profile.endorsement || '';
+}
+
+async function saveProfile() {
+  const data = {
+    name: document.getElementById('profileName').value.trim(),
+    department: document.getElementById('profileDepartment').value.trim(),
+    student_id: document.getElementById('profileStudentId').value.trim(),
+    phone: document.getElementById('profilePhone').value.trim(),
+    email: document.getElementById('profileEmail').value.trim()
+    ,signature: document.getElementById('profileSignature').value.trim()
+    ,endorsement: document.getElementById('profileEndorsement').value.trim()
+  };
+  const res = await apiPost('/api/user/profile', data);
+  if (res.success) {
+    alert('保存成功');
+    currentUser.name = data.name;
+    currentUser.department = data.department;
+    currentUser.signature = data.signature;
+    currentUser.endorsement = data.endorsement;
+    updateUserInfo();
+  } else {
+    alert(res.message || '保存失败');
+  }
+}
+
+async function changePassword() {
+  if (!currentUser) { alert('请先登录'); return; }
+  const oldPwd = document.getElementById('oldPassword').value;
+  const newPwd = document.getElementById('newPassword').value;
+  const confirmPwd = document.getElementById('confirmPassword').value;
+  if (!oldPwd || !newPwd || !confirmPwd) { alert('请填写所有密码字段'); return; }
+  if (newPwd !== confirmPwd) { alert('两次输入的新密码不一致'); return; }
+  if (!/^[A-Za-z0-9]{8,64}$/.test(newPwd)) {
+    alert('新密码必须为8-64位数字和字母');
+    return;
+  }
+  const res = await apiPost('/api/auth/change-password', { old_password: oldPwd, new_password: newPwd });
+  if (res.success) {
+    alert('密码修改成功，请重新登录');
+    doLogout();
+  } else {
+    alert(res.message || '修改失败');
+  }
+}
+
+// ========== 模态框工具函数 ==========
+function showModal(title, bodyHtml, onConfirm) {
+  const container = document.getElementById('modalContainer');
+  container.innerHTML = `
+    <div class="modal active" id="dynamicModal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>${title}</h3>
+          <button class="modal-close" onclick="closeModal()">&times;</button>
+        </div>
+        <div class="modal-body">${bodyHtml}</div>
+        <div class="modal-footer">
+          <button class="btn btn-gray" onclick="closeModal()">取消</button>
+          <button class="btn btn-primary" id="modalConfirmBtn">确认</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById('modalConfirmBtn').onclick = async () => {
+    const result = await onConfirm();
+    if (result !== false) closeModal();
+  };
+}
+
+function closeModal() {
+  document.getElementById('modalContainer').innerHTML = '';
+}
+
+// ========== 初始化 ==========
+window.onload = async function() {
+  // 检查登录状态
+  const token = localStorage.getItem('token');
+  const userStr = localStorage.getItem('user');
+  if (token && userStr) {
+    try {
+      currentUser = JSON.parse(userStr);
+      const session = await apiGet('/api/auth/me');
+      if (!session.success) throw new Error('session expired');
+      currentUser = session.user;
+      localStorage.setItem('user', JSON.stringify(currentUser));
+      currentRole = currentUser.role;
+      document.getElementById('loginPage').style.display = 'none';
+      document.getElementById('mainApp').style.display = 'block';
+      updateUserInfo();
+      initWinPet();
+      loadDashboard();
+    } catch(e) {
+      console.error('恢复登录状态失败:', e);
+    }
+  }
+  // 回车键登录
+  document.getElementById('loginPassword').addEventListener('keypress', function(e) {
+    if (e.key === 'Enter') doLogin();
+  });
+};
+</script>
+</body>
+</html>

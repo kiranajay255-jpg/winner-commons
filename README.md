@@ -1,0 +1,69 @@
+# Winner Commons
+
+**把一次社团例会变成可追踪的项目、任务和交接记录。**
+
+[English](README_EN.md) · [十分钟上手](docs/start.md) · [治理手册](docs/practice.md) · [技术与接口](docs/development.md) · [版本档案](docs/history.md)
+
+从一张纸桥的承重实验开始。谁负责下一次测量？哪天交表，测几次才算完成？比赛提前收件，谁来确认报名？换届后，下一位负责人怎样看懂当时的决定？
+
+Winner Commons 把这些问题放进同一个工作台。适合社团、实验室、竞赛团队、初创团队和社区组织先在一台电脑上试用，也可以只带走[项目卡和交接清单](docs/practice.md)。
+
+![合成数据环境下的项目管理页，展示星灯地图和纸桥实验室](docs/assets/projects.png)
+
+## 先选一条路径
+
+| 我想做什么 | 从哪里开始 |
+|---|---|
+| 不写代码，先看一个对外网站 | 用浏览器打开 [官网示例](winner-official-demo/index.html)，或看[手机截图](docs/assets/site.png) |
+| 体验管理端 | 按下方命令启动临时工作台，登录后进入「项目管理」 |
+| 建一个空白组织、备份或换届 | [本机配置、维护与排错](docs/start.md) |
+| 判断积分申请能否通过、哪些知识能交给 AI | [治理实践与演练](docs/practice.md) · [AI 使用边界](docs/ai.md) |
+| 接手开发 | [架构、API 与测试](docs/development.md) · [移动端构建](docs/mobile.md) · [贡献说明](CONTRIBUTING.md) |
+
+## 快速开始
+
+在解压后的项目根目录打开终端，准备 Python 3.12。Windows PowerShell 执行以下命令。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe run.py --demo
+```
+
+macOS 和 Linux 可使用以下命令。
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python run.py --demo
+```
+
+打开 http://127.0.0.1:8080/ ，用户名为 `admin`，密码取自本次启动的终端。不要分享终端截图。按 Ctrl+C 退出。演示数据临时生成，正式空库请去掉 `--demo`。演示不需要模型密钥。
+
+## 可以复用什么
+
+- **项目与赛事**　一个项目可关联多项交付。负责人、协作人、交付物和验收标准分开记录，官方截止与内部节点分开管理。
+- **贡献与审批**　固定有表决权的名单，处理利益冲突和重复提交。库存、冻结积分和退款各有记录。
+- **知识与 AI**　先过滤访问权限，再检索和引用。小Win 负责拟稿，评审和发布交给人。
+- **交接与离线协作**　保留论坛、公告、资源、快照交换和设备协作源码。Android 可构建试用版，iOS 为临时协作室成员端原型。
+
+推荐先试用本机 Web 入口。它只监听回环地址。移动端、局域网部署和跨设备功能有各自的验证边界，详见[运行矩阵](docs/mobile.md)。这里未提供公网托管、生产安全保证或已签名安装包。
+
+## 仓库地图
+
+| 位置 | 内容 |
+|---|---|
+| [run.py](run.py)、[examples](examples) | 独立运行目录、演示数据和启动约束 |
+| [winner_agent_mvp](winner_agent_mvp) | Python HTTP 服务、SQLite、治理与知识模块、原生 JavaScript 工作台 |
+| [winner_android](winner_android) | Java、WebView、本机管理库和嵌入式 Python |
+| [winner_ios](winner_ios) | SwiftUI / Swift Playgrounds 源码预览 |
+| [winner-official-demo](winner-official-demo) | 独立静态网站与学习导航，只有虚构展示内容 |
+| [docs](docs) | 案例、演进、使用与维护方法 |
+
+## 来源与授权
+
+本项目源于 Winner 青创社在组织治理、项目孵化和团队协作中的实践，由 **@kiranajay255-jpg 与 @LingXianKe** 合作开发。OpenAI GPT 辅助过方案推演、代码编写、测试、问题排查与文档整理。开发时使用 GPT 与运行时接入模型相互独立。
+
+本仓库为独立整理的源码快照。旧记录通过[版本档案](docs/history.md)补录，未复制私有 Git 历史。原活动照片、真实名册、导师资料、项目文件、密钥和历史部署数据均不随包提供。
+
+[更新记录](CHANGELOG.md) · [后续计划](ROADMAP.md) · [安全反馈](SECURITY.md) · [行为准则](CODE_OF_CONDUCT.md) · [许可与第三方声明](THIRD_PARTY.md)

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>NSLocalNetworkUsageDescription</key><string>连接同一 Wi-Fi 内已确认的 Winner 协作室。</string>
+</dict></plist>
