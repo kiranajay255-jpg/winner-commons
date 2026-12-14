@@ -66,4 +66,4 @@ python3.12 -m venv .venv
 
 本仓库为独立整理的源码快照。旧记录通过[版本档案](docs/history.md)补录，未复制私有 Git 历史。原活动照片、真实名册、导师资料、项目文件、密钥和历史部署数据均不随包提供。
 
-[更新记录](CHANGELOG.md) · [后续计划](ROADMAP.md) · [安全反馈](SECURITY.md) · [行为准则](CODE_OF_CONDUCT.md) · [许可与第三方声明](THIRD_PARTY.md)
+[更新记录](CHANGELOG.md) · [后续计划](ROADMAP.md) · [安全反馈](SECURITY.md) · [行为准则](CODE_OF_CONDUCT.md) · [MIT 许可](LICENSE) · [第三方声明](THIRD_PARTY.md)

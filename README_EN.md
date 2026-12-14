@@ -28,4 +28,4 @@ The Python and SQLite application lives in [winner_agent_mvp](winner_agent_mvp).
 
 Winner Commons grew out of real organizational needs at Winner 青创社. It was developed collaboratively by @kiranajay255-jpg and @LingXianKe. OpenAI GPT assisted with design, implementation, testing, troubleshooting and documentation. The runtime does not require a GPT account.
 
-[Runbook](docs/start.md) · [Governance playbook](docs/practice.md) · [Architecture](docs/development.md) · [Mobile builds](docs/mobile.md) · [Security](SECURITY.md) · [Licensing](THIRD_PARTY.md)
+[Runbook](docs/start.md) · [Governance playbook](docs/practice.md) · [Architecture](docs/development.md) · [Mobile builds](docs/mobile.md) · [Security](SECURITY.md) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY.md)
