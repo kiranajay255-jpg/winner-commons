@@ -73,8 +73,8 @@ public final class LocalHubActivity extends LocalActivity {
             quick(quick,"电脑配对",()->launch(PairedHostsActivity.class));
             quick(quick,"资源中心",()->launch(LibraryActivity.class));
             body.addView(quick);section(body,"常用工作");
-            card(body,"小 Win · 跨群助手","按优先级查看任务 · 起草反馈",()->new MemberAssistant(this,pool).open());
-            card(body,"我的待办","跨群任务 · 本机个人计划",this::personal);
+            card(body,"小 Win · 跨群助手","今日优先级 · 离线反馈草稿",()->new MemberAssistant(this,pool).open());
+            card(body,"个人工作空间","我的待办 · 项目日历 · 小 Win 周报",this::personal);
             card(body,"连接局域网平台","积分、商城、论坛与团队管理",()->launch(MainActivity.class));
             card(body,"业务离线工作区","验证设备身份后查看待办与草稿",()->launch(OfflineWorkspaceActivity.class));
         }else if(tab==1){
@@ -100,7 +100,7 @@ public final class LocalHubActivity extends LocalActivity {
             }catch(Exception e){section(body,"凭证读取失败，已保留原数据");}
             card(body,"已配对电脑","管理主机与首次信任",()->launch(PairedHostsActivity.class));
             card(body,"数据与使用说明","本机存储、清理与联网范围",this::privacy);
-            section(body,"Winner 青创社   ·   0.13.0 试用版");
+            section(body,"Winner 青创社   ·   0.14.0 试用版");
         }
     }
     private void launch(Class<?> page){startActivity(new Intent(this,page));}

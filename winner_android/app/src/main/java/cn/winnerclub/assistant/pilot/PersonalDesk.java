@@ -7,6 +7,7 @@ import android.text.InputFilter;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
+import java.time.LocalDate;
 import java.util.concurrent.Executor;
 import org.json.*;
 
@@ -18,37 +19,61 @@ final class PersonalDesk {
     private final LinearLayout root,plans;
     private final Dialog dialog;
     private JSONArray rows;
+    private String filter="";
+    private boolean dark;
+    private final android.content.SharedPreferences style;
     private final int teal=0xff116e65;
     PersonalDesk(LocalHubActivity activity,Executor pool){
-        owner=activity;worker=pool;vault=new DraftStore(owner,"personal-plan-v1");
+        owner=activity;worker=pool;
+        style=owner.getSharedPreferences("desk-style",0);
+        dark=style.getBoolean("dark",false);vault=new DraftStore(owner,"personal-plan-v1");
         root=column();plans=column();
-        dialog=new Dialog(owner,android.R.style.Theme_Material_Light_NoActionBar);
+        dialog=new Dialog(owner,dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
     private int dp(int n){return Math.round(n*owner.getResources().getDisplayMetrics().density);}
     private LinearLayout column(){LinearLayout v=new LinearLayout(owner);v.setOrientation(1);return v;}
     private TextView text(String value,int size,int color){
-        TextView t=new TextView(owner);t.setText(value);t.setTextSize(size);t.setTextColor(color);
+        TextView t=new TextView(owner);t.setText(value);t.setTextSize(size);t.setTextColor(dark?(color==teal?0xff80e1cc:0xffe4f2ef):color);
         t.setPadding(dp(8),dp(9),dp(8),dp(9));return t;
     }
     private Button action(String title,Runnable run){
-        Button b=new Button(owner);b.setText(title);b.setTextColor(teal);b.setAllCaps(false);
+        Button b=new Button(dialog.getContext());b.setText(title);b.setTextColor(dark?0xff80e1cc:teal);b.setAllCaps(false);
         b.setOnClickListener(v->run.run());return b;
     }
     private void message(String text){Toast.makeText(owner,text,Toast.LENGTH_LONG).show();}
     void open(){
         ScrollView scroll=new ScrollView(owner);scroll.addView(root);
-        root.setPadding(dp(14),dp(12),dp(14),dp(18));root.setBackgroundColor(0xfff1f6f4);
+        root.setPadding(dp(14),dp(12),dp(14),dp(18));root.setBackgroundColor(dark?0xff11272b:0xfff1f6f4);
         LinearLayout bar=new LinearLayout(owner);
-        TextView heading=text("我的待办",24,0xff113c40);heading.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView heading=text("个人工作空间",21,0xff113c40);heading.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        bar.addView(action(dark?"浅色":"深色",()->{
+            style.edit().putBoolean("dark",!dark).apply();dialog.dismiss();new PersonalDesk(owner,worker).open();
+        }));
         bar.addView(action("返回",dialog::dismiss));root.addView(bar);
         root.addView(text("个人计划  /  仅保存在这台手机",15,teal));
         try{
             String raw=vault.load("list");
             rows=raw.isEmpty()?new JSONArray():new JSONArray(raw);
+            LinearLayout tools=new LinearLayout(owner);
+            tools.addView(action("添加个人计划",()->edit(-1)));
+            tools.addView(action("小 Win 周报",this::report));
+            tools.addView(action("选日期",()->pick(LocalDate.now(),date->{filter=date.toString();render();})));
+            HorizontalScrollView toolStrip=new HorizontalScrollView(owner);toolStrip.addView(tools);root.addView(toolStrip);
+            search=new EditText(dialog.getContext());search.setHint("按项目或任务名搜索");search.setSingleLine();
+            root.addView(search);
+            search.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence a,int b,int c,int d){}
+                public void onTextChanged(CharSequence a,int b,int c,int d){}
+                public void afterTextChanged(android.text.Editable a){keyword=a.toString().trim();render();}
+            });
+            HorizontalScrollView filters=new HorizontalScrollView(owner);
+            LinearLayout chips=new LinearLayout(owner);
+            for(String mode:new String[]{"全部","今天","逾期","本周","已完成","未排期"})
+                chips.addView(action(mode,()->{filter=mode;render();}));
+            filters.addView(chips);root.addView(filters);
             root.addView(plans);render();
-            root.addView(action("添加个人计划",()->edit(-1)));
         }catch(Exception e){root.addView(text("计划暂不可读，已保留原内容",15,0xff993a35));}
         root.addView(text("群任务  /  需主机在线",17,teal));
         dialog.setContentView(scroll);dialog.show();
@@ -79,7 +104,7 @@ final class PersonalDesk {
                         if(job==null)continue;
                         TextView card=text(job.optString("title")+"\n"+job.optString("due")+"   "+
                             (job.optBoolean("pending")?"待审核":job.optString("state")),16,0xff173f43);
-                        GradientDrawable bg=new GradientDrawable();bg.setColor(Color.WHITE);bg.setCornerRadius(dp(12));
+                        GradientDrawable bg=new GradientDrawable();bg.setColor(dark?0xff204046:Color.WHITE);bg.setCornerRadius(dp(12));
                         card.setBackground(bg);section.addView(card);
                     }
                     if(page>0)section.addView(action("上一页",()->load(device,section,page-1)));
@@ -93,27 +118,78 @@ final class PersonalDesk {
             });}
         });
     }
+    private EditText search;
+    private String keyword="";
+    private void pick(LocalDate d,java.util.function.Consumer<LocalDate> use){
+        new DatePickerDialog(owner,(v,y,m,day)->use.accept(LocalDate.of(y,m+1,day)),d.getYear(),d.getMonthValue()-1,d.getDayOfMonth()).show();
+    }
+    private void report(){
+        LocalDate today=LocalDate.now();
+        StringBuilder completed=new StringBuilder(),upcoming=new StringBuilder(),late=new StringBuilder();
+        for(int i=0;i<rows.length();i++){
+            JSONObject r=rows.optJSONObject(i);
+            String task="\n• "+r.optString("project")+" "+r.optString("title")+" "+r.optString("due");
+            if(r.optBoolean("done")){
+                if(ActionBrief.inWeek(r.optString("finished"),today))completed.append(task);
+            }else if(ActionBrief.planMatches("逾期",r.optString("due"),false,today))late.append(task);
+            else if(ActionBrief.inWeek(r.optString("due"),today))upcoming.append(task);
+        }
+        String body="本周完成"+section(completed)+"\n\n需要跟进（逾期）"+section(late)+"\n\n本周剩余"+section(upcoming)
+            +"\n\n仅据个人计划生成。无完成日期的旧记录未计入本周完成。";
+        TextView preview=text(body,16,0xff153c40);preview.setTextIsSelectable(true);
+        ScrollView scroll=new ScrollView(owner);scroll.addView(preview);
+        popup(new AlertDialog.Builder(dialog.getContext()).setTitle("小 Win · 本周回顾").setView(scroll).setPositiveButton("关闭",null));
+    }
+    private String section(StringBuilder b){return b.length()==0?"\n暂无记录":b.toString();}
     private void render(){
         plans.removeAllViews();int done=0;
         for(int i=0;i<rows.length();i++)if(rows.optJSONObject(i).optBoolean("done"))done++;
-        plans.addView(text("已完成 "+done+" / "+rows.length(),14,0xff51676e));
+        LocalDate today=LocalDate.now();
+        TextView stats=text("",15,teal);plans.addView(stats);
+        ProgressBar progress=new ProgressBar(owner,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(Math.max(1,rows.length()));progress.setProgress(done);plans.addView(progress);
+        int count=0;
+        TreeMap<String,LinearLayout> groups=new TreeMap<>();
         for(int i=0;i<rows.length();i++){
             final int index=i;JSONObject record=rows.optJSONObject(i);
+            String name=record.optString("project",""),due=record.optString("due","");
+            if(!ActionBrief.planMatches(filter,due,record.optBoolean("done"),today) ||
+                !(name+" "+record.optString("title")).toLowerCase(Locale.ROOT).contains(keyword.toLowerCase(Locale.ROOT)))continue;
+            count++;
+            if(name.isEmpty())name="个人";
+            LinearLayout group=groups.get(name);
+            if(group==null){group=column();groups.put(name,group);group.addView(text(name,17,teal));}
             LinearLayout line=new LinearLayout(owner);line.setGravity(Gravity.CENTER_VERTICAL);
-            CheckBox box=new CheckBox(owner);box.setText(record.optString("title"));box.setTextSize(16);
+            CheckBox box=new CheckBox(dialog.getContext());box.setText(record.optString("title")+(due.isEmpty()?"":"\n"+due));box.setTextSize(16);
             box.setChecked(record.optBoolean("done"));
             if(box.isChecked())box.setPaintFlags(box.getPaintFlags()|Paint.STRIKE_THRU_TEXT_FLAG);
             box.setOnClickListener(v->save(index,record.optString("title"),box.isChecked()));
             line.addView(box,new LinearLayout.LayoutParams(0,-2,1));line.addView(action("编辑",()->edit(index)));
-            plans.addView(line);
+            group.addView(line);
+        }
+        stats.setText("完成 "+done+" / "+rows.length()+"    ·    "+(filter.isEmpty()?"全部":filter)+"  "+count+" 项");
+        for(LinearLayout group:groups.values()){
+            GradientDrawable bg=new GradientDrawable();bg.setColor(dark?0xff204046:Color.WHITE);bg.setCornerRadius(dp(14));
+            group.setBackground(bg);plans.addView(group);
         }
     }
     private void save(int index,String title,boolean done){
+        JSONObject old=rows.optJSONObject(index);
+        save(index,title,done,old==null?"":old.optString("project"),old==null?"":old.optString("due"));
+    }
+    private void save(int index,String title,boolean done,String project,String date){
         try{
             JSONArray next=new JSONArray(rows.toString());
             if(title==null)next.remove(index);
-            else next.put(index<0?next.length():index,new JSONObject().put("title",title).put("done",done));
+            else {
+                JSONObject item=index<0?new JSONObject():next.getJSONObject(index);
+                if(done&&!item.optBoolean("done"))item.put("finished",LocalDate.now().toString());
+                if(!done)item.remove("finished");
+                item.put("title",title).put("done",done).put("project",project).put("due",date);
+                if(index<0)next.put(item);
+            }
             vault.save("list",next.toString());rows=next;
+            if(index<0){filter="";search.setText("");}
         }catch(Exception e){message("未能保存，已保留原计划");}
         render();
     }
@@ -122,11 +198,21 @@ final class PersonalDesk {
     }
     private void edit(int index){
         if(index<0 && rows.length()>=100){message("最多保存 100 项，请先整理已完成的计划");return;}
-        EditText field=new EditText(owner);field.setHint("要做什么？");field.setSingleLine(true);
+        EditText field=new EditText(dialog.getContext());field.setHint("要做什么？");field.setSingleLine(true);
         field.setSaveEnabled(false);field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});
         if(index>=0)field.setText(rows.optJSONObject(index).optString("title"));
-        AlertDialog.Builder builder=new AlertDialog.Builder(owner).setTitle("个人计划").setView(field)
+        LinearLayout fields=column();fields.addView(field);
+        EditText project=new EditText(dialog.getContext());project.setHint("所属项目（可选）");project.setSingleLine();
+        project.setSaveEnabled(false);project.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        project.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});
+        if(index>=0)project.setText(rows.optJSONObject(index).optString("project"));
+        fields.addView(project);
+        String[] due={index<0?"":rows.optJSONObject(index).optString("due")};
+        Button date=action(due[0].isEmpty()?"设置截止日期":due[0],()->{});
+        date.setOnClickListener(v->pick(due[0].isEmpty()?LocalDate.now():LocalDate.parse(due[0]),d->{due[0]=d.toString();date.setText(due[0]);}));
+        fields.addView(date);fields.addView(action("取消排期",()->{due[0]="";date.setText("设置截止日期");}));
+        AlertDialog.Builder builder=new AlertDialog.Builder(dialog.getContext()).setTitle("个人计划").setView(fields)
                 .setPositiveButton("保存",null).setNegativeButton("取消",null);
         if(index>=0)builder.setNeutralButton("删除",(d,w)->popup(new AlertDialog.Builder(owner).setMessage("删除这一项个人计划？")
                 .setPositiveButton("确认删除",(x,y)->save(index,null,false)).setNegativeButton("保留",null)));
@@ -134,7 +220,7 @@ final class PersonalDesk {
         d.getButton(-1).setOnClickListener(v->{
             String value=field.getText().toString().trim();
             if(value.isEmpty()){field.setError("请填写计划");return;}
-            save(index,value,index>=0 && rows.optJSONObject(index).optBoolean("done"));d.dismiss();
+            save(index,value,index>=0 && rows.optJSONObject(index).optBoolean("done"),project.getText().toString().trim(),due[0]);d.dismiss();
         });
     }
 }

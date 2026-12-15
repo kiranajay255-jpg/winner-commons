@@ -37,8 +37,36 @@ final class ActionBrief {
             }
         }
         boolean matches(String q) {
+            switch(q.trim()){
+                case "今天做什么":case "今天做什么？":return rank<=2;
+                case "哪些逾期了":case "哪些逾期了？":return rank==1;
+                case "哪些需要协助":return rank==0;
+                case "接下来三天":return rank==2||rank==3;
+                case "等谁审核":case "哪些在等审核":return rank==6;
+                default:break;
+            }
             return (title+" "+state+" "+due+" "+LABELS[rank]+" "+group.substring(0,6))
                 .toLowerCase(Locale.ROOT).contains(q.trim().toLowerCase(Locale.ROOT));
+        }
+    }
+    static boolean inWeek(String date,LocalDate today){
+        LocalDate monday=today.minusDays(today.getDayOfWeek().getValue()-1);
+        try{
+            LocalDate value=LocalDate.parse(date);
+            return !value.isBefore(monday)&&value.isBefore(monday.plusDays(7));
+        }catch(java.time.format.DateTimeParseException e){return false;}
+    }
+    static boolean planMatches(String mode,String date,boolean done,LocalDate today){
+        switch(mode){
+            case "":case "全部":return true;
+            case "已完成":return done;
+            case "未排期":return !done&&date.isEmpty();
+            case "本周":return !done&&inWeek(date,today);
+            case "今天":return !done&&today.toString().equals(date);
+            case "逾期":
+                try{return !done&&LocalDate.parse(date).isBefore(today);}
+                catch(java.time.format.DateTimeParseException e){return false;}
+            default:return date.equals(mode);
         }
     }
     static String draft(String progress,String fact,String next) {

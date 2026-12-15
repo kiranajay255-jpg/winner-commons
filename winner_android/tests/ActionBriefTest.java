@@ -22,6 +22,15 @@ public final class ActionBriefTest {
         String full=String.join("",Collections.nCopies(180-ActionBrief.draft("进行中","a","b").length()+1,"a"));
         check(ActionBrief.draft("进行中",full,"b").length()==180);
         invalid("进行中",full+"a","b");invalid("阻塞"," ","b");invalid("已完成","x","y");
+        check(rows.get(0).matches("今天做什么"));check(rows.get(1).matches("哪些逾期了？"));
+        check(!rows.get(6).matches("今天做什么"));check(rows.get(6).matches("哪些在等审核"));
+        check(ActionBrief.inWeek("2027-01-03",today));check(!ActionBrief.inWeek("2027-01-04",today));
+        check(!ActionBrief.inWeek("",today));check(!ActionBrief.inWeek("2026-12-27",today));
+        check(ActionBrief.planMatches("逾期","2026-12-30",false,today));
+        check(!ActionBrief.planMatches("逾期","2026-12-30",true,today));
+        check(ActionBrief.planMatches("今天","2026-12-31",false,today));
+        check(ActionBrief.planMatches("未排期","",false,today));
+        check(ActionBrief.planMatches("2026-12-31","2026-12-31",true,today));
         System.out.println("ActionBrief OK");
     }
 }

@@ -1,5 +1,6 @@
 import SwiftUI
 import Network
+import Security
 import CryptoKit
 import AVFoundation
 
@@ -23,7 +24,7 @@ struct Packet: Codable {
     @Published var messagesReceived = 0
     @Published var joined = false
     @Published var connecting = false
-    private struct Member: Decodable {
+    private struct Member: Codable {
         let id, key, group, role: String
         let last: Int
     }
@@ -33,6 +34,55 @@ struct Packet: Codable {
         let seq, pin: Int
     }
     @Published private(set) var fixed = false
+    private struct Bookmark: Codable {
+        let ip: String
+        let member: Member
+    }
+    private var bookmarkQuery: [String:Any] {
+        [kSecClass as String:kSecClassGenericPassword,
+         kSecAttrService as String:"WinnerRoom.fixed.v1",
+         kSecAttrAccount as String:"single-device"]
+    }
+    @Published private(set) var savedGroup = ""
+    private func bookmark() -> Bookmark? {
+        var query=bookmarkQuery
+        query[kSecReturnData as String]=true
+        var result:CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary,&result)==errSecSuccess,
+              let data=result as? Data else { return nil }
+        return try? JSONDecoder().decode(Bookmark.self,from:data)
+    }
+    func readLabel() {
+        savedGroup=bookmark().map { String($0.member.group.prefix(6)) } ?? ""
+    }
+    func remember() {
+        guard fixed,joined,!connecting,let address,let member else {return}
+        guard let data=try? JSONEncoder().encode(Bookmark(ip:address.rawValue.map { String($0) }.joined(separator:"."),member:member)) else {return}
+        var record=bookmarkQuery
+        record[kSecValueData as String]=data
+        record[kSecAttrAccessible as String]=kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        let result=SecItemAdd(record as CFDictionary,nil)
+        readLabel()
+        status=result == errSecSuccess ? "已在本机钥匙串保存固定群 \(savedGroup)" : "保存失败，请检查是否已有固定群"
+    }
+    func forget() {
+        let result=SecItemDelete(bookmarkQuery as CFDictionary)
+        readLabel()
+        status=result == errSecSuccess ? "已忘记，请社长移除原设备" : "未能删除，请稍后重试"
+    }
+    func resumeGroup() {
+        guard !connecting,!joined,let entry=bookmark(),let ip=IPv4Address(entry.ip),
+              privateNetwork(ip),validHex(entry.member.key,64),validHex(entry.member.id,32),
+              validHex(entry.member.group,16) else {status="无法读取群凭证";return}
+        leave()
+        fixed=true; member=entry.member; address=ip; last=entry.member.last
+        refresh()
+    }
+    private func privateNetwork(_ ip:IPv4Address) -> Bool {
+        let b = [UInt8](ip.rawValue)
+        return b[0] == 10 || (b[0] == 192 && b[1] == 168) ||
+               (b[0] == 172 && (16...31).contains(b[1]))
+    }
     private var member: Member?
     private var address: IPv4Address?
     private var last = 0
@@ -65,9 +115,7 @@ struct Packet: Codable {
         guard (circle && parts.count == 6) || (raw.hasPrefix("winnerroom://join/") && parts.count == 5),
               let secret = parts.last, validHex(secret,64), !circle || validHex(parts[4],32),
               let ip = IPv4Address(parts[3]) else { status = "邀请码无效"; return }
-        let b = [UInt8](ip.rawValue)
-        guard b[0] == 10 || (b[0] == 192 && b[1] == 168) ||
-                (b[0] == 172 && (16...31).contains(b[1])) else {status = "仅限局域网"; return}
+        guard privateNetwork(ip) else {status = "仅限局域网"; return}
         fixed = circle; address = ip
         connect(ip,circle ? parts[4] : "",secret,Packet(op:"join"))
     }
@@ -147,6 +195,7 @@ struct Packet: Codable {
         let h=try JSONDecoder().decode(History.self,from:bytes)
         guard let m=member, h.seq >= last, h.log.count <= 120,
               h.log.allSatisfy({ $0.n > m.last && $0.n <= h.seq }) else { throw URLError(.badServerResponse) }
+        joined=true
         messagesReceived += h.log.filter { $0.n > last }.count
         last=h.seq
         lines=h.log.suffix(32).map { ($0.n == h.pin ? "置顶 · " : "") + $0.who + "\n" + $0.text }
@@ -190,6 +239,7 @@ struct RoomScreen: View {
     @State private var code = "", draft = "", filter = ""
     @State private var scan = false
     @State private var confirmGroup = false
+    @State private var confirmForget = false
     private func requestJoin(_ raw:String) {
         if raw.hasPrefix("winnercircle://join/") { code=raw; confirmGroup=true }
         else { room.join(raw); code="" }
@@ -219,6 +269,23 @@ struct RoomScreen: View {
                     if room.joined || room.connecting {
                         Button("离开", role: .destructive){ room.leave() }
                     }
+                }
+                Section("固定群 · 本机钥匙串") {
+                    if room.savedGroup.isEmpty {
+                        if room.fixed && room.joined {
+                            Button("记住这个固定群"){ room.remember() }.disabled(room.connecting)
+                        }
+                        Text("可选保存一个群的设备凭证和主机地址。仅限本机解锁后使用，不保存消息。")
+                    } else {
+                        if !room.joined && !room.connecting {
+                            Button("重连固定群 \(room.savedGroup)"){ room.resumeGroup() }
+                            Button("忘记此群",role:.destructive){ confirmForget=true }
+                        } else { Text("已记住 \(room.savedGroup)") }
+                    }
+                }
+                .alert("删除本机固定群凭证？",isPresented:$confirmForget){
+                    Button("忘记",role:.destructive){ room.forget() }
+                    Button("取消",role:.cancel){}
                 }
                 Section("使用提示") {
                     Text("与房主连接同一 Wi-Fi，核对六位连接码。固定群需手动刷新，离开或进入后台后清空本场资料。")
@@ -283,18 +350,18 @@ struct RoomScreen: View {
             NavigationStack {
                 List {
                     Text(room.status)
-                    Text("Winner 0.13.0 · iOS 成员端预览")
+                    Text("Winner 0.14.0 · iOS 成员端预览")
                     Text("最近 32 条消息和资料收藏仅本场有效。")
                     if room.joined { Button("退出协作室", role: .destructive){ room.leave() } }
                 }.navigationTitle("我的")
             }.tabItem { Label("我的", systemImage: "person") }.tag(3)
-        }.tint(.teal)
+        }.tint(.teal).onAppear { room.readLabel() }
         .sheet(isPresented: $scan){ Scanner { text in scan = false; code = text } }
         .onChange(of: scan){ shown in if !shown && !code.isEmpty { requestJoin(code) } }
         .alert("确认加入固定群？",isPresented:$confirmGroup){
             Button("加入"){ room.join(code); code="" }
             Button("取消",role:.cancel){ code="" }
-        } message: { Text("只接受当面核实的邀请。凭证仅本场有效，离开、断线或进入后台后请让社长移除该设备，再次加入需新邀请。") }
+        } message: { Text("只接受当面核实的邀请。默认仅本场有效。可以在工作台主动记住一台主机。未保存或不再使用时请让社长移除设备。") }
         .onChange(of: tab){ if $0 == 1 { seen = room.messagesReceived } }
         .onChange(of: room.messagesReceived){ if tab == 1 { seen = $0 } }
         .onChange(of: room.joined){ if !$0 { resetSession() } }

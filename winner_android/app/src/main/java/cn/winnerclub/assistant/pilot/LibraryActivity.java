@@ -54,6 +54,8 @@ public final class LibraryActivity extends LocalActivity {
             readableMarks=true;
         }catch(Exception e){status.setText("无法读取个人标签，已保留原数据");}
         setContentView(body);render();
+        String term=getIntent().getStringExtra("localTerm");
+        if(term!=null&&!term.isEmpty()){search.setText(term);fullText();}
     }
     private String kind(JSONObject row){
         String ext=LocalPolicy.extension(row.optString("name"));

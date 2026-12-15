@@ -127,9 +127,9 @@ final class CirclePanel {
                                 connect(a,item.put("ip",addr),false);
                             }catch(Exception ex){toast(a,"请输入局域网 IPv4 地址");}
                         }).setNeutralButton("忘记本机凭证",(x,y)->show(new AlertDialog.Builder(a)
-                            .setMessage("忘记后需要重新邀请。请社长同时移除旧设备。")
+                            .setMessage("将删除本群反馈草稿和订阅，忘记后需要重新邀请。请社长同时移除旧设备。")
                             .setPositiveButton("确认忘记",(v,w)->{
-                                try{new DraftStore(a,"resource-watch-v1").remove(item.getString("id"));entries.remove(group);store.save("memberships",entries.toString());}
+                                try{new DraftStore(a,"feedback-v1").remove(item.getString("id"));new DraftStore(a,"resource-watch-v1").remove(item.getString("id"));entries.remove(group);store.save("memberships",entries.toString());}
                                 catch(Exception ex){toast(a,"保存失败");}
                             }).setNegativeButton("取消",null))).setNegativeButton("取消",null));
                 }));
@@ -147,6 +147,13 @@ final class CirclePanel {
         }catch(Exception e){toast(a,"请核对固定群邀请码与本机存储");}
     }
     static JSONObject memberships(android.content.Context owner)throws Exception{return saved(storage(owner));}
+    static void updateAddress(android.content.Context owner,String group,JSONObject verified)throws Exception{
+        DraftStore store=storage(owner);JSONObject all=saved(store);
+        JSONObject item=all.getJSONObject(group);
+        if(!item.getString("id").equals(verified.getString("id"))||
+            !item.getString("key").equals(verified.getString("key")))throw new java.io.IOException();
+        item.put("ip",verified.getString("ip"));store.save("memberships",all.toString());
+    }
     static void reconnect(LocalActivity owner,JSONObject device){connect(owner,device,false);}
     private static void connect(LocalActivity a,JSONObject info,boolean join){
         if(a.circle!=null)return;

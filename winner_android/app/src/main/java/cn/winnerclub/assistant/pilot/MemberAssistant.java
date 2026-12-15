@@ -20,7 +20,52 @@ final class MemberAssistant {
     private TextView summary;
     private EditText query;
     private ListView list;
-    private Button refresh;
+    private Button refresh,drafts;
+    private final ArrayList<NearbyCircle> searches=new ArrayList<>();
+    private void stopSearches(){
+        for(NearbyCircle search:searches)search.stop();
+        searches.clear();
+    }
+    private DraftStore vault(){return new DraftStore(owner,"feedback-v1");}
+    private JSONObject saved(JSONObject device)throws Exception{
+        String raw=vault().load(device.getString("id"));
+        return raw.isEmpty()?new JSONObject():new JSONObject(raw);
+    }
+    private String change(Row row,JSONObject draft)throws Exception{
+        JSONObject all=saved(row.device);
+        if(draft==null)all.remove(row.item.key);
+        else all.put(row.item.key,draft.put("version",UUID.randomUUID().toString()));
+        vault().save(row.device.getString("id"),all.toString());
+        return draft==null?"":draft.getString("version");
+    }
+    private void drawer(){
+        try{
+            JSONObject memberships=CirclePanel.memberships(owner);
+            ArrayList<Row> records=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();
+            for(Iterator<String> it=memberships.keys();it.hasNext();){
+                String group=it.next();JSONObject device=memberships.getJSONObject(group);
+                JSONObject all=saved(device);
+                for(Iterator<String> names=all.keys();names.hasNext();){
+                    JSONObject record=all.getJSONObject(names.next());
+                    Row row=new Row(group,device,record.getJSONObject("job"),LocalDate.now());
+                    records.add(row);labels.add(group.substring(0,6)+" · "+row.item.title);
+                }
+            }
+            if(records.isEmpty()){say("在任务中点「存草稿」，即可离线编辑");return;}
+            AlertDialog d=new AlertDialog.Builder(owner).setTitle("本机草稿 · 不自动发送")
+                .setItems(labels.toArray(new String[0]),(x,i)->{
+                    Row old=records.get(i);
+                    for(Row current:rows)if(current.item.group.equals(old.item.group)&&current.item.key.equals(old.item.key)){
+                        if(current.item.rank!=6&&current.job.optString("revision").equals(old.job.optString("revision"))){
+                            compose(current);return;
+                        }
+                        break;
+                    }
+                    editor(old,true);
+                }).setNegativeButton("关闭",null).create();
+            secure(d);d.show();
+        }catch(Exception e){say("草稿暂不可读，原内容已保留");}
+    }
     private static final class Row {
         final JSONObject device,job;
         final ActionBrief.Item item;
@@ -55,9 +100,19 @@ final class MemberAssistant {
         TextView title=new TextView(owner);title.setText("小 Win · 跨群助手");title.setTextSize(19);title.setTextColor(0xff12675f);
         bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         refresh=button("刷新",this::load);bar.addView(refresh);root.addView(bar);
+        LinearLayout tools=new LinearLayout(owner);
+        drafts=button("离线草稿",this::drawer);tools.addView(drafts);
+        tools.addView(button("今天做什么",()->query.setText("今天做什么")));
+        tools.addView(button("清除筛选",()->query.setText("")));
+        tools.addView(button("查资料",()->{
+            String term=query.getText().toString().trim();
+            owner.startActivity(new android.content.Intent(owner,LibraryActivity.class).putExtra("localTerm",term));
+        }));
+        HorizontalScrollView strip=new HorizontalScrollView(owner);strip.addView(tools);root.addView(strip);
         summary=new TextView(owner);root.addView(summary);
-        query=new EditText(owner);query.setSingleLine();query.setHint("搜任务、日期、群号前六位或待审核");
-        root.addView(query);
+        query=new EditText(owner);query.setSingleLine();query.setHint("试问「哪些逾期了」或搜任务、群号");
+        root.addView(query);query.setSaveEnabled(false);
+        query.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         list=new ListView(owner);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         query.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int i,int n,int k){}
@@ -65,22 +120,22 @@ final class MemberAssistant {
             public void afterTextChanged(android.text.Editable s){render();}
         });
         list.setOnItemClickListener((parent,v,pos,id)->compose((Row)parent.getItemAtPosition(pos)));
-        dialog.setContentView(root);dialog.setOnDismissListener(d->active=-1);dialog.show();load();
+        dialog.setContentView(root);dialog.setOnDismissListener(d->{active=-1;stopSearches();});dialog.show();load();
     }
     private boolean live(int run){return active==run&&dialog.isShowing()&&!owner.isDestroyed()&&!owner.isFinishing();}
     private void load(){
-        int run=++generation;active=run;rows.clear();failed="";online=partial=remaining=0;
+        stopSearches();int run=++generation;active=run;rows.clear();failed="";online=partial=remaining=0;
         LocalDate today=LocalDate.now();
         try{
             JSONObject all=CirclePanel.memberships(owner);remaining=all.length();
             for(Iterator<String> it=all.keys();it.hasNext();){
                 String group=it.next();JSONObject device=all.getJSONObject(group);
-                pool.execute(()->fetch(run,group,device,today));
+                pool.execute(()->fetch(run,group,device,today,true));
             }
         }catch(Exception e){failed="凭证读取失败";}
         render();
     }
-    private void fetch(int run,String group,JSONObject device,LocalDate today){
+    private void fetch(int run,String group,JSONObject device,LocalDate today,boolean discover){
         ArrayList<Row> batch=new ArrayList<>();
         try{
             String stamp=null;int total=0;
@@ -98,11 +153,29 @@ final class MemberAssistant {
             boolean capped=batch.size()<total;
             owner.runOnUiThread(()->{
                 if(!live(run))return;
+                if(!discover){
+                    try{CirclePanel.updateAddress(owner,group,device);}catch(Exception e){say("本次已连接，未保存新地址");}
+                }
                 remaining--;online++;if(capped)partial++;
                 rows.addAll(batch);rows.sort(Comparator.comparing(r->r.item));render();
             });
         }catch(Exception ex){
-            owner.runOnUiThread(()->{if(live(run)){remaining--;failed+=" "+group.substring(0,6);render();}});
+            owner.runOnUiThread(()->{
+                if(!live(run))return;
+                if(discover && ex instanceof java.io.IOException){
+                    NearbyCircle search=new NearbyCircle(owner);searches.add(search);
+                    search.find(group,ip->{
+                        if(!live(run))return;
+                        try{
+                            if(ip!=null&&!ip.equals(device.getString("ip"))){
+                                JSONObject candidate=new JSONObject(device.toString()).put("ip",ip);
+                                pool.execute(()->fetch(run,group,candidate,today,false));return;
+                            }
+                        }catch(Exception ignored){}
+                        remaining--;failed+=" "+group.substring(0,6);render();
+                    });
+                }else{remaining--;failed+=" "+group.substring(0,6);render();}
+            });
         }
     }
     private void render(){
@@ -117,32 +190,77 @@ final class MemberAssistant {
     }
     private void compose(Row r){
         if(r.item.rank==6){say(r.item.hint());return;}
+        editor(r,false);
+    }
+    private void editor(Row r,boolean offline){
+        JSONObject draft;
+        try{draft=saved(r.device).optJSONObject(r.item.key);}
+        catch(Exception e){say("无法读取原草稿");return;}
+        if(draft!=null&&!draft.optJSONObject("job").optString("revision").equals(r.job.optString("revision"))){
+            say("主机任务已变更，请先在离线草稿中核对并删除旧稿");return;
+        }
         LinearLayout fields=column();ScrollView scroll=new ScrollView(owner);scroll.addView(fields);
         String[] states={"进行中","阻塞","待验收"};
         Spinner state=new Spinner(owner);
         state.setAdapter(new ArrayAdapter<>(owner,android.R.layout.simple_spinner_dropdown_item,states));
         state.setSelection(r.item.rank==0?1:0);fields.addView(state);
         EditText fact=new EditText(owner),next=new EditText(owner);
+        for(EditText field:new EditText[]{fact,next}){
+            field.setSaveEnabled(false);field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(180)});
+        }
         fact.setHint("进展、卡点或交付物");next.setHint("下一步、所需协助或核验方式");
+        if(draft!=null){
+            fact.setText(draft.optString("fact"));next.setText(draft.optString("next"));
+            state.setSelection(Math.max(0,Arrays.asList(states).indexOf(draft.optString("progress"))));
+        }
+        if(offline){
+            TextView info=new TextView(owner);info.setText("离线、查询中或任务已变化。仅可编辑原稿，请刷新后核对当前任务。");fields.addView(info);
+        }
         fields.addView(fact);fields.addView(next);
         AlertDialog form=new AlertDialog.Builder(owner).setTitle(r.item.title).setView(scroll)
-            .setNegativeButton("取消",null).setPositiveButton("预览",null).create();
+            .setNegativeButton("取消",null).setNeutralButton("存草稿",null).setPositiveButton(offline?null:"预览",null).create();
         secure(form);form.show();
+        if(draft!=null)fields.addView(button("删除草稿",()->{
+            AlertDialog del=new AlertDialog.Builder(owner).setMessage("永久删除这份本机草稿？")
+                .setPositiveButton("确认删除",(d,w)->{
+                    try{change(r,null);form.dismiss();say("草稿已删除");}catch(Exception e){say("删除失败");}
+                }).setNegativeButton("取消",null).create();
+            secure(del);del.show();
+        }));
+        form.getButton(-3).setOnClickListener(v->{
+            try{
+                String a=fact.getText().toString().trim(),b=next.getText().toString().trim();
+                if(a.length()+b.length()>180||a.isEmpty()&&b.isEmpty()){say("请填写 1 至 180 字");return;}
+                JSONObject job=new JSONObject();
+                for(String field:new String[]{"title","key","due","state","revision","pending"})job.put(field,r.job.opt(field));
+                change(r,new JSONObject().put("job",job).put("progress",state.getSelectedItem()).put("fact",a).put("next",b));
+                form.dismiss();say("已加密保存在本机");
+            }catch(Exception e){say("保存失败，请检查空间或清理旧稿");}
+        });
+        if(offline)return;
         form.getButton(-1).setOnClickListener(v->{
             String progress=(String)state.getSelectedItem();
             try{
                 String note=ActionBrief.draft(progress,fact.getText().toString(),next.getText().toString());
                 AlertDialog confirm=new AlertDialog.Builder(owner).setTitle("提交给固定群 "+r.item.group)
                     .setMessage(r.item.title+"\n"+progress+"\n\n"+note).setNegativeButton("继续编辑",null)
-                    .setPositiveButton("确认提交",(d,w)->{form.dismiss();submit(r,progress,note);}).create();
+                    .setPositiveButton("确认提交",(d,w)->{try{
+                        JSONObject job=new JSONObject();
+                        for(String field:new String[]{"title","key","due","state","revision","pending"})job.put(field,r.job.opt(field));
+                        String version=change(r,new JSONObject().put("job",job).put("progress",progress)
+                            .put("fact",fact.getText().toString()).put("next",next.getText().toString()));
+                        form.dismiss();submit(r,progress,note,version);
+                    }catch(Exception e){say("未能保留草稿，未发送");}}).create();
                 secure(confirm);confirm.show();
             }catch(IllegalArgumentException e){say(e.getMessage());}
         });
     }
-    private void submit(Row row,String progress,String note){
-        int run=++generation;active=run;refresh.setEnabled(false);list.setEnabled(false);query.setEnabled(false);
+    private void submit(Row row,String progress,String note,String version){
+        int run=++generation;active=run;stopSearches();drafts.setEnabled(false);refresh.setEnabled(false);list.setEnabled(false);query.setEnabled(false);
         summary.setText("正在提交，请勿重复操作");
         pool.execute(()->{
+            boolean savedOnHost=false;
             String message="结果未确认，请先核对群内任务，未自动重试";
             try{
                 JSONObject device=CirclePanel.memberships(owner).getJSONObject(row.item.group);
@@ -151,10 +269,21 @@ final class MemberAssistant {
                 JSONObject job=new JSONObject().put("action","report").put("key",row.item.key)
                     .put("revision",row.job.getString("revision")).put("progress",progress).put("note",note);
                 JSONObject result=Circle.exchange(device,new JSONObject().put("op","jobs").put("job",job));
-                message=result.optBoolean("saved")?"已提交，等待审核":"未保存，请核对任务版本和权限";
+                if(result.optBoolean("saved")){
+                    message="已提交，等待审核";
+                    savedOnHost=true;
+                }else message="未保存，草稿已保留，请核对任务版本和权限";
             }catch(Exception ignored){}
             String outcome=message;
-            owner.runOnUiThread(()->{if(live(run)){say(outcome);list.setEnabled(true);query.setEnabled(true);load();}});
+            boolean confirmed=savedOnHost;
+            owner.runOnUiThread(()->{
+                String result=outcome;
+                if(confirmed)try{
+                    JSONObject current=saved(row.device).optJSONObject(row.item.key);
+                    if(current!=null&&version.equals(current.optString("version")))change(row,null);
+                }catch(Exception e){result="已提交，未清理原稿，请勿重复发送";}
+                if(live(run)){say(result);drafts.setEnabled(true);list.setEnabled(true);query.setEnabled(true);load();}
+            });
         });
     }
 }
