@@ -17,6 +17,24 @@ final class MemberAssistant {
     private int generation,remaining,online,partial;
     private volatile int active;
     private String failed="";
+    private final Map<String,String> links=new LinkedHashMap<>();
+    private void connectionStatus(){
+        try{
+            JSONObject all=CirclePanel.memberships(owner);
+            StringBuilder body=new StringBuilder();
+            for(Iterator<String> it=all.keys();it.hasNext();){
+                String group=it.next();JSONObject device=all.getJSONObject(group);
+                body.append("群 ").append(group.substring(0,6)).append("   /   设备 ")
+                    .append(device.getString("id").substring(0,6)).append("\n")
+                    .append(links.getOrDefault(group,"未检查")).append("   ·   本机草稿 ")
+                    .append(saved(device).length()).append(" 份\n\n");
+            }
+            AlertDialog status=new AlertDialog.Builder(owner).setTitle("设备联动 · 本次查询")
+                .setMessage(body.length()==0?"请先加入固定群":body.toString()+"状态仅反映本次任务查询。刷新只读取，不会上传草稿。")
+                .setPositiveButton("刷新全部",(d,w)->load()).setNegativeButton("返回",null).create();
+            secure(status);status.show();status.getButton(-1).setEnabled(remaining==0&&drafts.isEnabled());
+        }catch(Exception e){say("无法读取本机设备记录");}
+    }
     private TextView summary;
     private EditText query;
     private ListView list;
@@ -55,10 +73,9 @@ final class MemberAssistant {
             AlertDialog d=new AlertDialog.Builder(owner).setTitle("本机草稿 · 不自动发送")
                 .setItems(labels.toArray(new String[0]),(x,i)->{
                     Row old=records.get(i);
-                    for(Row current:rows)if(current.item.group.equals(old.item.group)&&current.item.key.equals(old.item.key)){
-                        if(current.item.rank!=6&&current.job.optString("revision").equals(old.job.optString("revision"))){
-                            compose(current);return;
-                        }
+                    for(Row current:rows)if(ActionBrief.sameTask(old.item.group,old.device.optString("id"),old.item.key,
+                            current.item.group,current.device.optString("id"),current.item.key)){
+                        if(current.item.rank!=6){compose(current);return;}
                         break;
                     }
                     editor(old,true);
@@ -103,6 +120,7 @@ final class MemberAssistant {
         LinearLayout tools=new LinearLayout(owner);
         drafts=button("离线草稿",this::drawer);tools.addView(drafts);
         tools.addView(button("今天做什么",()->query.setText("今天做什么")));
+        tools.addView(button("设备状态",this::connectionStatus));
         tools.addView(button("清除筛选",()->query.setText("")));
         tools.addView(button("查资料",()->{
             String term=query.getText().toString().trim();
@@ -124,12 +142,13 @@ final class MemberAssistant {
     }
     private boolean live(int run){return active==run&&dialog.isShowing()&&!owner.isDestroyed()&&!owner.isFinishing();}
     private void load(){
-        stopSearches();int run=++generation;active=run;rows.clear();failed="";online=partial=remaining=0;
+        stopSearches();int run=++generation;active=run;rows.clear();links.clear();failed="";online=partial=remaining=0;
         LocalDate today=LocalDate.now();
         try{
             JSONObject all=CirclePanel.memberships(owner);remaining=all.length();
             for(Iterator<String> it=all.keys();it.hasNext();){
                 String group=it.next();JSONObject device=all.getJSONObject(group);
+                links.put(group,"查询中");
                 pool.execute(()->fetch(run,group,device,today,true));
             }
         }catch(Exception e){failed="凭证读取失败";}
@@ -156,6 +175,7 @@ final class MemberAssistant {
                 if(!discover){
                     try{CirclePanel.updateAddress(owner,group,device);}catch(Exception e){say("本次已连接，未保存新地址");}
                 }
+                links.put(group,(discover?"在线":"已重新发现")+" · "+batch.size()+(capped?" 项（部分）":" 项"));
                 remaining--;online++;if(capped)partial++;
                 rows.addAll(batch);rows.sort(Comparator.comparing(r->r.item));render();
             });
@@ -163,6 +183,7 @@ final class MemberAssistant {
             owner.runOnUiThread(()->{
                 if(!live(run))return;
                 if(discover && ex instanceof java.io.IOException){
+                    links.put(group,"正在查找新地址");
                     NearbyCircle search=new NearbyCircle(owner);searches.add(search);
                     search.find(group,ip->{
                         if(!live(run))return;
@@ -172,9 +193,9 @@ final class MemberAssistant {
                                 pool.execute(()->fetch(run,group,candidate,today,false));return;
                             }
                         }catch(Exception ignored){}
-                        remaining--;failed+=" "+group.substring(0,6);render();
+                        links.put(group,"未读取，请检查主机和授权");remaining--;failed+=" "+group.substring(0,6);render();
                     });
-                }else{remaining--;failed+=" "+group.substring(0,6);render();}
+                }else{links.put(group,"未读取，请检查主机和授权");remaining--;failed+=" "+group.substring(0,6);render();}
             });
         }
     }
@@ -192,12 +213,44 @@ final class MemberAssistant {
         if(r.item.rank==6){say(r.item.hint());return;}
         editor(r,false);
     }
+    private void reviewChange(Row current,JSONObject draft)throws Exception{
+        JSONObject old=draft.getJSONObject("job");
+        StringBuilder diff=new StringBuilder();
+        String[] keys={"title","due","state"},labels={"标题","截止","状态"};
+        for(int i=0;i<keys.length;i++){
+            String before=old.optString(keys[i]),after=current.job.optString(keys[i]);
+            if(!before.equals(after))diff.append(labels[i]).append("：").append(before).append(" → ").append(after).append("\n");
+        }
+        if(diff.length()==0)diff.append("版本发生变化，标题、日期、状态相同。请向主机确认其他变更。\n");
+        String body="群 "+current.item.group.substring(0,6)+" · "+current.item.title+"\n"+diff+
+            "\n原草稿 · "+draft.optString("progress")+"\n"+draft.optString("fact")+"\n"+draft.optString("next")+
+            "\n\n沿用只更新本机草稿的任务版本，仍需核对后手动提交。";
+        AlertDialog d=new AlertDialog.Builder(owner).setTitle("任务有更新 · 核对差异").setMessage(body)
+            .setNegativeButton("保留原稿",null).setPositiveButton("沿用并编辑",(x,w)->{
+                try{
+                    JSONObject now=saved(current.device).getJSONObject(current.item.key);
+                    if(!now.getString("version").equals(draft.getString("version")))throw new IllegalStateException();
+                    now.put("job",snapshot(current));
+                    change(current,now);editor(current,false);
+                }catch(Exception e){say("草稿已变化或无法保存，请重新打开");}
+            }).setNeutralButton("查看原稿",(x,w)->{
+                try{editor(new Row(current.item.group,current.device,old,LocalDate.now()),true);}
+                catch(Exception e){say("原稿暂不可读");}
+            }).create();
+        secure(d);d.show();
+    }
+    private JSONObject snapshot(Row row)throws Exception{
+        JSONObject job=new JSONObject();
+        for(String field:new String[]{"title","key","due","state","revision","pending"})job.put(field,row.job.get(field));
+        return job;
+    }
     private void editor(Row r,boolean offline){
         JSONObject draft;
         try{draft=saved(r.device).optJSONObject(r.item.key);}
         catch(Exception e){say("无法读取原草稿");return;}
         if(draft!=null&&!draft.optJSONObject("job").optString("revision").equals(r.job.optString("revision"))){
-            say("主机任务已变更，请先在离线草稿中核对并删除旧稿");return;
+            try{reviewChange(r,draft);}catch(Exception e){say("无法核对任务，原稿已保留");}
+            return;
         }
         LinearLayout fields=column();ScrollView scroll=new ScrollView(owner);scroll.addView(fields);
         String[] states={"进行中","阻塞","待验收"};
@@ -232,8 +285,7 @@ final class MemberAssistant {
             try{
                 String a=fact.getText().toString().trim(),b=next.getText().toString().trim();
                 if(a.length()+b.length()>180||a.isEmpty()&&b.isEmpty()){say("请填写 1 至 180 字");return;}
-                JSONObject job=new JSONObject();
-                for(String field:new String[]{"title","key","due","state","revision","pending"})job.put(field,r.job.opt(field));
+                JSONObject job=snapshot(r);
                 change(r,new JSONObject().put("job",job).put("progress",state.getSelectedItem()).put("fact",a).put("next",b));
                 form.dismiss();say("已加密保存在本机");
             }catch(Exception e){say("保存失败，请检查空间或清理旧稿");}
@@ -246,8 +298,7 @@ final class MemberAssistant {
                 AlertDialog confirm=new AlertDialog.Builder(owner).setTitle("提交给固定群 "+r.item.group)
                     .setMessage(r.item.title+"\n"+progress+"\n\n"+note).setNegativeButton("继续编辑",null)
                     .setPositiveButton("确认提交",(d,w)->{try{
-                        JSONObject job=new JSONObject();
-                        for(String field:new String[]{"title","key","due","state","revision","pending"})job.put(field,r.job.opt(field));
+                        JSONObject job=snapshot(r);
                         String version=change(r,new JSONObject().put("job",job).put("progress",progress)
                             .put("fact",fact.getText().toString()).put("next",next.getText().toString()));
                         form.dismiss();submit(r,progress,note,version);

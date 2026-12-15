@@ -60,6 +60,7 @@ final class PersonalDesk {
             tools.addView(action("添加个人计划",()->edit(-1)));
             tools.addView(action("小 Win 周报",this::report));
             tools.addView(action("选日期",()->pick(LocalDate.now(),date->{filter=date.toString();render();})));
+            tools.addView(action("七日看板",this::timeline));
             HorizontalScrollView toolStrip=new HorizontalScrollView(owner);toolStrip.addView(tools);root.addView(toolStrip);
             search=new EditText(dialog.getContext());search.setHint("按项目或任务名搜索");search.setSingleLine();
             root.addView(search);
@@ -122,6 +123,28 @@ final class PersonalDesk {
     private String keyword="";
     private void pick(LocalDate d,java.util.function.Consumer<LocalDate> use){
         new DatePickerDialog(owner,(v,y,m,day)->use.accept(LocalDate.of(y,m+1,day)),d.getYear(),d.getMonthValue()-1,d.getDayOfMonth()).show();
+    }
+    private void timeline(){
+        LocalDate today=LocalDate.now();
+        LinearLayout content=column();ScrollView scroll=new ScrollView(owner);scroll.addView(content);
+        AlertDialog d=new AlertDialog.Builder(dialog.getContext()).setTitle("未来七天 · 个人计划").setView(scroll)
+            .setNegativeButton("关闭",null).create();
+        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        for(int offset=0;offset<7;offset++){
+            String date=today.plusDays(offset).toString();
+            StringBuilder tasks=new StringBuilder();int done=0,count=0;
+            for(int i=0;i<rows.length();i++){
+                JSONObject row=rows.optJSONObject(i);
+                if(!date.equals(row.optString("due")))continue;
+                count++;boolean finished=row.optBoolean("done");if(finished)done++;
+                tasks.append(finished?"\n✓ ":"\n○ ").append(row.optString("project")).append("  ").append(row.optString("title"));
+            }
+            Button day=action((offset==0?"今天  ":"")+date+"   ·   "+done+"/"+count+tasks,()->{
+                d.dismiss();filter=date;search.setText("");render();
+            });
+            day.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);content.addView(day);
+        }
+        d.show();
     }
     private void report(){
         LocalDate today=LocalDate.now();

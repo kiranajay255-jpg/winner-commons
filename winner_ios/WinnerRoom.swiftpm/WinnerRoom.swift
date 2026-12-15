@@ -8,6 +8,18 @@ import AVFoundation
     var body: some Scene { WindowGroup { RoomScreen() } }
 }
 
+struct JobQuery: Codable {
+    let action: String
+    let page: Int
+}
+struct Assignment: Decodable {
+    let key, title, state, due: String
+    let pending: Bool
+}
+struct AssignmentPage: Decodable {
+    let page, total: Int
+    let jobs: [Assignment]
+}
 struct Packet: Codable {
     let op: String
     var body: String? = nil
@@ -15,6 +27,7 @@ struct Packet: Codable {
     var role: String? = nil
     var rows: [String]? = nil
     var file: String? = nil
+    var job: JobQuery? = nil
 }
 
 @MainActor final class Room: ObservableObject {
@@ -85,6 +98,13 @@ struct Packet: Codable {
     }
     private var member: Member?
     private var address: IPv4Address?
+    @Published private(set) var assignments: AssignmentPage?
+    private var requestedPage: Int?
+    func tasks(_ page:Int) {
+        guard fixed,joined,!connecting,(0...10000).contains(page) else {return}
+        requestedPage=page
+        send(Packet(op:"jobs",job:JobQuery(action:"list",page:page)))
+    }
     private var last = 0
     private var connection: NWConnection?
     private var tx: SymmetricKey?
@@ -100,6 +120,7 @@ struct Packet: Codable {
     }
     func leave(_ reason: String = "已退出") {
         member = nil; fixed = false; address = nil; last = 0
+        assignments=nil; requestedPage=nil
         timer?.invalidate()
         connection?.cancel()
         connection = nil
@@ -169,7 +190,7 @@ struct Packet: Codable {
                       text.rangeOfCharacter(from:.controlCharacters) == nil,
                       !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return }
                 connect(ip,m.id,m.key,Packet(op:"send",body:text))
-            } else if packet.op == "pull" { connect(ip,m.id,m.key,packet) }
+            } else if packet.op == "pull" || packet.op == "jobs" { connect(ip,m.id,m.key,packet) }
         } else { write(packet) }
     }
     private func write(_ packet:Packet) {
@@ -190,6 +211,15 @@ struct Packet: Codable {
             }
             member=m; joined=true; last=m.last
             refresh()
+            return
+        }
+        if let page=requestedPage {
+            requestedPage=nil
+            let reply=try JSONDecoder().decode(AssignmentPage.self,from:bytes)
+            guard reply.page==page,reply.total>=0,reply.jobs.count==min(30,max(0,reply.total-30*page)),
+                  Set(reply.jobs.map(\.key)).count==reply.jobs.count else {throw URLError(.badServerResponse)}
+            assignments=reply
+            status="已读取本设备任务 · 共 \(reply.total) 项"
             return
         }
         let h=try JSONDecoder().decode(History.self,from:bytes)
@@ -270,6 +300,24 @@ struct RoomScreen: View {
                         Button("离开", role: .destructive){ room.leave() }
                     }
                 }
+                if room.fixed && room.joined {
+                    Section("分派给本设备 · 只读") {
+                        Button("刷新群任务"){ room.tasks(0) }.disabled(room.connecting)
+                        if let result=room.assignments {
+                            Text("第 \(result.page+1) 页 · 共 \(result.total) 项")
+                            ForEach(result.jobs,id:\.key) { job in
+                                VStack(alignment:.leading) {
+                                    Text(job.title).font(.headline)
+                                    Text((job.pending ? "待审核" : job.state)+" · "+(job.due.isEmpty ? "未排期" : job.due))
+                                }
+                            }
+                            if result.page>0 { Button("上一页"){ room.tasks(result.page-1) }.disabled(room.connecting) }
+                            if 30*(result.page+1)<result.total {
+                                Button("下一页"){ room.tasks(result.page+1) }.disabled(room.connecting)
+                            }
+                        }
+                    }
+                }
                 Section("固定群 · 本机钥匙串") {
                     if room.savedGroup.isEmpty {
                         if room.fixed && room.joined {
@@ -318,7 +366,7 @@ struct RoomScreen: View {
     private var resources: some View {
         NavigationStack {
             List {
-                if room.fixed { Text("固定群预览仅支持文字消息") } else { Toggle("仅看本场收藏", isOn: $onlyStars) }
+                if room.fixed { Text("固定群任务请在工作台查看，暂不支持群资源下载") } else { Toggle("仅看本场收藏", isOn: $onlyStars) }
                 if !room.joined { Text("加入后显示房主授权的资料") }
                 ForEach(room.rows.indices, id: \.self) { i in
                     if (!onlyStars || stars.contains(i)) &&
@@ -350,7 +398,7 @@ struct RoomScreen: View {
             NavigationStack {
                 List {
                     Text(room.status)
-                    Text("Winner 0.14.0 · iOS 成员端预览")
+                    Text("Winner 0.15.0 · iOS 成员端预览")
                     Text("最近 32 条消息和资料收藏仅本场有效。")
                     if room.joined { Button("退出协作室", role: .destructive){ room.leave() } }
                 }.navigationTitle("我的")

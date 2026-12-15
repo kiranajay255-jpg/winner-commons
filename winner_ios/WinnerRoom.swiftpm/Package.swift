@@ -8,7 +8,7 @@ let package = Package(
     products: [
         .iOSApplication(name: "WinnerRoom", targets: ["AppModule"],
             bundleIdentifier: "cn.winnerclub.room.pilot", teamIdentifier: nil,
-            displayVersion: "0.14.0", bundleVersion: "4",
+            displayVersion: "0.15.0", bundleVersion: "5",
             appIcon: .placeholder(icon: .star),
             accentColor: .presetColor(.green),
             supportedDeviceFamilies: [.phone, .pad],

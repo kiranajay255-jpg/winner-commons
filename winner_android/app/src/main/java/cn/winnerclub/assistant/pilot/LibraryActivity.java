@@ -30,6 +30,12 @@ public final class LibraryActivity extends LocalActivity {
         TextView title=new TextView(this);title.setText("资源中心");title.setTextSize(26);body.addView(title);
         status=new TextView(this);status.setText("只收允许公开分享的资料；来源和许可是人工声明，不自动证明授权。最多100份、总量48MiB，单份16MiB。");body.addView(status);
         search=new EditText(this);search.setSingleLine(true);search.setHint("名称、标签、来源、版本或正文关键词");body.addView(search);
+        LinearLayout askBar=new LinearLayout(this);
+        Button ask=new Button(this);ask.setAllCaps(false);ask.setText("问小 Win · 查原文");
+        ask.setOnClickListener(v->askKnowledge());askBar.addView(ask,new LinearLayout.LayoutParams(0,-2,1));
+        Button example=new Button(this);example.setText("试问：草稿");example.setOnClickListener(v->{
+            search.setText("草稿");askKnowledge();
+        });askBar.addView(example);body.addView(askBar);
         HorizontalScrollView strip=new HorizontalScrollView(this);
         LinearLayout categories=new LinearLayout(this);strip.addView(categories);body.addView(strip);
         for(String name:new String[]{"全部","收藏","文档","表格","PDF","搜正文"}){
@@ -55,11 +61,81 @@ public final class LibraryActivity extends LocalActivity {
         }catch(Exception e){status.setText("无法读取个人标签，已保留原数据");}
         setContentView(body);render();
         String term=getIntent().getStringExtra("localTerm");
-        if(term!=null&&!term.isEmpty()){search.setText(term);fullText();}
+        if(term!=null&&!term.isEmpty()){search.setText(term);askKnowledge();}
+        else if(getIntent().getBooleanExtra("ask",false)){
+            title.setText("小 Win · 本机知识库");
+            search.setHint("如「草稿」或「来源 许可」");
+            status.setText("只查询本机公开资料。用空格连接多个关键词，点击引文核对来源。");
+        }
     }
     private String kind(JSONObject row){
         String ext=LocalPolicy.extension(row.optString("name"));
         return ext.equals("pdf")?"PDF":ext.equals("csv")?"表格":"文档";
+    }
+    private static final class Citation {
+        final JSONObject file;
+        final Knowledge.Hit hit;
+        Citation(JSONObject file,Knowledge.Hit hit){this.file=file;this.hit=hit;}
+    }
+    private void askKnowledge(){
+        String question=search.getText().toString().trim();
+        if(question.length()>100){status.setText("请缩短问题");return;}
+        String term=Knowledge.normalize(question);
+        if(term.length()<2||term.length()>80||term.split(" ").length>8){
+            status.setText("请填写 2 至 80 个字符，最多 8 个关键词");return;
+        }
+        work(()->{
+            java.util.ArrayList<Citation> hits=new java.util.ArrayList<>();
+            JSONArray files=library.list();int skipped=0;
+            for(int i=0;i<files.length();i++){
+                if(Thread.currentThread().isInterrupted())return "已停止查询";
+                JSONObject file=files.getJSONObject(i);
+                if(kind(file).equals("PDF")||file.getLong("size")>1048576){skipped++;continue;}
+                try(InputStream in=new FileInputStream(library.resolve(file))){
+                    byte[] data=PublicLibrary.read(in,1048576);
+                    if(!PublicLibrary.digest(data).equals(file.getString("sha256"))){skipped++;continue;}
+                    String text=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString();
+                    Knowledge.Hit hit=Knowledge.best(term,text);
+                    if(hit!=null)hits.add(new Citation(file,hit));
+                }catch(Exception e){skipped++;}
+            }
+            hits.sort((a,b)->Integer.compare(b.hit.score,a.hit.score));
+            String result="命中 "+hits.size()+" 份 · 跳过 "+skipped+" 份 PDF、大文件或无法校验的资料";
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed()||!question.equals(search.getText().toString().trim()))return;
+                LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(32,18,32,18);
+                ScrollView scroll=new ScrollView(this);scroll.addView(box);
+                TextView intro=new TextView(this);intro.setText(result+"\n"+(hits.isEmpty()?
+                    "没有找到可引用的原文。请换关键词，或导入有来源和许可的 UTF-8 文本。":
+                    "以下为原文摘录，最多显示 5 份。点击核对文件，版本先后与授权请自行确认。"));
+                box.addView(intro);
+                AlertDialog dialog=new AlertDialog.Builder(this).setTitle("小 Win · "+term).setView(scroll)
+                    .setNegativeButton("关闭",null).create();
+                for(int i=0;i<Math.min(5,hits.size());i++){
+                    Citation c=hits.get(i);JSONObject f=c.file;
+                    Button b=new Button(this);b.setAllCaps(false);b.setGravity(android.view.Gravity.START);
+                    b.setText("["+ (i+1) +"]  "+c.hit.quote+"\n\n"+f.optString("name")+" · 第 "+c.hit.line+
+                        " 行\n版本 "+f.optString("version")+"\n来源 "+f.optString("source")+"\n许可 "+f.optString("rights"));
+                    b.setOnClickListener(v->{dialog.dismiss();verifyCitation(f);});box.addView(b);
+                }
+                dialog.show();
+            });
+            return result;
+        });
+    }
+    private void verifyCitation(JSONObject cited){
+        work(()->{
+            JSONArray all=library.list();
+            for(int i=0;i<all.length();i++){
+                JSONObject now=all.getJSONObject(i);
+                if(now.getString("path").equals(cited.getString("path"))&&now.toString().equals(cited.toString())){
+                    library.resolve(now);
+                    runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())details(now);});
+                    return "已核对引用版本";
+                }
+            }
+            return "原引用已撤回或变更，请重新查询";
+        });
     }
     private void fullText(){
         String term=search.getText().toString().trim().toLowerCase(Locale.ROOT);

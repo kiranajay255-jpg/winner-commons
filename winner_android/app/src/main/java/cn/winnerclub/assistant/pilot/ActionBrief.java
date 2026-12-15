@@ -49,6 +49,10 @@ final class ActionBrief {
                 .toLowerCase(Locale.ROOT).contains(q.trim().toLowerCase(Locale.ROOT));
         }
     }
+    static boolean sameTask(String group,String device,String task,String otherGroup,String otherDevice,String otherTask){
+        return !group.isEmpty()&&!device.isEmpty()&&!task.isEmpty()&&group.equals(otherGroup)
+            &&device.equals(otherDevice)&&task.equals(otherTask);
+    }
     static boolean inWeek(String date,LocalDate today){
         LocalDate monday=today.minusDays(today.getDayOfWeek().getValue()-1);
         try{

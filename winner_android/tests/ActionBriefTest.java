@@ -31,6 +31,18 @@ public final class ActionBriefTest {
         check(ActionBrief.planMatches("今天","2026-12-31",false,today));
         check(ActionBrief.planMatches("未排期","",false,today));
         check(ActionBrief.planMatches("2026-12-31","2026-12-31",true,today));
+        check(ActionBrief.sameTask("a","b","c","a","b","c"));
+        check(!ActionBrief.sameTask("a","b","c","a","x","c"));
+        check(!ActionBrief.sameTask("a","b","c","x","b","c"));
+        check(!ActionBrief.sameTask("a","b","c","a","b","x"));
+        check(Knowledge.normalize("请问草稿怎么用？").equals("草稿"));
+        check(Knowledge.best("草稿","# 草稿\n未说明") == null);
+        Knowledge.Hit result=Knowledge.best("来源 许可","许可须核实来源\n来源 许可 均需保存");
+        check(result.line==2 && result.quote.equals("来源 许可 均需保存"));
+        check(Knowledge.best("来源 许可","来源不详\n许可不明")==null);
+        check(Knowledge.best("abc","first\r\nABC text").line==2);
+        check(Knowledge.best("未知","无匹配")==null);
+        check(Knowledge.best("","空问题")==null);
         System.out.println("ActionBrief OK");
     }
 }

@@ -16,8 +16,7 @@ public class RoomLinkTest {
         BitMatrix matrix=new QRCodeWriter().encode(code,BarcodeFormat.QR_CODE,620,620);
         int[] pixels=new int[620*620];
         for(int y=0;y<620;y++) for(int x=0;x<620;x++) pixels[y*620+x]=matrix.get(x,y)?0xff103d42:0xffffffff;
-        String value=new MultiFormatReader().decode(new BinaryBitmap(
-                new HybridBinarizer(new RGBLuminanceSource(620,620,pixels)))).getText();
+        String value=InviteReader.read(new RGBLuminanceSource(620,620,pixels));
         check(RoomLink.parse(value)[1].equals(key));
         for(String bad:new String[]{"127.0.0.1","example.org","0.0.0.0","8.8.8.8","10.0.0.256","10.1.01.1"}){
             try { RoomLink.parse(RoomLink.PREFIX+bad+"/"+key); throw new AssertionError(); }
@@ -27,9 +26,15 @@ public class RoomLinkTest {
         String fixed=Circle.PREFIX+"192.168.1.24/"+ticket+"/"+key;
         BitMatrix fixedMatrix=new QRCodeWriter().encode(fixed,BarcodeFormat.QR_CODE,620,620);
         for(int y=0;y<620;y++)for(int x=0;x<620;x++)pixels[y*620+x]=fixedMatrix.get(x,y)?0xff103d42:0xffffffff;
-        String read=new MultiFormatReader().decode(new BinaryBitmap(
-                new HybridBinarizer(new RGBLuminanceSource(620,620,pixels)))).getText();
-        check(Circle.parseFields(read)[1].equals(ticket));
+        String read=InviteReader.read(new RGBLuminanceSource(620,620,pixels));
+        check(read.equals(fixed)&&Circle.parseFields(read)[1].equals(ticket));
+        for(int i=0;i<32;i++){
+            String invite=(i%2==0?Circle.PREFIX:RoomLink.PREFIX)+"192.168.1.24/"+
+                (i%2==0?RoomLink.key().substring(0,32)+"/":"")+RoomLink.key();
+            BitMatrix image=new QRCodeWriter().encode(invite,BarcodeFormat.QR_CODE,620,620);
+            for(int y=0;y<620;y++)for(int x=0;x<620;x++)pixels[y*620+x]=image.get(x,y)?0xff103d42:0xffffffff;
+            check(invite.equals(InviteReader.read(new RGBLuminanceSource(620,620,pixels))));
+        }
         for(String bad:new String[]{null,code,fixed+"/extra",fixed.replace(ticket,"a"),fixed.substring(0,fixed.length()-1),
                                     fixed.replace("192.168.1.24","127.0.0.1"),fixed.replace("192.168.1.24","example.com")}){
             try{Circle.parseFields(bad);throw new AssertionError();}catch(IOException expected){}
