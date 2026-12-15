@@ -67,6 +67,9 @@ public final class ActionBriefTest {
         check(!ActionBrief.overlaps("","2027-01-01",today,today));
         check(!ActionBrief.overlaps("2027-01-03","2027-01-01",today,today.plusDays(6)));
         check(!ActionBrief.overlaps("","",today,today));
+        check(Knowledge.commonTags("AI 项目 AI","ai，项目").equals(Arrays.asList("ai","项目")));
+        check(Knowledge.commonTags("","").isEmpty());
+        check(Knowledge.commonTags("申报","申报书").isEmpty());
         System.out.println("ActionBrief OK");
     }
 }

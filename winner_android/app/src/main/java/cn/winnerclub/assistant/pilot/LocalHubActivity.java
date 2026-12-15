@@ -69,7 +69,7 @@ public final class LocalHubActivity extends LocalActivity {
         TextView sub=text(new String[]{"青创社   /   今日工作台","已加入的固定群   /   点消息页签刷新","公开资料与个人创作","本机身份与连接设置"}[tab],14,0xff54706f,false);
         sub.setPadding(0,dp(4),0,dp(16));body.addView(sub);
         if(tab==0){
-            card(body,"本机管理室","项目空间 · 问小Win · 赛事日历",()->launch(ClubActivity.class));
+            card(body,"本机管理室","运营驾驶舱 · 项目空间 · 小 Win",()->launch(ClubActivity.class));
             card(body,"固定群","协作看板 · 任务反馈 · 扫码加入",()->CirclePanel.menu(this));
             LinearLayout quick=new LinearLayout(this);
             quick(quick,"临时协作",this::temporary);
@@ -107,7 +107,7 @@ public final class LocalHubActivity extends LocalActivity {
             }catch(Exception e){section(body,"凭证读取失败，已保留原数据");}
             card(body,"已配对电脑","管理主机与首次信任",()->launch(PairedHostsActivity.class));
             card(body,"数据与使用说明","本机存储、清理与联网范围",this::privacy);
-            section(body,"Winner 青创社   ·   0.16.0 试用版");
+            section(body,"Winner 青创社   ·   0.17.0 试用版");
         }
     }
     private void launch(Class<?> page){startActivity(new Intent(this,page));}

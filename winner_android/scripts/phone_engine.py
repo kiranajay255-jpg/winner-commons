@@ -315,12 +315,134 @@ def meeting_notes(text):
             row["leader"] = who[1]
             body = body.replace(who[0], "")
         if date:
-            row["deadline"] = "%04d-%02d-%02d" % tuple(map(int, date.groups()))
-            body = body.replace(date[0], "")
+            from datetime import date as calendar_date
+            try:
+                row["deadline"] = calendar_date(*map(int, date.groups())).isoformat()
+                body = body.replace(date[0], "")
+            except ValueError:
+                pass  # Preserve invalid dates in the text for a human to correct.
         row["name"] = body.strip(" ,，:：")
         if row["name"] and row not in tasks:
             tasks.append(row)
-    return {"tasks": tasks, "decisions": decisions}
+    lines = ["会议纪要 · 待复核", f"决议 {len(decisions)} 条 · 行动 {len(tasks)} 项"]
+    lines.extend("• " + entry for entry in decisions)
+    for row in tasks:
+        lines.append("□ " + row["name"] + " · " + row.get("leader", "负责人待补") +
+                     " · " + row.get("deadline", "日期待补"))
+    return {"tasks": tasks, "decisions": decisions, "minutes": "\n".join(lines)}
+
+
+def operations(storage, today, period):
+    """Read-only president view. Count by deadlines, never infer completion dates."""
+    from collections import Counter
+    from datetime import date, timedelta
+    from calendar import monthrange
+
+    if period not in ("week", "month"):
+        raise ValueError("请选择本周或本月")
+    if period == "week":
+        start = today - timedelta(days=today.weekday())
+        end = start + timedelta(days=6)
+    else:
+        start = today.replace(day=1)
+        end = today.replace(day=monthrange(today.year, today.month)[1])
+
+    def records(kind):
+        return [r for r in storage.get_all(kind) if r.get("status") != "已删除"]
+
+    def text(value, default=""):
+        return " ".join(str(value or "").split())[:100] or default
+
+    def count_entries(value):
+        return sum(1 for item in value if isinstance(item, dict) and any(
+            text(v) for v in item.values())) if isinstance(value, list) else 0
+
+    def deadline(value):
+        try:
+            return date.fromisoformat(text(value)[:10])
+        except ValueError:
+            return None
+
+    projects = records("project")
+    members = records("member")
+    competitions = records("competition")
+    tasks = [r for r in records("task") if r.get("task_status") != "已取消"]
+    counts = Counter()
+    groups = {}
+    risks, events, outcomes, people = [], [], [], []
+    stages = Counter(text(p.get("stage"), "未填阶段") for p in projects)
+    for task in tasks:
+        due = deadline(task.get("deadline"))
+        state = text(task.get("task_status"), "状态待核")
+        done = state == "已完成"
+        blocked = state == "阻塞"
+        late = bool(not done and due and due < today)
+        pending = not done and bool((task.get("circle_assignment") or {}).get("pending"))
+        name = text(task.get("name"), "未命名任务")
+        leader = text(task.get("leader"), "负责人待定")
+        counts["done"] += done
+        counts["blocked"] += blocked
+        counts["overdue"] += late
+        counts["pending"] += pending
+        counts["undated"] += not done and not due
+        bucket = groups.setdefault(task.get("project_id"), Counter())
+        bucket["total"] += 1
+        bucket["done"] += done
+        bucket["risk"] += blocked or late
+        if due and start <= due <= end:
+            counts["due"] += 1
+            counts["dueDone"] += done
+            events.append((due.isoformat(), "任务", name, state+" · "+leader))
+        if not done and (blocked or late or pending or not due):
+            tags = [tag for condition, tag in ((blocked, "阻塞"), (late, "逾期"),
+                    (pending, "待审核"), (not due, "日期待补")) if condition]
+            risks.append((" · ".join(tags), name, leader, due.isoformat() if due else ""))
+    risks.sort(key=lambda r: ("阻塞" not in r[0], "逾期" not in r[0], r[3] or "9999", r[1]))
+
+    progress = []
+    for project in projects:
+        name = text(project.get("name"), "未命名项目")
+        stage = text(project.get("stage"), "未填阶段")
+        items = groups.get(project.get("id"), Counter()) if project.get("id") else Counter()
+        progress.append((name, stage, items["done"], items["total"], items["risk"]))
+        node = deadline(project.get("next_node_date"))
+        if node and start <= node <= end and stage != "终止归档":
+            events.append((node.isoformat(), "项目", name, text(project.get("next_node"), "下一节点")))
+    progress.sort(key=lambda p: (-p[4], p[0]))
+    for member in members:
+        n = count_entries(member.get("delivery_records"))
+        counts["deliveries"] += n
+        people.append((text(member.get("name"), "未命名成员"), text(member.get("department"), "未填部门"), n))
+    people.sort(key=lambda p: (-p[2], p[0]))
+    for item in competitions:
+        name = text(item.get("official_name"), "未命名赛事")
+        result = text(item.get("result"))
+        awarded = count_entries(item.get("awards"))
+        stated = text(item.get("award_count"))
+        if result or awarded or stated:
+            outcomes.append((name, result or "结果待核", stated or "未填", awarded))
+        for key, label in (("internal_deadline", "内部截止"), ("school_deadline", "校内截止"),
+                           ("official_deadline", "官方截止")):
+            day = deadline(item.get(key))
+            if day and start <= day <= end:
+                events.append((day.isoformat(), "赛事", name, label))
+                counts["competitionDates"] += 1
+    events.sort()
+    title = "周报" if period == "week" else "月报"
+    summary = [f"运营{title}  {start} 至 {end}", f"截至 {today} · 按计划日期统计",
+               f"本期到期任务 {counts['due']} 项，当前已完成 {counts['dueDone']} 项。",
+               f"本期赛事截止节点 {counts['competitionDates']} 个，团队日程共 {len(events)} 项。",
+               f"全库当前未完成 {len(tasks)-counts['done']} 项，其中阻塞 {counts['blocked']}、逾期 {counts['overdue']}、待审核 {counts['pending']}。各项可重叠。",
+               f"已登记项目 {len(projects)} 个，成员 {len(members)} 人，累计交付记录 {counts['deliveries']} 条。",
+               f"赛事 {len(competitions)} 场，填写结果或奖项信息 {len(outcomes)} 场。"]
+    if risks:
+        summary.append("优先跟进（全库，最多五项）")
+        summary.extend(" · ".join(filter(None, row)) for row in risks[:5])
+    return dict(today=today.isoformat(), start=start.isoformat(), end=end.isoformat(),
+                counts=dict(counts, projects=len(projects), members=len(members), competitions=len(competitions),
+                            tasks=len(tasks), risks=len(risks), outcomes=len(outcomes), events=len(events)),
+                stages=stages.most_common(), projects=progress, members=people, results=outcomes,
+                risks=risks, events=events, report="\n".join(summary))
 
 
 def desk(token, op, arg=""):
@@ -328,7 +450,9 @@ def desk(token, op, arg=""):
     if not user or user.role != "社长":
         raise ValueError("请使用社长账号登录")
     from datetime import date
-    if op == "notes":
+    if op == "operations":
+        data = operations(server.storage, date.today(), arg)
+    elif op == "notes":
         data = meeting_notes(arg)
     elif op == "project":
         data = project_space(arg)

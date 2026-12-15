@@ -9,6 +9,12 @@ final class Knowledge {
         final String quote;
         Hit(int line,int score,String quote){this.line=line;this.score=score;this.quote=quote;}
     }
+    static List<String> commonTags(String left,String right){
+        Set<String> tags=new LinkedHashSet<>(Arrays.asList(left.toLowerCase(Locale.ROOT).split("[\\s,，、]+")));
+        tags.remove("");
+        tags.retainAll(Arrays.asList(right.toLowerCase(Locale.ROOT).split("[\\s,，、]+")));
+        return new ArrayList<>(tags);
+    }
     static String normalize(String question){
         String term=question.toLowerCase(Locale.ROOT).trim()
             .replaceAll("[？?。！!]+$","")

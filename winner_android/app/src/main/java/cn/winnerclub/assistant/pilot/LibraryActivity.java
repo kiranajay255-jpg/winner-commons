@@ -225,6 +225,37 @@ public final class LibraryActivity extends LocalActivity {
     }
     private interface Work {String run()throws Exception;}
     private void work(Work work){if(busy){status.setText("正在处理，请稍候");return;}busy=true;status.setText("正在处理本机资料…");worker.execute(()->{String message;try{message=work.run();}catch(Exception e){message=e.getMessage()==null?"操作未完成，原目录已保留":e.getMessage();}final String result=message;runOnUiThread(()->{busy=false;if(!isDestroyed()){status.setText(result);render();}});});}
+    private String tagsOf(JSONObject row){
+        JSONObject mark=marks.optJSONObject(row.optString("path"));
+        return mark==null?"":mark.optString("tags");
+    }
+    private void related(JSONObject origin){
+        try{
+            JSONArray items=library.list();
+            java.util.List<JSONObject> matches=new java.util.ArrayList<>();
+            java.util.Map<String,java.util.List<String>> reasons=new java.util.HashMap<>();
+            for(int i=0;i<items.length();i++){
+                JSONObject other=items.getJSONObject(i);
+                if(origin.getString("path").equals(other.getString("path")))continue;
+                java.util.List<String> common=Knowledge.commonTags(tagsOf(origin),tagsOf(other));
+                if(common.isEmpty())continue;
+                reasons.put(other.getString("path"),common);matches.add(other);
+            }
+            matches.sort((a,b)->Integer.compare(reasons.get(b.optString("path")).size(),reasons.get(a.optString("path")).size()));
+            if(matches.isEmpty()){
+                new AlertDialog.Builder(this).setMessage("暂无共同标签。请给至少两份资料保存相同的个人标签。")
+                    .setPositiveButton("返回",null).show();return;
+            }
+            String[] labels=new String[matches.size()];
+            for(int i=0;i<labels.length;i++){
+                JSONObject file=matches.get(i);
+                labels[i]=file.getString("name")+" · "+file.optString("version")+"\n共同标签  "+
+                    TextUtils.join(" / ",reasons.get(file.getString("path")));
+            }
+            new AlertDialog.Builder(this).setTitle("关联资料 · 按共同标签数")
+                .setItems(labels,(d,i)->verifyCitation(matches.get(i))).setNegativeButton("返回",null).show();
+        }catch(Exception e){status.setText("请刷新本机资料后重试");}
+    }
     private void details(JSONObject row){
         try{
             String path=row.getString("path");
@@ -252,6 +283,8 @@ public final class LibraryActivity extends LocalActivity {
                 new AlertDialog.Builder(this).setTitle("已保存版本 · 最近导入在前")
                     .setItems(titles,(d,i)->inspect(versions.get(i))).setNegativeButton("返回",null).show();
             });box.addView(history);
+            Button relatedButton=new Button(this);relatedButton.setText("按已保存标签找关联资料");
+            relatedButton.setOnClickListener(v->related(row));box.addView(relatedButton);
             Button info=new Button(this);info.setText("来源、许可与移除");info.setOnClickListener(x->inspect(row));box.addView(info);
             new AlertDialog.Builder(this).setTitle(row.optString("name")).setView(box)
                 .setPositiveButton("保存标记",(d,w)->{

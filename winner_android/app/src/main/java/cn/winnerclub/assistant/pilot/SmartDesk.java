@@ -74,7 +74,11 @@ final class SmartDesk {
             title.setPadding(dp(16),dp(14),dp(16),dp(14));root.addView(title);
             TextView reminder=label(reminders()+"  ›",15);
             reminder.setTextColor(0xff8d5511);reminder.setOnClickListener(v->calendar(YearMonth.now()));
-            root.addView(reminder);
+            LinearLayout hero=new LinearLayout(a);
+            hero.addView(reminder,new LinearLayout.LayoutParams(0,-2,1));
+            Button cockpit=new Button(a);cockpit.setText("运营驾驶舱");cockpit.setTextColor(teal);
+            cockpit.setOnClickListener(v->new OperationsPanel(a,query).open());
+            hero.addView(cockpit);root.addView(hero);
             for(String label:labels)add(tabs,label,()->{tab=label;search.setText("");render();});
             root.addView(tabs);root.addView(search);root.addView(summary);
             LinearLayout actions=new LinearLayout(a);
@@ -341,6 +345,12 @@ final class SmartDesk {
             if(!d.isShowing())return;
             if(r==null){notifyUser("请检查账号和输入");return;}
             LinearLayout out=box();ScrollView scroll=new ScrollView(a);scroll.addView(out);
+            Button minutes=new Button(a);minutes.setText("查看纪要草稿");
+            minutes.setOnClickListener(clicked->{
+                TextView text=label(r.optString("minutes"),16);text.setTextIsSelectable(true);
+                ScrollView page=new ScrollView(a);page.addView(text);
+                popup(new AlertDialog.Builder(a).setTitle("会议纪要 · 仅供核对").setView(page).setNegativeButton("关闭",null));
+            });out.addView(minutes);
             JSONArray decisions=r.optJSONArray("decisions"),tasks=r.optJSONArray("tasks");
             for(int i=0;i<decisions.length();i++)out.addView(label(decisions.optString(i),16));
             out.addView(label(tasks.length()+" 项待办 · 逐项核对后创建",15));

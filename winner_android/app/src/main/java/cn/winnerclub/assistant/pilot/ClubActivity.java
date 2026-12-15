@@ -65,7 +65,7 @@ public final class ClubActivity extends LocalActivity {
         incoming = null;
         vault = new ClubVault(this, pc);
         lastExportKey = pc ? "pcExport" : "localExport";
-        root = new File(getFilesDir(), "club-runtime-17");
+        root = new File(getFilesDir(), "club-runtime-18");
         ScrollView scroll = new ScrollView(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -421,9 +421,19 @@ public final class ClubActivity extends LocalActivity {
         if(i>=entries.length() || isFinishing())return;
         new AlertDialog.Builder(this).setTitle("冲突核对  "+(i+1)+" / "+entries.length())
             .setMessage("按整条记录选择。仅在本机保存，再次同步后才会传给对方。长字段可能截断。\n\n"+entries.optString(i))
-            .setPositiveButton("用对方版本",(d,w)->choose(entries,i,true))
-            .setNegativeButton("用本机版本",(d,w)->choose(entries,i,false))
+            .setPositiveButton("用对方版本",(d,w)->confirmChoice(entries,i,true))
+            .setNegativeButton("用本机版本",(d,w)->confirmChoice(entries,i,false))
             .setNeutralButton("暂缓",(d,w)->review(entries,i+1)).show();
+    }
+
+    private void confirmChoice(org.json.JSONArray entries,int i,boolean remote){
+        AlertDialog check=new AlertDialog.Builder(this).setTitle("核对选择 · "+(i+1)+" / "+entries.length())
+            .setMessage((remote?"将对方版本写入本机，替换本机记录。":"保留本机记录，放弃本次收到的对方版本。")+
+                "完成后请再次同步。\\n\\n"+entries.optString(i))
+            .setNegativeButton("返回比较",(d,w)->review(entries,i))
+            .setPositiveButton(remote?"确认替换":"确认保留",(d,w)->choose(entries,i,remote))
+            .setOnCancelListener(d->review(entries,i)).create();
+        check.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);check.show();
     }
 
     private void choose(org.json.JSONArray entries,int i,boolean remote){

@@ -1,0 +1,101 @@
+"""Synthetic, offline coverage of the code packaged as phone_engine.py."""
+import importlib.util
+import json
+from pathlib import Path
+from datetime import date
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("phone_test", Path(__file__).resolve().parents[1] / "scripts/phone_engine.py")
+engine = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(engine)
+
+
+class Fixtures:
+    def __init__(self):
+        self.rows = {
+            "project": [dict(id="p", name="Demo", stage="原型制作", next_node_date="2028-02-29",
+                             next_node="Review", leader_email="NEVER_EXPORT"),
+                        dict(id="x", status="已删除", name="removed")],
+            "task": [dict(name="late", deadline="2028-02-27", project_id="p", task_status="阻塞",
+                          circle_assignment={"pending": True, "note": "NEVER_EXPORT"}),
+                     dict(name="now", deadline="2028-02-29 12:00", task_status="已完成", project_id="p"),
+                     dict(name="later", deadline="2028-03-01", task_status="待开始"),
+                     dict(name="unknown", deadline="2028-02-30", task_status="进行中"),
+                     dict(name="removed", status="已删除"), dict(name="cancel", task_status="已取消")],
+            "member": [dict(name="Example", department="Team", phone="NEVER_EXPORT",
+                            delivery_records=[{"id":"a"}, {}, None]), dict(name="Example")],
+            "competition": [dict(official_name="Sample", official_deadline="2028-03-01",
+                                 school_deadline="2028-02-29", internal_deadline="2028-02-28",
+                                 result="Demo result", award_count="2", awards=[{"id":"demo"}]),
+                            dict(official_name="Other")]
+        }
+
+    def get_all(self, kind):
+        return self.rows.get(kind, [])
+
+
+class OperationsTests(unittest.TestCase):
+    def setUp(self):
+        self.store = Fixtures()
+        self.day = date(2028, 2, 29)
+
+    def test_week_calendar(self):
+        report = engine.operations(self.store, self.day, "week")
+        self.assertEqual((report["start"],report["end"]),("2028-02-28","2028-03-05"))
+        self.assertEqual(len(report["events"]),6)
+        self.assertEqual(report["counts"]["due"],2)
+        self.assertEqual(report["counts"]["dueDone"],1)
+        self.assertEqual(report["counts"]["competitionDates"],3)
+        self.assertEqual(report["events"], sorted(report["events"]))
+
+    def test_month_scope(self):
+        report = engine.operations(self.store,self.day,"month")
+        self.assertEqual(report["end"],"2028-02-29")
+        self.assertNotIn("2028-03",str(report["events"]))
+        self.assertEqual(report["counts"]["due"],2)
+        self.assertEqual(report["counts"]["competitionDates"],2)
+        self.assertEqual(report["results"],[("Sample","Demo result","2",1)])
+
+    def test_overlap_and_permissions(self):
+        report = engine.operations(self.store,self.day,"week")
+        counts=report["counts"]
+        self.assertEqual([counts[k] for k in ("tasks","risks","blocked","pending","overdue","undated")],
+                         [4,2,1,1,1,1])
+        self.assertEqual(report["projects"][0][2:],(1,2,1))
+        self.assertEqual(counts["members"],2)
+        self.assertEqual(counts["deliveries"],1)
+        for marker in ("NEVER_EXPORT","removed","cancel"):
+            self.assertNotIn(marker,str(report))
+
+    def test_auth_before_access(self):
+        for role in (None,"成员","部长","副社长","社长"):
+            principal=SimpleNamespace(role=role) if role else None
+            host=SimpleNamespace(auth_manager=SimpleNamespace(verify_token=lambda _:principal),storage=self.store)
+            with patch.object(engine,"server",host,create=True):
+                if role=="社长":
+                    self.assertEqual(json.loads(engine.desk("test","operations","week"))["counts"]["tasks"],4)
+                else:
+                    with self.assertRaises(ValueError):
+                        engine.desk("test","operations","week")
+
+    def test_empty_and_year(self):
+        self.store.rows.clear()
+        data=engine.operations(self.store,date(2026,12,31),"week")
+        self.assertEqual(data["end"],"2027-01-03")
+        self.assertEqual(data["counts"]["tasks"],0)
+        self.assertIn("当前已完成 0",data["report"])
+        with self.assertRaises(ValueError):
+            engine.operations(self.store,self.day,"unexpected")
+
+    def test_meeting(self):
+        parsed=engine.meeting_notes("决议：核对\\n待办：整理 @Demo 截止2028-02-29\\n待办：复盘 截止2028-02-30".replace("\\n","\n"))
+        self.assertEqual(len(parsed["tasks"]),2)
+        self.assertIn("2028-02-29",parsed["minutes"])
+        self.assertNotIn("deadline",parsed["tasks"][1])
+        self.assertIn("日期待补",parsed["minutes"])
+
+
+if __name__ == "__main__":
+    unittest.main()

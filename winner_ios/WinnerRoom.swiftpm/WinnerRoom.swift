@@ -21,6 +21,12 @@ struct Assignment: Decodable {
 struct AssignmentPage: Decodable {
     let page, total: Int
     let jobs: [Assignment]
+    var dated: [Assignment] {
+        jobs.filter { !$0.due.isEmpty }.sorted {
+            if $0.due == $1.due { return $0.key < $1.key }
+            return $0.due < $1.due
+        }
+    }
 }
 struct Packet: Codable {
     let op: String
@@ -308,6 +314,15 @@ struct RoomScreen: View {
                         Button("刷新群任务"){ room.tasks(0) }.disabled(room.connecting)
                         if let result=room.assignments {
                             Text("第 \(result.page+1) 页 · 共 \(result.total) 项")
+                            DisclosureGroup("本页排期 · \(result.dated.count) 项") {
+                                if result.dated.isEmpty { Text("本页暂无截止日期") }
+                                ForEach(result.dated,id:\.key) { task in
+                                    VStack(alignment:.leading) {
+                                        Text(String(task.due.prefix(10))).font(.caption).foregroundColor(.teal)
+                                        Text(task.title)
+                                    }
+                                }
+                            }
                             Picker("本页筛选",selection:$taskMode) {
                                 Text("全部").tag(0)
                                 Text("阻塞 \(result.jobs.filter { $0.blocked }.count)").tag(1)
@@ -408,7 +423,7 @@ struct RoomScreen: View {
             NavigationStack {
                 List {
                     Text(room.status)
-                    Text("Winner 0.16.0 · iOS 成员端预览")
+                    Text("Winner 0.17.0 · iOS 成员端预览")
                     Text("最近 32 条消息和资料收藏仅本场有效。")
                     if room.joined { Button("退出协作室", role: .destructive){ room.leave() } }
                 }.navigationTitle("我的")
