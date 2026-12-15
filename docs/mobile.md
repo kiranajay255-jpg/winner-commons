@@ -4,8 +4,8 @@
 |---|---|---|
 | Python Web | 本机项目管理与治理 | Windows 上的示例登录、列表和自动化回归 |
 | 局域网主机工具 | 证书、地址检查、配对、备份、同步 | 保留源码，未随本机入口启用；非公网部署指南 |
-| Android 0.12.0 试用源码 | 本机工作台、固定群、临时室、个人计划、提醒 | Windows 编译和策略测试。没有分发签名或设备兼容承诺 |
-| iOS 0.11.0 预览 | 临时协作室、资料与本场收藏 | SwiftUI 源码，尚未用 Xcode 编译。没有固定群、整库或后台通知 |
+| [Android 0.13.0](mobile-013.md) 试用源码 | 本机工作台、固定群、临时室、个人计划、提醒 | Windows 编译和策略测试。没有分发签名或设备兼容承诺 |
+| iOS 0.13.0 预览 | 固定群文字消息、临时协作室、资料与本场收藏 | SwiftUI 源码，尚未用 Xcode 编译。没有整库或后台通知 |
 
 ## Android 开发构建
 
@@ -28,4 +28,4 @@ python winner_android/scripts/build_apk.py --sdk "$env:ANDROID_HOME" --signing-d
 - 双方需网络互通。作为主机的电脑或手机须在线；同名 Wi-Fi 可能隔离终端。历史 VPN 适配依赖另行建立的可信网络。
 - 本机入口只接收回环请求。研究局域网能力可从 [主机命令入口](../winner_agent_mvp/host_cli.py)、[网络策略](../winner_agent_mvp/lan_network.py)、[移动配对](../winner_agent_mvp/mobile_pairing.py) 开始。图形配对工具另依赖 Tk、Pillow 与 qrcode。未作为默认部署测试。
 - 配对关注设备和主机身份，登录关注业务权限。不要关闭证书验证。换网先核对实际地址，再处理证书与主机发现。
-- iOS 请在支持 Swift Playgrounds 的 Apple 环境打开 [WinnerRoom.swiftpm](../winner_ios/WinnerRoom.swiftpm)，配置自己的签名团队与包标识。仅使用临时协作室做跨平台试验。
+- iOS 请在支持 Swift Playgrounds 的 Apple 环境打开 [WinnerRoom.swiftpm](../winner_ios/WinnerRoom.swiftpm)，配置自己的签名团队与包标识。仅使用虚构数据做跨平台试验。

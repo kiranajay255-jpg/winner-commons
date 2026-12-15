@@ -129,7 +129,7 @@ final class CirclePanel {
                         }).setNeutralButton("忘记本机凭证",(x,y)->show(new AlertDialog.Builder(a)
                             .setMessage("忘记后需要重新邀请。请社长同时移除旧设备。")
                             .setPositiveButton("确认忘记",(v,w)->{
-                                try{entries.remove(group);store.save("memberships",entries.toString());}
+                                try{new DraftStore(a,"resource-watch-v1").remove(item.getString("id"));entries.remove(group);store.save("memberships",entries.toString());}
                                 catch(Exception ex){toast(a,"保存失败");}
                             }).setNegativeButton("取消",null))).setNegativeButton("取消",null));
                 }));

@@ -65,11 +65,14 @@ public final class ReminderJob extends JobService {
                         boolean news=info.getLong("seq")>current.optLong("last");
                         boolean jobs=!info.getString("stamp").equals(current.optString("seenJobs"))
                                 && (info.optInt("total")>0 || current.has("seenJobs"));
+                        String watch=new DraftStore(this,"resource-watch-v1").load(device.getString("id"));
+                        String version=info.optString("resourceStamp");
+                        boolean resource=!version.isEmpty()&&!watch.isEmpty()&&!version.equals(watch);
                         boolean due=info.optInt("urgent")>0;
                         String signature=DraftStore.hash(current.getString("id")+"|"+info.getLong("seq")+"|"
-                                +info.getString("stamp")+"|"+(due?LocalDate.now().toString():""));
+                                +info.getString("stamp")+"|"+(resource?version:"")+"|"+(due?LocalDate.now().toString():""));
                         NotificationManager nm=getSystemService(NotificationManager.class);
-                        if(!news && !jobs && !due){nm.cancel(group,ID);continue;}
+                        if(!news && !jobs && !due && !resource){nm.cancel(group,ID);continue;}
                         if(signature.equals(marks.load(group)))continue;
                         Intent intent=new Intent(this,LocalHubActivity.class).putExtra("inbox",true)
                                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);

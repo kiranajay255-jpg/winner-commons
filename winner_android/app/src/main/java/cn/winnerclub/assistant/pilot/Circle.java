@@ -28,6 +28,11 @@ final class Circle implements Closeable {
         if(key==null){offers.clear();files.clear();}
         else{offers.remove(key);files.remove(key);}
     }
+    private synchronized String resourceStamp() throws Exception {
+        byte[] hash=java.security.MessageDigest.getInstance("SHA-256")
+            .digest(versions().toString().getBytes(StandardCharsets.UTF_8));
+        return java.util.Base64.getEncoder().encodeToString(hash);
+    }
     synchronized JSONArray versions(){
         ArrayList<JSONObject> newest=new ArrayList<>(offers.values());
         Collections.reverse(newest);
@@ -164,6 +169,7 @@ final class Circle implements Closeable {
         if(op.equals("inbox") && !admin){
             JSONObject jobs=tasks.run(next.getString("group"),id,new JSONObject().put("action","list"));
             return new JSONObject().put("seq",seq).put("identity",identity)
+                .put("resourceStamp",resourceStamp())
                 .put("stamp",jobs.getString("stamp")).put("urgent",jobs.getInt("urgent")).put("total",jobs.getInt("total"));
         }
         if(op.equals("jobs")){

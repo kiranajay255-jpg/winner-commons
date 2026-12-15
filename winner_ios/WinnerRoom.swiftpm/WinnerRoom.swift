@@ -23,6 +23,19 @@ struct Packet: Codable {
     @Published var messagesReceived = 0
     @Published var joined = false
     @Published var connecting = false
+    private struct Member: Decodable {
+        let id, key, group, role: String
+        let last: Int
+    }
+    private struct History: Decodable {
+        struct Line: Decodable { let n: Int; let who, text: String }
+        let log: [Line]
+        let seq, pin: Int
+    }
+    @Published private(set) var fixed = false
+    private var member: Member?
+    private var address: IPv4Address?
+    private var last = 0
     private var connection: NWConnection?
     private var tx: SymmetricKey?
     private var rx: SymmetricKey?
@@ -36,6 +49,7 @@ struct Packet: Codable {
         try AES.GCM.Nonce(data: Data(repeating:0,count:4) + be(counter))
     }
     func leave(_ reason: String = "已退出") {
+        member = nil; fixed = false; address = nil; last = 0
         timer?.invalidate()
         connection?.cancel()
         connection = nil
@@ -47,14 +61,24 @@ struct Packet: Codable {
     func join(_ raw: String) {
         leave()
         let parts = raw.components(separatedBy:"/")
-        guard parts.count == 5, Array(parts.prefix(3)) == ["winnerroom:", "", "join"],
-              parts[4].range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+        let circle = raw.hasPrefix("winnercircle://join/")
+        guard (circle && parts.count == 6) || (raw.hasPrefix("winnerroom://join/") && parts.count == 5),
+              let secret = parts.last, validHex(secret,64), !circle || validHex(parts[4],32),
               let ip = IPv4Address(parts[3]) else { status = "邀请码无效"; return }
         let b = [UInt8](ip.rawValue)
         guard b[0] == 10 || (b[0] == 192 && b[1] == 168) ||
                 (b[0] == 172 && (16...31).contains(b[1])) else {status = "仅限局域网"; return}
+        fixed = circle; address = ip
+        connect(ip,circle ? parts[4] : "",secret,Packet(op:"join"))
+    }
+    private func validHex(_ s:String,_ count:Int) -> Bool {
+        s.utf8.count == count && s.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+    func refresh() { send(Packet(op:"pull")) }
+    private func connect(_ ip:IPv4Address,_ id:String,_ secret:String,_ packet:Packet) {
         connecting = true; status = "正在连接…"
-        let c = NWConnection(host:.ipv4(ip),port:18464,using:.tcp)
+        sent = 0; received = 0
+        let c = NWConnection(host:.ipv4(ip),port:fixed ? 18465 : 18464,using:.tcp)
         connection = c
         c.stateUpdateHandler = { [weak self,weak c] state in
             Task { @MainActor in
@@ -64,20 +88,20 @@ struct Packet: Codable {
         }
         c.start(queue:.main)
         let local = Data((0..<32).map {_ in UInt8.random(in:0...255)})
-        c.send(content:local,completion:.idempotent)
+        c.send(content:Data(id.utf8)+local,completion:.idempotent)
         read(c,32) { [weak self] remote in
             guard let self else {return}
             func derive(_ tag: UInt8) -> Data {
                 Data(HMAC<SHA256>.authenticationCode(for:Data([tag])+local+remote,
-                    using:SymmetricKey(data:Data(parts[4].utf8))))
+                    using:SymmetricKey(data:Data(secret.utf8))))
             }
             self.tx = SymmetricKey(data:derive(0)); self.rx = SymmetricKey(data:derive(1))
             self.status = "请当面核对 " + derive(2).prefix(3).map {String(format:"%02x",$0)}.joined()
-            self.send(Packet(op:"join"))
+            self.write(packet)
             self.receive(c)
         }
-        DispatchQueue.main.asyncAfter(deadline:.now()+85) { [weak self] in
-            if let self, self.connection === c && !self.joined {self.leave("等待结束，请重新扫码")}
+        DispatchQueue.main.asyncAfter(deadline:.now() + (fixed ? 15 : 85)) { [weak self] in
+            if let self, self.connection === c && self.connecting {self.leave("等待结束，请重新扫码")}
         }
     }
     private func read(_ c:NWConnection,_ size:Int,_ handle:@escaping (Data)->Void) {
@@ -90,6 +114,17 @@ struct Packet: Codable {
         }
     }
     func send(_ packet:Packet) {
+        if fixed {
+            guard !connecting, let m=member, let ip=address else { return }
+            if packet.op == "message" {
+                guard let text=packet.body, text.utf16.count <= 180,
+                      text.rangeOfCharacter(from:.controlCharacters) == nil,
+                      !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return }
+                connect(ip,m.id,m.key,Packet(op:"send",body:text))
+            } else if packet.op == "pull" { connect(ip,m.id,m.key,packet) }
+        } else { write(packet) }
+    }
+    private func write(_ packet:Packet) {
         guard let tx, let c=connection else {return}
         do {
             let box=try AES.GCM.seal(JSONEncoder().encode(packet),using:tx,nonce:nonce(sent))
@@ -97,6 +132,25 @@ struct Packet: Codable {
             let body=box.ciphertext+box.tag
             c.send(content:be(UInt32(body.count))+body,completion:.idempotent)
         } catch {leave("发送失败")}
+    }
+    private func accept(_ bytes:Data) throws {
+        connection?.cancel(); connection=nil; tx=nil; rx=nil; connecting=false
+        if member == nil {
+            let m=try JSONDecoder().decode(Member.self,from:bytes)
+            guard validHex(m.id,32), validHex(m.key,64), validHex(m.group,16), m.last >= 0 else {
+                throw URLError(.badServerResponse)
+            }
+            member=m; joined=true; last=m.last
+            refresh()
+            return
+        }
+        let h=try JSONDecoder().decode(History.self,from:bytes)
+        guard let m=member, h.seq >= last, h.log.count <= 120,
+              h.log.allSatisfy({ $0.n > m.last && $0.n <= h.seq }) else { throw URLError(.badServerResponse) }
+        messagesReceived += h.log.filter { $0.n > last }.count
+        last=h.seq
+        lines=h.log.suffix(32).map { ($0.n == h.pin ? "置顶 · " : "") + $0.who + "\n" + $0.text }
+        status="固定群 \(m.group.prefix(6)) · 设备 \(m.id.prefix(6)) · \(m.role)"
     }
     private func receive(_ c:NWConnection) {
         read(c,4) { [weak self] head in
@@ -108,7 +162,9 @@ struct Packet: Codable {
                 do {
                     let box=try AES.GCM.SealedBox(nonce:self.nonce(self.received),
                         ciphertext:data.dropLast(16),tag:data.suffix(16))
-                    let packet=try JSONDecoder().decode(Packet.self,from:AES.GCM.open(box,using:rx))
+                    let bytes=try AES.GCM.open(box,using:rx)
+                    if self.fixed { try self.accept(bytes); return }
+                    let packet=try JSONDecoder().decode(Packet.self,from:bytes)
                     self.received += 1
                     if packet.op == "welcome" && !self.joined {
                         self.joined = true; self.connecting = false
@@ -133,6 +189,11 @@ struct RoomScreen: View {
     @StateObject private var room = Room()
     @State private var code = "", draft = "", filter = ""
     @State private var scan = false
+    @State private var confirmGroup = false
+    private func requestJoin(_ raw:String) {
+        if raw.hasPrefix("winnercircle://join/") { code=raw; confirmGroup=true }
+        else { room.join(raw); code="" }
+    }
     @State private var tab = 0
     @State private var seen = 0
     @State private var stars: Set<Int> = []
@@ -142,25 +203,25 @@ struct RoomScreen: View {
     private var workspace: some View {
         NavigationStack {
             List {
-                Section("临时协作室") {
+                Section("临时协作室与固定群") {
                     Label(room.status, systemImage: "antenna.radiowaves.left.and.right")
                         .foregroundColor(.teal)
                     if room.joined {
                         Button("查看消息"){ tab = 1 }
-                        Button("浏览资料"){ tab = 2 }
+                        if !room.fixed { Button("浏览资料"){ tab = 2 } }
                     } else if !room.connecting {
-                        Button("扫码加入"){ scan = true }
-                        SecureField("或输入临时邀请码", text: $code)
+                        Button("扫码加入"){ code=""; scan = true }
+                        SecureField("或输入邀请码", text: $code)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                        Button("连接"){ room.join(code); code = "" }.disabled(code.isEmpty)
+                        Button("连接"){ requestJoin(code) }.disabled(code.isEmpty)
                     }
                     if room.joined || room.connecting {
                         Button("离开", role: .destructive){ room.leave() }
                     }
                 }
                 Section("使用提示") {
-                    Text("与房主连接同一 Wi-Fi，核对六位连接码。仅支持临时房间，离开或进入后台后清空本场资料。")
+                    Text("与房主连接同一 Wi-Fi，核对六位连接码。固定群需手动刷新，离开或进入后台后清空本场资料。")
                 }
             }.navigationTitle("Winner 助手")
         }
@@ -169,14 +230,18 @@ struct RoomScreen: View {
     private var messages: some View {
         NavigationStack {
             VStack {
-                if !room.joined { Text("请先从工作台加入临时协作室") }
+                if !room.joined { Text("请先从工作台加入协作室") }
+                if room.fixed && room.joined {
+                    Text(room.status)
+                    Button("刷新群消息"){ room.refresh() }.disabled(room.connecting)
+                }
                 List(Array(room.lines.enumerated()), id: \.offset) { item in Text(item.element) }
                 if room.joined {
                     HStack {
                         TextField("输入消息", text: $draft).textFieldStyle(.roundedBorder)
                         Button("发送"){
                             room.send(Packet(op: "message", body: draft)); draft = ""
-                        }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.utf16.count > 1500)
+                        }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || room.connecting || draft.utf16.count > (room.fixed ? 180 : 1500) || (room.fixed && draft.rangeOfCharacter(from:.controlCharacters) != nil))
                     }.padding()
                 }
             }.navigationTitle("消息")
@@ -186,7 +251,7 @@ struct RoomScreen: View {
     private var resources: some View {
         NavigationStack {
             List {
-                Toggle("仅看本场收藏", isOn: $onlyStars)
+                if room.fixed { Text("固定群预览仅支持文字消息") } else { Toggle("仅看本场收藏", isOn: $onlyStars) }
                 if !room.joined { Text("加入后显示房主授权的资料") }
                 ForEach(room.rows.indices, id: \.self) { i in
                     if (!onlyStars || stars.contains(i)) &&
@@ -218,17 +283,22 @@ struct RoomScreen: View {
             NavigationStack {
                 List {
                     Text(room.status)
-                    Text("Winner 0.11.0 · iOS 成员端预览")
+                    Text("Winner 0.13.0 · iOS 成员端预览")
                     Text("最近 32 条消息和资料收藏仅本场有效。")
                     if room.joined { Button("退出协作室", role: .destructive){ room.leave() } }
                 }.navigationTitle("我的")
             }.tabItem { Label("我的", systemImage: "person") }.tag(3)
         }.tint(.teal)
-        .sheet(isPresented: $scan){ Scanner { text in scan = false; room.join(text) } }
+        .sheet(isPresented: $scan){ Scanner { text in scan = false; code = text } }
+        .onChange(of: scan){ shown in if !shown && !code.isEmpty { requestJoin(code) } }
+        .alert("确认加入固定群？",isPresented:$confirmGroup){
+            Button("加入"){ room.join(code); code="" }
+            Button("取消",role:.cancel){ code="" }
+        } message: { Text("只接受当面核实的邀请。凭证仅本场有效，离开、断线或进入后台后请让社长移除该设备，再次加入需新邀请。") }
         .onChange(of: tab){ if $0 == 1 { seen = room.messagesReceived } }
         .onChange(of: room.messagesReceived){ if tab == 1 { seen = $0 } }
         .onChange(of: room.joined){ if !$0 { resetSession() } }
-        .onChange(of: phase){ if $0 == .background { scan = false; room.leave(); resetSession() } }
+        .onChange(of: phase){ if $0 == .background { scan = false; confirmGroup = false; room.leave(); resetSession() } }
     }
 }
 
@@ -264,7 +334,7 @@ final class Reader:UIViewController,AVCaptureMetadataOutputObjectsDelegate {
     override func viewDidDisappear(_ animated:Bool){super.viewDidDisappear(animated);session.stopRunning()}
     func metadataOutput(_ output:AVCaptureMetadataOutput,didOutput objects:[AVMetadataObject],from connection:AVCaptureConnection){
         guard let text=(objects.first as? AVMetadataMachineReadableCodeObject)?.stringValue,
-              text.hasPrefix("winnerroom://join/") else {return}
+              text.hasPrefix("winnerroom://join/") || text.hasPrefix("winnercircle://join/") else {return}
         done?(text);done=nil
     }
 }

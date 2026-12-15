@@ -73,6 +73,7 @@ public final class LocalHubActivity extends LocalActivity {
             quick(quick,"电脑配对",()->launch(PairedHostsActivity.class));
             quick(quick,"资源中心",()->launch(LibraryActivity.class));
             body.addView(quick);section(body,"常用工作");
+            card(body,"小 Win · 跨群助手","按优先级查看任务 · 起草反馈",()->new MemberAssistant(this,pool).open());
             card(body,"我的待办","跨群任务 · 本机个人计划",this::personal);
             card(body,"连接局域网平台","积分、商城、论坛与团队管理",()->launch(MainActivity.class));
             card(body,"业务离线工作区","验证设备身份后查看待办与草稿",()->launch(OfflineWorkspaceActivity.class));
@@ -80,7 +81,8 @@ public final class LocalHubActivity extends LocalActivity {
             LinearLayout actions=new LinearLayout(this);
             quick(actions,"我的待办",this::personal);
             quick(actions,ReminderJob.enabled(this)?"管理提醒":"开启提醒",this::reminders);
-            body.addView(actions);inbox();
+            body.addView(actions);
+            card(body,"小 Win · 跨群助手","查看各群任务并反馈",()->new MemberAssistant(this,pool).open());inbox();
         }else if(tab==2){
             card(body,"资源中心","收藏 · 标签 · 版本 · 搜正文",()->launch(LibraryActivity.class));
             card(body,"草稿与灵感","本机加密自动保存",()->launch(DraftActivity.class));
@@ -98,7 +100,7 @@ public final class LocalHubActivity extends LocalActivity {
             }catch(Exception e){section(body,"凭证读取失败，已保留原数据");}
             card(body,"已配对电脑","管理主机与首次信任",()->launch(PairedHostsActivity.class));
             card(body,"数据与使用说明","本机存储、清理与联网范围",this::privacy);
-            section(body,"Winner 青创社   ·   0.12.0 试用版");
+            section(body,"Winner 青创社   ·   0.13.0 试用版");
         }
     }
     private void launch(Class<?> page){startActivity(new Intent(this,page));}
@@ -159,9 +161,10 @@ public final class LocalHubActivity extends LocalActivity {
                 LinearLayout slot=new LinearLayout(this);slot.setOrientation(1);body.addView(slot);
                 section(slot,"固定群 "+key.substring(0,6)+" · 正在检查…");
                 pool.execute(()->{
-                    String detail;
+                    String detail,stamp="";
                     try{
                         org.json.JSONObject info=Circle.exchange(device,new org.json.JSONObject().put("op","inbox"));
+                        stamp=info.optString("resourceStamp");
                         long count=Math.max(0,info.getLong("seq")-device.getLong("last"));
                         detail=count+" 条未读  ·  "+info.getInt("total")+" 项未完成";
                         if(!info.optString("stamp").equals(device.optString("seenJobs")) &&
@@ -169,16 +172,36 @@ public final class LocalHubActivity extends LocalActivity {
                         if(info.optInt("urgent")>0)detail+="\n"+info.optInt("urgent")+" 项逾期或三天内到期";
                         if(!info.optString("identity").isEmpty())detail+="\n绑定成员 · "+info.optString("identity");
                     }catch(Exception e){detail="暂不可达或版本较旧，点此尝试重连";}
-                    String result=detail;
+                    String result=detail,version=stamp;
                     runOnUiThread(()->{
                         if(serial!=generation || isDestroyed() || isFinishing())return;
                         slot.removeAllViews();
                         card(slot,"固定群 "+key.substring(0,6),result,()->CirclePanel.reconnect(this,device));
+                        if(!version.isEmpty())resourceWatch(slot,device.optString("id"),version);
                     });
                 });
             }
             body.addView(text("仅查询已加入的群，主机需在线。打开群后更新已读位置。提醒默认为关闭。",14,0xff51676e,false));
         }catch(Exception e){section(body,"无法读取本机凭证");}
+    }
+    private void resourceWatch(LinearLayout slot,String id,String stamp){
+        DraftStore prefs=new DraftStore(this,"resource-watch-v1");
+        try{
+            String prior=prefs.load(id);
+            boolean subscribed=!prior.isEmpty();
+            String status=!subscribed?"订阅资源变化":prior.equals(stamp)?"已订阅 · 暂无变化":"资源已变化 · 点上方群卡片查看";
+            card(slot,status,"只提醒，不自动下载 · 管理订阅",()->{
+                AlertDialog.Builder d=new AlertDialog.Builder(this).setTitle("本群资源订阅")
+                    .setMessage("记录本次查询的清单版本。打开消息页时检查变化，系统通知需另行开启提醒。分享撤回和主机重启也可能引起变化。")
+                    .setPositiveButton(subscribed?"标记本次已读":"订阅",(x,y)->{
+                        try{prefs.save(id,stamp);page(1);}catch(Exception e){section(slot,"订阅保存失败");}
+                    }).setNegativeButton("返回",null);
+                if(subscribed)d.setNeutralButton("取消订阅",(x,y)->{
+                    try{prefs.remove(id);page(1);}catch(Exception e){section(slot,"取消失败");}
+                });
+                d.show();
+            });
+        }catch(Exception e){section(slot,"无法读取订阅");}
     }
     @Override public void onBackPressed(){if(tab!=0)page(0);else super.onBackPressed();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("tab",tab);}
