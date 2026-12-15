@@ -53,6 +53,13 @@ final class ActionBrief {
         return !group.isEmpty()&&!device.isEmpty()&&!task.isEmpty()&&group.equals(otherGroup)
             &&device.equals(otherDevice)&&task.equals(otherTask);
     }
+    static boolean overlaps(String start,String end,LocalDate from,LocalDate to){
+        try{
+            LocalDate finish=LocalDate.parse(end);
+            LocalDate begin=start.isEmpty()?finish:LocalDate.parse(start);
+            return !begin.isAfter(finish)&&!finish.isBefore(from)&&!begin.isAfter(to);
+        }catch(java.time.format.DateTimeParseException invalid){return false;}
+    }
     static boolean inWeek(String date,LocalDate today){
         LocalDate monday=today.minusDays(today.getDayOfWeek().getValue()-1);
         try{

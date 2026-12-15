@@ -18,6 +18,42 @@ final class MemberAssistant {
     private volatile int active;
     private String failed="";
     private final Map<String,String> links=new LinkedHashMap<>();
+    private void record(JSONObject device,String message){
+        try{
+            String id=device.getString("id");
+            JSONObject current=CirclePanel.memberships(owner).optJSONObject(device.getString("group"));
+            if(current==null||!id.equals(current.optString("id")))return;
+            DraftStore events=new DraftStore(owner,"sync-events-v1");
+            String raw=events.load(id);
+            JSONArray history=raw.isEmpty()?new JSONArray():new JSONArray(raw);
+            history.put(java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))+"  "+message);
+            while(history.length()>20)history.remove(0);
+            events.save(id,history.toString());
+        }catch(Exception ignored){/* A local history failure must not change remote submission state. */}
+    }
+    private void history(){
+        try{
+            JSONObject all=CirclePanel.memberships(owner);
+            DraftStore events=new DraftStore(owner,"sync-events-v1");
+            StringBuilder text=new StringBuilder();
+            for(Iterator<String> it=all.keys();it.hasNext();){
+                String group=it.next(),id=all.getJSONObject(group).getString("id");
+                String raw=events.load(id);if(raw.isEmpty())continue;
+                text.append("群 ").append(group.substring(0,6)).append("\n");
+                JSONArray rows=new JSONArray(raw);
+                for(int i=rows.length()-1;i>=0;i--)text.append(rows.getString(i)).append("\n");
+                text.append("\n");
+            }
+            AlertDialog d=new AlertDialog.Builder(owner).setTitle("助手记录 · 每群最近 20 条")
+                .setMessage(text.length()==0?"暂无记录":text.toString()).setNegativeButton("关闭",null)
+                .setNeutralButton("清除本机记录",(x,w)->{
+                    AlertDialog confirm=new AlertDialog.Builder(owner).setMessage("清除本机各群的助手记录？任务和草稿会保留。")
+                        .setNegativeButton("取消",null).setPositiveButton("清除",(v,k)->events.clear()).create();
+                    secure(confirm);confirm.show();
+                }).create();
+            secure(d);d.show();
+        }catch(Exception e){say("记录暂不可读");}
+    }
     private void connectionStatus(){
         try{
             JSONObject all=CirclePanel.memberships(owner);
@@ -31,6 +67,7 @@ final class MemberAssistant {
             }
             AlertDialog status=new AlertDialog.Builder(owner).setTitle("设备联动 · 本次查询")
                 .setMessage(body.length()==0?"请先加入固定群":body.toString()+"状态仅反映本次任务查询。刷新只读取，不会上传草稿。")
+                .setNeutralButton("同步记录",(x,y)->history())
                 .setPositiveButton("刷新全部",(d,w)->load()).setNegativeButton("返回",null).create();
             secure(status);status.show();status.getButton(-1).setEnabled(remaining==0&&drafts.isEnabled());
         }catch(Exception e){say("无法读取本机设备记录");}
@@ -176,6 +213,7 @@ final class MemberAssistant {
                     try{CirclePanel.updateAddress(owner,group,device);}catch(Exception e){say("本次已连接，未保存新地址");}
                 }
                 links.put(group,(discover?"在线":"已重新发现")+" · "+batch.size()+(capped?" 项（部分）":" 项"));
+                record(device,links.get(group));
                 remaining--;online++;if(capped)partial++;
                 rows.addAll(batch);rows.sort(Comparator.comparing(r->r.item));render();
             });
@@ -193,9 +231,9 @@ final class MemberAssistant {
                                 pool.execute(()->fetch(run,group,candidate,today,false));return;
                             }
                         }catch(Exception ignored){}
-                        links.put(group,"未读取，请检查主机和授权");remaining--;failed+=" "+group.substring(0,6);render();
+                        record(device,"查询未完成");links.put(group,"未读取，请检查主机和授权");remaining--;failed+=" "+group.substring(0,6);render();
                     });
-                }else{links.put(group,"未读取，请检查主机和授权");remaining--;failed+=" "+group.substring(0,6);render();}
+                }else{record(device,"查询未完成");links.put(group,"未读取，请检查主机和授权");remaining--;failed+=" "+group.substring(0,6);render();}
             });
         }
     }
@@ -231,7 +269,7 @@ final class MemberAssistant {
                     JSONObject now=saved(current.device).getJSONObject(current.item.key);
                     if(!now.getString("version").equals(draft.getString("version")))throw new IllegalStateException();
                     now.put("job",snapshot(current));
-                    change(current,now);editor(current,false);
+                    change(current,now);record(current.device,"核对后沿用草稿");editor(current,false);
                 }catch(Exception e){say("草稿已变化或无法保存，请重新打开");}
             }).setNeutralButton("查看原稿",(x,w)->{
                 try{editor(new Row(current.item.group,current.device,old,LocalDate.now()),true);}
@@ -328,6 +366,7 @@ final class MemberAssistant {
             String outcome=message;
             boolean confirmed=savedOnHost;
             owner.runOnUiThread(()->{
+                record(row.device,confirmed?"反馈已送达":"反馈未确认，请核对");
                 String result=outcome;
                 if(confirmed)try{
                     JSONObject current=saved(row.device).optJSONObject(row.item.key);

@@ -9,7 +9,26 @@ public final class ActionBriefTest {
         try{ActionBrief.draft(state,a,b);throw new AssertionError();}
         catch(IllegalArgumentException expected){}
     }
-    public static void main(String[] args){
+    private static String document(String body)throws Exception{
+        java.io.File file=java.io.File.createTempFile("word-check",".docx");
+        try{
+            try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(file))){
+                zip.putNextEntry(new java.util.zip.ZipEntry("word/document.xml"));
+                zip.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+            return WordText.read(file);
+        }finally{file.delete();}
+    }
+    public static void main(String[] args)throws Exception{
+        String xml="<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>"+
+            "<w:p><w:r><w:t>你好</w:t><w:t>世界</w:t></w:r><w:del><w:t>removed</w:t></w:del></w:p>"+
+            "<w:p><w:t>Second</w:t></w:p></w:body></w:document>";
+        check(document(xml).equals("你好世界\nSecond"));
+        try{document("<!DOCTYPE root>"+xml);throw new AssertionError();}catch(java.io.IOException expected){}
+        try{document("<empty/>");throw new AssertionError();}catch(java.io.IOException expected){}
+        try{WordText.checked(String.join("",Collections.nCopies(400000,"大")));throw new AssertionError();}
+        catch(java.io.IOException expected){}
         LocalDate today=LocalDate.of(2026,12,31);
         List<ActionBrief.Item> rows=new ArrayList<>();
         String[] dates={"","2026-12-30","2026-12-31","2027-01-03","2027-01-04","2026-02-30","2025-10-01"};
@@ -43,6 +62,11 @@ public final class ActionBriefTest {
         check(Knowledge.best("abc","first\r\nABC text").line==2);
         check(Knowledge.best("未知","无匹配")==null);
         check(Knowledge.best("","空问题")==null);
+        check(ActionBrief.overlaps("2026-12-20","2027-01-02",today,today.plusDays(6)));
+        check(ActionBrief.overlaps("","2026-12-31",today,today));
+        check(!ActionBrief.overlaps("","2027-01-01",today,today));
+        check(!ActionBrief.overlaps("2027-01-03","2027-01-01",today,today.plusDays(6)));
+        check(!ActionBrief.overlaps("","",today,today));
         System.out.println("ActionBrief OK");
     }
 }

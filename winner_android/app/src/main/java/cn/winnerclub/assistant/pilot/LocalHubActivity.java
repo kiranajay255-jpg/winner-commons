@@ -23,22 +23,25 @@ public final class LocalHubActivity extends LocalActivity {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
-        view.setTextColor(color);
+        view.setTextColor(dark?(color==0xff52666d?0xff9aafaf:color==0xff086e64?0xff72f4cb:color==0xff105c5a?0xffa4ffe3:0xffe0efeb):color);
         if (bold) view.setTypeface(Typeface.DEFAULT_BOLD);
         return view;
     }
 
+    private boolean dark;
+    void refreshTheme(){show();}
     private int index,tab,serial;
     private LinearLayout body,nav;
     private ScrollView scroll;
     private final String[] names={"工作台","消息","资源","我的"};
     private final java.util.concurrent.ExecutorService pool=java.util.concurrent.Executors.newFixedThreadPool(3);
     private void show(){
-        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xfff0f5f5);
+        dark=getSharedPreferences("desk-style",0).getBoolean("dark",false);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(dark?0xff102628:0xfff0f5f5);
         scroll=new ScrollView(this);
         body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(17),dp(18),dp(17),dp(20));
         scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        nav=new LinearLayout(this);nav.setBackgroundColor(Color.WHITE);nav.setElevation(dp(8));
+        nav=new LinearLayout(this);nav.setBackgroundColor(dark?0xff19383b:Color.WHITE);nav.setElevation(dp(8));
         nav.setPadding(dp(5),dp(6),dp(5),dp(7));root.addView(nav);
         setContentView(root);page(tab);
     }
@@ -67,15 +70,15 @@ public final class LocalHubActivity extends LocalActivity {
         sub.setPadding(0,dp(4),0,dp(16));body.addView(sub);
         if(tab==0){
             card(body,"本机管理室","项目空间 · 问小Win · 赛事日历",()->launch(ClubActivity.class));
-            card(body,"固定群","任务反馈 · 多人交流 · 扫码加入",()->CirclePanel.menu(this));
+            card(body,"固定群","协作看板 · 任务反馈 · 扫码加入",()->CirclePanel.menu(this));
             LinearLayout quick=new LinearLayout(this);
             quick(quick,"临时协作",this::temporary);
             quick(quick,"电脑配对",()->launch(PairedHostsActivity.class));
             quick(quick,"资源中心",()->launch(LibraryActivity.class));
             body.addView(quick);section(body,"常用工作");
             card(body,"小 Win · 跨群助手","今日优先级 · 离线反馈草稿",()->new MemberAssistant(this,pool).open());
-            card(body,"个人工作空间","我的待办 · 项目日历 · 小 Win 周报",this::personal);
-            card(body,"小 Win · 本机知识库","问资料 · 原文引用 · 核对版本",()->startActivity(new Intent(this,LibraryActivity.class).putExtra("ask",true)));
+            card(body,"个人工作空间","项目甘特图 · 七日看板 · 小 Win 周报",this::personal);
+            card(body,"小 Win · 本机知识库","文档提取 · 连续追问 · 引用简报",()->startActivity(new Intent(this,LibraryActivity.class).putExtra("ask",true)));
             card(body,"连接局域网平台","积分、商城、论坛与团队管理",()->launch(MainActivity.class));
             card(body,"业务离线工作区","验证设备身份后查看待办与草稿",()->launch(OfflineWorkspaceActivity.class));
         }else if(tab==1){
@@ -91,6 +94,9 @@ public final class LocalHubActivity extends LocalActivity {
             card(body,"专注与分组","计时、随机分组与积分计算预览",()->offline("tools"));
             card(body,"益智角","原创 24 点与记忆配对",()->offline("games"));
         }else{
+            card(body,"工作台外观",dark?"切换浅色 · 同步个人空间":"切换深色 · 同步个人空间",()->{
+                getSharedPreferences("desk-style",0).edit().putBoolean("dark",!dark).apply();show();
+            });
             card(body,"我的固定群","查看已加入设备、重连或忘记凭证",()->CirclePanel.menu(this));
             try{
                 org.json.JSONObject all=CirclePanel.memberships(this);
@@ -101,14 +107,14 @@ public final class LocalHubActivity extends LocalActivity {
             }catch(Exception e){section(body,"凭证读取失败，已保留原数据");}
             card(body,"已配对电脑","管理主机与首次信任",()->launch(PairedHostsActivity.class));
             card(body,"数据与使用说明","本机存储、清理与联网范围",this::privacy);
-            section(body,"Winner 青创社   ·   0.15.0 试用版");
+            section(body,"Winner 青创社   ·   0.16.0 试用版");
         }
     }
     private void launch(Class<?> page){startActivity(new Intent(this,page));}
     private void quick(LinearLayout row,String name,Runnable action){
         TextView v=text(name,14,0xff105c5a,true);
         v.setGravity(Gravity.CENTER);v.setPadding(0,dp(16),0,dp(16));
-        GradientDrawable bg=new GradientDrawable();bg.setColor(0xffdbefe9);bg.setCornerRadius(dp(14));
+        GradientDrawable bg=new GradientDrawable();bg.setColor(dark?0xff235651:0xffdbefe9);bg.setCornerRadius(dp(14));
         v.setBackground(bg);v.setFocusable(true);v.setOnClickListener(x->action.run());
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),0,dp(2),0);
         row.addView(v,lp);
@@ -250,7 +256,7 @@ public final class LocalHubActivity extends LocalActivity {
         tile.setGravity(Gravity.CENTER_VERTICAL);
         tile.setPadding(dp(14),dp(hero ? 20 : 13),dp(14),dp(hero ? 20 : 13));
         GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                hero ? new int[]{0xff133c49,0xff11766a} : new int[]{Color.WHITE,Color.WHITE});
+                hero ? new int[]{0xff133c49,0xff11766a} : dark?new int[]{0xff1b3d40,0xff1b393e}:new int[]{Color.WHITE,Color.WHITE});
         background.setCornerRadius(dp(19));
         tile.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x25119080),background,null));

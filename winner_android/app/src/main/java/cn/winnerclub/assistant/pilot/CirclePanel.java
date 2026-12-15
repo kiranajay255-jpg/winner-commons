@@ -129,7 +129,7 @@ final class CirclePanel {
                         }).setNeutralButton("忘记本机凭证",(x,y)->show(new AlertDialog.Builder(a)
                             .setMessage("将删除本群反馈草稿和订阅，忘记后需要重新邀请。请社长同时移除旧设备。")
                             .setPositiveButton("确认忘记",(v,w)->{
-                                try{new DraftStore(a,"feedback-v1").remove(item.getString("id"));new DraftStore(a,"resource-watch-v1").remove(item.getString("id"));entries.remove(group);store.save("memberships",entries.toString());}
+                                try{new DraftStore(a,"sync-events-v1").remove(item.getString("id"));new DraftStore(a,"feedback-v1").remove(item.getString("id"));new DraftStore(a,"resource-watch-v1").remove(item.getString("id"));entries.remove(group);store.save("memberships",entries.toString());}
                                 catch(Exception ex){toast(a,"保存失败");}
                             }).setNegativeButton("取消",null))).setNegativeButton("取消",null));
                 }));
@@ -205,6 +205,7 @@ final class CirclePanel {
                     for(String role:new String[]{"成员","部长"})
                         controls.addView(button(owner,"邀请"+role,()->invite(role)));
                     controls.addView(button(owner,"任务",()->jobs("list",null,"","",0)));
+                    controls.addView(button(owner,"协作看板",this::board));
                     controls.addView(button(owner,"群资料",()->submit("catalog","","")));
                     controls.addView(button(owner,"群资源",this::share));
                     controls.addView(button(owner,"设备管理",this::devices));
@@ -225,6 +226,7 @@ final class CirclePanel {
                 if(closed)return;
                 post(()->{
                     controls.addView(button(owner,"任务",()->jobs("list",null,"","",0)));
+                    controls.addView(button(owner,"协作看板",this::board));
                     controls.addView(button(owner,"群资料",()->submit("catalog","","")));
                     controls.addView(button(owner,"群资源",()->submit("resource","","")));
                     controls.addView(button(owner,"搜消息",this::history));
@@ -380,6 +382,77 @@ final class CirclePanel {
             if(action.equals("report"))req.put("note",row.getString("draft"));
             submit("jobs","job",req);
         }catch(Exception e){toast(owner,"任务信息不完整，请刷新");}
+    }
+    private void board(){
+        if(busy||!ready||closed){toast(owner,"等待本次连接完成");return;}
+        busy=true;toast(owner,"正在核对任务版本");
+        worker.execute(()->{
+            try{
+                ArrayList<JSONObject> jobs=new ArrayList<>();
+                String stamp=null;int total=-1;
+                for(int page=0;page<10&&!closed;page++){
+                    JSONObject req=new JSONObject().put("op","jobs").put("job",
+                        new JSONObject().put("action","list").put("page",page));
+                    JSONObject result=server==null?Circle.exchange(device,req):server.apply(null,req);
+                    if(page==0){stamp=result.getString("stamp");total=result.getInt("total");}
+                    JSONArray items=result.getJSONArray("jobs");
+                    if(!stamp.equals(result.getString("stamp"))||total!=result.getInt("total")||
+                        page!=result.getInt("page")||items.length()!=Math.min(30,total-jobs.size()))
+                        throw new IllegalStateException();
+                    for(int i=0;i<items.length();i++)jobs.add(items.getJSONObject(i));
+                    if(jobs.size()==total)break;
+                }
+                int count=total;
+                post(()->{busy=false;showBoard(jobs,count,"全部",null);});
+            }catch(Exception e){post(()->{busy=false;toast(owner,"任务已变更或主机不可用，请刷新看板");});}
+        });
+    }
+    private void showBoard(List<JSONObject> jobs,int total,String filter,String target){
+        java.time.LocalDate today=java.time.LocalDate.now();
+        TreeMap<String,Integer> load=new TreeMap<>();
+        ArrayList<JSONObject> visible=new ArrayList<>();
+        int pending=0,blocked=0,late=0;
+        for(JSONObject row:jobs){
+            String who=row.optString("target");
+            load.put(who,load.getOrDefault(who,0)+1);
+            if(target!=null&&!target.equals(who))continue;
+            boolean review=row.optBoolean("pending");
+            boolean stuck="阻塞".equals(row.optString("state"))||"阻塞".equals(row.optString("progress"));
+            String date=row.optString("due");
+            if(date.length()>10)date=date.substring(0,10);
+            boolean overdue=ActionBrief.planMatches("逾期",date,false,today);
+            if(review)pending++;if(stuck)blocked++;if(overdue)late++;
+            if(filter.equals("全部")||filter.equals("待审核")&&review||filter.equals("阻塞")&&stuck||
+               filter.equals("逾期")&&overdue||filter.equals("未分派")&&who.isEmpty())visible.add(row);
+        }
+        visible.sort(Comparator.comparing(r->r.optString("due").isEmpty()?"9999":r.optString("due")));
+        LinearLayout content=new LinearLayout(owner);content.setOrientation(1);content.setPadding(22,12,22,12);
+        TextView stats=new TextView(owner);stats.setTextSize(16);
+        stats.setText((server==null?"我的分派":"管理库未完成任务")+" "+total+
+            (total>jobs.size()?" · 只统计前 300 项":"")+"\n"+(server==null?"本设备":target==null?"全部设备":target.isEmpty()?"未分派":"设备 "+target)+
+            "  /  待审核 "+pending+"  ·  阻塞 "+blocked+"  ·  逾期 "+late+"\n各项可重叠，按截止日期排列");
+        content.addView(stats);
+        HorizontalScrollView strip=new HorizontalScrollView(owner);
+        LinearLayout modes=new LinearLayout(owner);strip.addView(modes);content.addView(strip);
+        for(String mode:new String[]{"全部","待审核","阻塞","逾期","未分派"}){
+            if(server==null&&mode.equals("未分派"))continue;
+            modes.addView(button(owner,mode,()->{child.dismiss();showBoard(jobs,total,mode,target);}));
+        }
+        if(server!=null){
+            HorizontalScrollView scroller=new HorizontalScrollView(owner);
+            LinearLayout people=new LinearLayout(owner);scroller.addView(people);content.addView(scroller);
+            people.addView(button(owner,"全部设备",()->{child.dismiss();showBoard(jobs,total,filter,null);}));
+            for(String who:load.keySet())people.addView(button(owner,(who.isEmpty()?"未分派":who)+" · "+load.get(who),
+                ()->{child.dismiss();showBoard(jobs,total,filter,who);}));
+        }
+        ListView list=new ListView(owner);ArrayList<String> titles=new ArrayList<>();
+        for(JSONObject r:visible)titles.add((r.optBoolean("pending")?"待审核 · ":"")+r.optString("title")+"\n"+
+            r.optString("due")+"  "+r.optString("state")+"  "+r.optString("target"));
+        list.setAdapter(new ArrayAdapter<>(owner,android.R.layout.simple_list_item_1,titles));
+        list.setOnItemClickListener((a,v,i,id)->{child.dismiss();jobDetail(visible.get(i));});
+        content.addView(list,new LinearLayout.LayoutParams(-1,(int)(240*owner.getResources().getDisplayMetrics().density)));
+        child=show(new AlertDialog.Builder(owner).setTitle("协作看板 · "+filter+" "+visible.size())
+            .setView(content).setNegativeButton("关闭",null).setPositiveButton("重新查询",(x,w)->board()));
     }
     private void jobList(JSONObject data){
         if(data.has("error")){toast(owner,data.optString("error"));return;}

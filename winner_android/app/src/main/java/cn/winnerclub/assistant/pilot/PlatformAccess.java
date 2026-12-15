@@ -16,7 +16,7 @@ final class PlatformAccess {
         if(!HostPolicy.sameOrigin(origin,url))throw new IOException("请求不是已验证主机的同源地址");
         HttpsURLConnection connection=(HttpsURLConnection)new URL(url).openConnection(Proxy.NO_PROXY);
         connection.setConnectTimeout(8000);connection.setReadTimeout(12000);connection.setInstanceFollowRedirects(false);connection.setUseCaches(false);
-        connection.setRequestProperty("Authorization","Bearer "+token);connection.setRequestProperty("User-Agent","WinnerAssistantAndroid/0.15.0");return connection;
+        connection.setRequestProperty("Authorization","Bearer "+token);connection.setRequestProperty("User-Agent","WinnerAssistantAndroid/0.16.0");return connection;
     }
     static Session authenticate(String origin,String token)throws Exception{
         if(token==null||!token.matches("[A-Za-z0-9._~-]{16,4096}"))throw new IOException("请先登录平台");

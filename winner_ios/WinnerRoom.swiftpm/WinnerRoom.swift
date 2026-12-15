@@ -14,6 +14,8 @@ struct JobQuery: Codable {
 }
 struct Assignment: Decodable {
     let key, title, state, due: String
+    let progress: String?
+    var blocked: Bool { state == "阻塞" || progress == "阻塞" }
     let pending: Bool
 }
 struct AssignmentPage: Decodable {
@@ -270,6 +272,7 @@ struct RoomScreen: View {
     @State private var scan = false
     @State private var confirmGroup = false
     @State private var confirmForget = false
+    @State private var taskMode = 0
     private func requestJoin(_ raw:String) {
         if raw.hasPrefix("winnercircle://join/") { code=raw; confirmGroup=true }
         else { room.join(raw); code="" }
@@ -305,7 +308,14 @@ struct RoomScreen: View {
                         Button("刷新群任务"){ room.tasks(0) }.disabled(room.connecting)
                         if let result=room.assignments {
                             Text("第 \(result.page+1) 页 · 共 \(result.total) 项")
-                            ForEach(result.jobs,id:\.key) { job in
+                            Picker("本页筛选",selection:$taskMode) {
+                                Text("全部").tag(0)
+                                Text("阻塞 \(result.jobs.filter { $0.blocked }.count)").tag(1)
+                                Text("待审核 \(result.jobs.filter { $0.pending }.count)").tag(2)
+                            }.pickerStyle(.segmented)
+                            let visible = result.jobs.filter { taskMode == 0 || (taskMode == 1 ? $0.blocked : $0.pending) }
+                            if visible.isEmpty { Text("本页没有匹配的任务") }
+                            ForEach(visible,id:\.key) { job in
                                 VStack(alignment:.leading) {
                                     Text(job.title).font(.headline)
                                     Text((job.pending ? "待审核" : job.state)+" · "+(job.due.isEmpty ? "未排期" : job.due))
@@ -387,7 +397,7 @@ struct RoomScreen: View {
     }
 
     private func resetSession(){
-        stars.removeAll(); onlyStars = false; seen = 0; filter = ""; draft = ""; code = ""; tab = 0
+        taskMode = 0; stars.removeAll(); onlyStars = false; seen = 0; filter = ""; draft = ""; code = ""; tab = 0
     }
     var body: some View {
         TabView(selection: $tab) {
@@ -398,7 +408,7 @@ struct RoomScreen: View {
             NavigationStack {
                 List {
                     Text(room.status)
-                    Text("Winner 0.15.0 · iOS 成员端预览")
+                    Text("Winner 0.16.0 · iOS 成员端预览")
                     Text("最近 32 条消息和资料收藏仅本场有效。")
                     if room.joined { Button("退出协作室", role: .destructive){ room.leave() } }
                 }.navigationTitle("我的")

@@ -49,7 +49,7 @@ final class PersonalDesk {
         TextView heading=text("个人工作空间",21,0xff113c40);heading.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
         bar.addView(action(dark?"浅色":"深色",()->{
-            style.edit().putBoolean("dark",!dark).apply();dialog.dismiss();new PersonalDesk(owner,worker).open();
+            style.edit().putBoolean("dark",!dark).apply();dialog.dismiss();owner.refreshTheme();new PersonalDesk(owner,worker).open();
         }));
         bar.addView(action("返回",dialog::dismiss));root.addView(bar);
         root.addView(text("个人计划  /  仅保存在这台手机",15,teal));
@@ -58,6 +58,7 @@ final class PersonalDesk {
             rows=raw.isEmpty()?new JSONArray():new JSONArray(raw);
             LinearLayout tools=new LinearLayout(owner);
             tools.addView(action("添加个人计划",()->edit(-1)));
+            tools.addView(action("项目甘特图",()->gantt(LocalDate.now())));
             tools.addView(action("小 Win 周报",this::report));
             tools.addView(action("选日期",()->pick(LocalDate.now(),date->{filter=date.toString();render();})));
             tools.addView(action("七日看板",this::timeline));
@@ -123,6 +124,53 @@ final class PersonalDesk {
     private String keyword="";
     private void pick(LocalDate d,java.util.function.Consumer<LocalDate> use){
         new DatePickerDialog(owner,(v,y,m,day)->use.accept(LocalDate.of(y,m+1,day)),d.getYear(),d.getMonthValue()-1,d.getDayOfMonth()).show();
+    }
+    private void gantt(LocalDate first){
+        LinearLayout body=column();body.setPadding(dp(12),dp(6),dp(12),dp(8));
+        body.addView(text("按项目分组 · 仅个人计划\n绿色为排期，灰蓝为完成。点任务编辑日期。",14,teal));
+        LinearLayout labels=new LinearLayout(owner);
+        for(int i=0;i<7;i++){
+            TextView day=text(first.plusDays(i).toString().substring(5).replace("-","/"),11,teal);
+            day.setGravity(Gravity.CENTER);day.setPadding(0,dp(8),0,dp(8));
+            labels.addView(day,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        body.addView(labels);
+        ScrollView scroll=new ScrollView(owner);LinearLayout list=column();scroll.addView(list);
+        body.addView(scroll,new LinearLayout.LayoutParams(-1,dp(300)));
+        AlertDialog d=new AlertDialog.Builder(dialog.getContext()).setTitle("项目甘特图 · "+first).setView(body)
+            .setNeutralButton("前七天",(x,y)->gantt(first.minusDays(7)))
+            .setNegativeButton("关闭",null).setPositiveButton("后七天",(x,y)->gantt(first.plusDays(7))).create();
+        TreeMap<String,ArrayList<Integer>> groups=new TreeMap<>();
+        int unscheduled=0;
+        for(int i=0;i<rows.length();i++){
+            JSONObject item=rows.optJSONObject(i);String due=item.optString("due");
+            if(due.isEmpty()){unscheduled++;continue;}
+            if(!ActionBrief.overlaps(item.optString("start"),due,first,first.plusDays(6)))continue;
+            String name=item.optString("project");
+            groups.computeIfAbsent(name.isEmpty()?"个人":name,k->new ArrayList<>()).add(i);
+        }
+        if(groups.isEmpty())list.addView(text("本时段没有已排期计划",16,teal));
+        for(String name:groups.keySet()){
+            list.addView(text(name,17,teal));
+            for(int index:groups.get(name)){
+                JSONObject r=rows.optJSONObject(index);String due=r.optString("due"),start=r.optString("start");
+                boolean done=r.optBoolean("done");
+                TextView title=text((done?"✓ ":"")+r.optString("title")+"\n"+(start.isEmpty()?due:start+" 至 "+due),14,0xff183d42);
+                title.setOnClickListener(v->{d.dismiss();edit(index);});list.addView(title);
+                LinearLayout rail=new LinearLayout(owner);
+                for(int i=0;i<7;i++){
+                    LocalDate day=first.plusDays(i);
+                    boolean active=ActionBrief.overlaps(start,due,day,day);
+                    View bar=new View(owner);
+                    bar.setBackgroundColor(active?(done?0xff7d94ab:0xff12a381):(dark?0xff29494b:0xffe0eeea));
+                    LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,dp(12),1);
+                    cell.setMargins(1,0,1,dp(6));rail.addView(bar,cell);
+                }
+                list.addView(rail);
+            }
+        }
+        if(unscheduled>0)list.addView(text("未排期 "+unscheduled+" 项，请在计划中设置截止日期",14,teal));
+        d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);d.show();
     }
     private void timeline(){
         LocalDate today=LocalDate.now();
@@ -198,9 +246,9 @@ final class PersonalDesk {
     }
     private void save(int index,String title,boolean done){
         JSONObject old=rows.optJSONObject(index);
-        save(index,title,done,old==null?"":old.optString("project"),old==null?"":old.optString("due"));
+        save(index,title,done,old==null?"":old.optString("project"),old==null?"":old.optString("due"),old==null?"":old.optString("start"));
     }
-    private void save(int index,String title,boolean done,String project,String date){
+    private void save(int index,String title,boolean done,String project,String date,String start){
         try{
             JSONArray next=new JSONArray(rows.toString());
             if(title==null)next.remove(index);
@@ -208,7 +256,7 @@ final class PersonalDesk {
                 JSONObject item=index<0?new JSONObject():next.getJSONObject(index);
                 if(done&&!item.optBoolean("done"))item.put("finished",LocalDate.now().toString());
                 if(!done)item.remove("finished");
-                item.put("title",title).put("done",done).put("project",project).put("due",date);
+                item.put("title",title).put("done",done).put("project",project).put("due",date).put("start",start);
                 if(index<0)next.put(item);
             }
             vault.save("list",next.toString());rows=next;
@@ -232,10 +280,17 @@ final class PersonalDesk {
         if(index>=0)project.setText(rows.optJSONObject(index).optString("project"));
         fields.addView(project);
         String[] due={index<0?"":rows.optJSONObject(index).optString("due")};
+        String[] start={index<0?"":rows.optJSONObject(index).optString("start")};
+        Button begin=action(start[0].isEmpty()?"设置开始日期（可选）":"起 "+start[0],()->{});
+        begin.setOnClickListener(v->pick(start[0].isEmpty()?LocalDate.now():LocalDate.parse(start[0]),d->{
+            start[0]=d.toString();begin.setText("起 "+start[0]);
+        }));
+        fields.addView(begin);
         Button date=action(due[0].isEmpty()?"设置截止日期":due[0],()->{});
         date.setOnClickListener(v->pick(due[0].isEmpty()?LocalDate.now():LocalDate.parse(due[0]),d->{due[0]=d.toString();date.setText(due[0]);}));
-        fields.addView(date);fields.addView(action("取消排期",()->{due[0]="";date.setText("设置截止日期");}));
-        AlertDialog.Builder builder=new AlertDialog.Builder(dialog.getContext()).setTitle("个人计划").setView(fields)
+        fields.addView(date);fields.addView(action("取消排期",()->{start[0]="";begin.setText("设置开始日期（可选）");due[0]="";date.setText("设置截止日期");}));
+        ScrollView form=new ScrollView(owner);form.addView(fields);
+        AlertDialog.Builder builder=new AlertDialog.Builder(dialog.getContext()).setTitle("个人计划").setView(form)
                 .setPositiveButton("保存",null).setNegativeButton("取消",null);
         if(index>=0)builder.setNeutralButton("删除",(d,w)->popup(new AlertDialog.Builder(owner).setMessage("删除这一项个人计划？")
                 .setPositiveButton("确认删除",(x,y)->save(index,null,false)).setNegativeButton("保留",null)));
@@ -243,7 +298,10 @@ final class PersonalDesk {
         d.getButton(-1).setOnClickListener(v->{
             String value=field.getText().toString().trim();
             if(value.isEmpty()){field.setError("请填写计划");return;}
-            save(index,value,index>=0 && rows.optJSONObject(index).optBoolean("done"),project.getText().toString().trim(),due[0]);d.dismiss();
+            if(!start[0].isEmpty()&&(due[0].isEmpty()||start[0].compareTo(due[0])>0)){
+                message("请设置不早于开始日期的截止日期");return;
+            }
+            save(index,value,index>=0 && rows.optJSONObject(index).optBoolean("done"),project.getText().toString().trim(),due[0],start[0]);d.dismiss();
         });
     }
 }

@@ -77,7 +77,8 @@ public final class LibraryActivity extends LocalActivity {
         final Knowledge.Hit hit;
         Citation(JSONObject file,Knowledge.Hit hit){this.file=file;this.hit=hit;}
     }
-    private void askKnowledge(){
+    private void askKnowledge(){askKnowledge(null,0);}
+    private void askKnowledge(java.util.Set<String> scope,int depth){
         String question=search.getText().toString().trim();
         if(question.length()>100){status.setText("请缩短问题");return;}
         String term=Knowledge.normalize(question);
@@ -90,6 +91,7 @@ public final class LibraryActivity extends LocalActivity {
             for(int i=0;i<files.length();i++){
                 if(Thread.currentThread().isInterrupted())return "已停止查询";
                 JSONObject file=files.getJSONObject(i);
+                if(scope!=null&&!scope.contains(file.getString("path")))continue;
                 if(kind(file).equals("PDF")||file.getLong("size")>1048576){skipped++;continue;}
                 try(InputStream in=new FileInputStream(library.resolve(file))){
                     byte[] data=PublicLibrary.read(in,1048576);
@@ -109,8 +111,18 @@ public final class LibraryActivity extends LocalActivity {
                     "没有找到可引用的原文。请换关键词，或导入有来源和许可的 UTF-8 文本。":
                     "以下为原文摘录，最多显示 5 份。点击核对文件，版本先后与授权请自行确认。"));
                 box.addView(intro);
-                AlertDialog dialog=new AlertDialog.Builder(this).setTitle("小 Win · "+term).setView(scroll)
-                    .setNegativeButton("关闭",null).create();
+                java.util.Set<String> sources=new java.util.HashSet<>();
+                for(Citation c:hits)sources.add(c.file.optString("path"));
+                EditText follow=new EditText(this);follow.setHint("在本轮命中文件中追问");follow.setSingleLine();
+                follow.setSaveEnabled(false);
+                if(!hits.isEmpty())box.addView(follow);
+                AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle("第 "+(depth+1)+" 轮 · "+term).setView(scroll)
+                    .setNegativeButton("关闭",null);
+                if(!hits.isEmpty()){
+                    builder.setPositiveButton("继续追问",null);
+                    builder.setNeutralButton("摘录简报",(x,w)->brief(term,hits));
+                }
+                AlertDialog dialog=builder.create();
                 for(int i=0;i<Math.min(5,hits.size());i++){
                     Citation c=hits.get(i);JSONObject f=c.file;
                     Button b=new Button(this);b.setAllCaps(false);b.setGravity(android.view.Gravity.START);
@@ -119,9 +131,30 @@ public final class LibraryActivity extends LocalActivity {
                     b.setOnClickListener(v->{dialog.dismiss();verifyCitation(f);});box.addView(b);
                 }
                 dialog.show();
+                if(!hits.isEmpty())dialog.getButton(-1).setOnClickListener(v->{
+                    String more=follow.getText().toString().trim(),q=Knowledge.normalize(more);
+                    if(more.length()>100||q.length()<2||q.length()>80||q.split(" ").length>8){
+                        follow.setError("请输入 2 至 80 个字符，最多 8 个关键词");return;
+                    }
+                    dialog.dismiss();search.setText(more);askKnowledge(sources,depth+1);
+                });
             });
             return result;
         });
+    }
+    private void brief(String term,java.util.List<Citation> hits){
+        StringBuilder digest=new StringBuilder();
+        java.util.Set<String> seen=new java.util.LinkedHashSet<>();
+        for(Citation c:hits){
+            if(!seen.add(c.hit.quote))continue;
+            digest.append("• ").append(c.hit.quote).append("\n")
+                .append(c.file.optString("name")).append(" · ").append(c.file.optString("version"))
+                .append(" · 第 ").append(c.hit.line).append(" 行\n\n");
+            if(seen.size()==5)break;
+        }
+        TextView text=new TextView(this);text.setText(digest.toString());text.setTextIsSelectable(true);text.setPadding(32,20,32,20);
+        ScrollView page=new ScrollView(this);page.addView(text);
+        new AlertDialog.Builder(this).setTitle("摘录简报 · "+term).setView(page).setNegativeButton("关闭",null).show();
     }
     private void verifyCitation(JSONObject cited){
         work(()->{
@@ -245,14 +278,56 @@ public final class LibraryActivity extends LocalActivity {
             runOnUiThread(()->{try{startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}catch(ActivityNotFoundException e){status.setText("手机没有PDF阅读器；资料仍已保存，可导出后阅读。");}});return "文件哈希已核验，使用系统PDF阅读器打开";
         }if(file.length()>1024*1024)throw new IOException("纯文本预览限1MiB；资料仍在本机，可另存资源包后用其他阅读器查看");byte[] data;try(InputStream in=new FileInputStream(file)){data=PublicLibrary.read(in,1024*1024);}String text=new String(data,StandardCharsets.UTF_8);
         runOnUiThread(()->{TextView content=new TextView(this);content.setText(text);content.setTextIsSelectable(true);content.setPadding(24,16,24,16);ScrollView scroll=new ScrollView(this);scroll.addView(content);new AlertDialog.Builder(this).setTitle(row.optString("name")).setView(scroll).setPositiveButton("关闭",null).show();});return "已核验并按纯文本显示（不执行HTML/脚本）";});}
+    private void extract(Uri uri,String name,String source,String rights,boolean pdf){
+        if(pdf&&android.os.Build.VERSION.SDK_INT<35){status.setText("提取 PDF 文字需 Android 15 以上，可直接保存 PDF 原件");return;}
+        if(source.isEmpty()||source.length()>450||rights.isEmpty()||rights.length()>500){
+            status.setText("请填写来源（最多450字）与公开许可（最多500字）");return;
+        }
+        work(()->{
+            File temp=File.createTempFile("knowledge-",".tmp",getCacheDir());
+            try{
+                try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(temp)){
+                    if(in==null)throw new IOException("无法读取文件");
+                    byte[] buffer=new byte[16384];int size=0,n;
+                    while((n=in.read(buffer))!=-1){
+                        if((size+=n)>16777216)throw new IOException("文档超过 16 MiB");
+                        out.write(buffer,0,n);
+                    }
+                }
+                String result=pdf?PdfText.read(temp):WordText.read(temp);
+                String target=LocalPolicy.filename(name+".txt");
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    TextView preview=new TextView(this);preview.setText("仅保存以下纯文本。请核对隐藏文字、个人信息及分享授权。导出资源包会包含这份文本。\n\n"+result);
+                    preview.setPadding(28,16,28,16);
+                    ScrollView scroll=new ScrollView(this);scroll.addView(preview);
+                    AlertDialog d=new AlertDialog.Builder(this).setTitle("核对正文 · "+target).setView(scroll)
+                        .setNegativeButton("放弃",null).setPositiveButton("保存公开文本",(x,y)->work(()->{
+                            library.add(target,result.getBytes(StandardCharsets.UTF_8),source+(pdf?" · PDF 文字层":" · DOCX 正文"),rights);
+                            runOnUiThread(()->{category="全部";search.setText("");});return "已处理文本，同一内容不会重复保存";
+                        })).create();
+                    d.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);d.show();
+                });
+                return "提取完成，确认后才会入库";
+            }finally{temp.delete();}
+        });
+    }
     private String name(Uri uri){try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){if(c!=null&&c.moveToFirst())return LocalPolicy.filename(c.getString(0));}catch(Exception ignored){}return "资料.txt";}
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri uri=data.getData();if(!"content".equals(uri.getScheme())){status.setText("仅支持系统文件选择器提供的内容");return;}
         if(request==EXPORT){work(()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"w")){if(out==null)throw new IOException("无法写入保存位置");library.exportPack(out);}return "资源包已保存，请自行决定是否分享；没有自动发送给任何人";});return;}
         if(request!=IMPORT)return;String filename=name(uri);
         if(filename.toLowerCase(Locale.ROOT).endsWith(".zip")){work(()->{File temp=File.createTempFile("public-pack-",".zip",getCacheDir());try{try(InputStream in=getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(temp)){out.write(PublicLibrary.read(in,LocalPolicy.MAX_PACK+1024*1024));}int added=library.importPack(temp);return "校验通过，新导入 "+added+" 份公开资料；已有相同版本不重复";}finally{temp.delete();}});return;}
-        if(!LocalPolicy.readable(filename)){status.setText("只支持TXT、MD、CSV、PDF和Winner公开资源ZIP包");return;}
+        boolean word=filename.toLowerCase(Locale.ROOT).endsWith(".docx"),pdf=filename.toLowerCase(Locale.ROOT).endsWith(".pdf");
+        if(!word&&!LocalPolicy.readable(filename)){status.setText("支持 TXT、MD、CSV、DOCX、PDF 和 Winner 资源包");return;}
         LinearLayout form=new LinearLayout(this);form.setOrientation(1);form.setPadding(24,12,24,12);EditText source=new EditText(this);source.setHint("作者、出处或整理来源（必填）");form.addView(source);EditText rights=new EditText(this);rights.setHint("允许公开分享的依据或许可（必填）");form.addView(rights);
-        new AlertDialog.Builder(this).setTitle(filename).setView(form).setNegativeButton("取消",null).setPositiveButton("保存公开资料",(d,w)->{String s=source.getText().toString(),r=rights.getText().toString();work(()->{byte[] bytes;try(InputStream in=getContentResolver().openInputStream(uri)){bytes=PublicLibrary.read(in,LocalPolicy.MAX_FILE);}library.add(filename,bytes,s,r);return "已保存并记录来源与内容校验值";});}).show();
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(filename).setView(form).setNegativeButton("取消",null);
+        if(word||pdf)builder.setNeutralButton("提取正文",(d,w)->extract(uri,filename,source.getText().toString().trim(),rights.getText().toString().trim(),pdf));
+        if(!word)builder.setPositiveButton("保存公开资料",(d,w)->{
+            String s=source.getText().toString(),r=rights.getText().toString();
+            work(()->{byte[] bytes;try(InputStream in=getContentResolver().openInputStream(uri)){bytes=PublicLibrary.read(in,LocalPolicy.MAX_FILE);}
+                library.add(filename,bytes,s,r);return "已保存并记录来源与内容校验值";});
+        });
+        builder.show();
     }
     @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
 }
