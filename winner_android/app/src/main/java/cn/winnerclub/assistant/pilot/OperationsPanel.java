@@ -7,8 +7,10 @@ import android.view.*;
 import android.widget.*;
 import org.json.*;
 
-/** Read-only dashboard, entirely behind the same session check as the president's desk. */
+/** Decision dashboard, entirely behind the same session check as the president's desk. */
 final class OperationsPanel {
+    interface Review { void open(String id,Runnable refresh); }
+    private final Review review;
     private final Activity owner;
     private final SmartDesk.Query query;
     private final Dialog dialog;
@@ -16,13 +18,14 @@ final class OperationsPanel {
     private final ScrollView scroll;
     private final TextView title;
     private final int ink=0xff153e46,teal=0xff0b7569,muted=0xff4e686b,amber=0xffa34a1a;
-    private static final String[] LABELS={"总览","跟进","日历","项目","交付","赛事","简报"};
-    private static final String[] KEYS={"","risks","events","projects","members","results",""};
+    private static final String[] LABELS={"总览","跟进","日历","项目","交付","赛事","简报","决策","趋势","行动"};
+    private static final String[] KEYS={"","risks","events","projects","members","results","","health","","actions"};
     private String period="week";
     private int generation,section,offset;
     private JSONObject data,stats;
 
-    OperationsPanel(Activity owner,SmartDesk.Query query){
+    OperationsPanel(Activity owner,SmartDesk.Query query,Review review){
+        this.review=review;
         this.owner=owner;this.query=query;
         dialog=new Dialog(owner,android.R.style.Theme_Material_Light_NoActionBar);
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -87,7 +90,41 @@ final class OperationsPanel {
         });
     }
     private void switchTo(int index){section=index;offset=0;if(data!=null)render();}
+    private void trend(){
+        JSONArray days=data.optJSONArray("trend");
+        LinearLayout c=card(body);
+        c.addView(text("需跟进任务 · 最近 14 个记录日",17,ink,true));
+        c.addView(text("打开或刷新时更新，同日保留最新数值。空缺日期不补零。",14,muted,false));
+        int peak=1;
+        for(int i=Math.max(0,days.length()-14);i<days.length();i++)
+            peak=Math.max(peak,days.optJSONArray(i).optInt(4));
+        if(days.length()==1)c.addView(text("已建立基线，下一个记录日可比较变化。",15,teal,true));
+        for(int i=days.length()-1;i>=Math.max(0,days.length()-14);i--){
+            JSONArray day=days.optJSONArray(i);
+            int count=day.optInt(4);
+            String delta="";
+            if(i>0){
+                int diff=count-days.optJSONArray(i-1).optInt(4);
+                delta="   较前次 "+(diff>0?"+":"")+diff;
+            }
+            c.addView(text(day.optString(0)+"   "+count+" 项"+delta,15,ink,true));
+            ProgressBar p=new ProgressBar(owner,null,android.R.attr.progressBarStyleHorizontal);
+            p.setMax(peak);p.setProgress(count);p.setProgressTintList(android.content.res.ColorStateList.valueOf(teal));
+            c.addView(p,new LinearLayout.LayoutParams(-1,dp(12)));
+            c.addView(text("未完成 "+day.optInt(1)+"   逾期 "+day.optInt(2)+"   阻塞 "+day.optInt(3),14,muted,false));
+        }
+    }
     private void overview(){
+        LinearLayout guide=card(body);
+        JSONArray actions=data.optJSONArray("actions");
+        JSONArray first=actions.optJSONArray(0);
+        guide.addView(text(first==null?"小Win · 暂无任务提醒":"小Win · "+first.optString(0)+"  /  "+first.optString(1),16,ink,true));
+        LinearLayout quick=new LinearLayout(owner);guide.addView(quick);
+        quick.addView(button("行动 "+actions.length(),()->switchTo(9)),weight());
+        quick.addView(button("项目健康",()->switchTo(7)),weight());
+        quick.addView(button("看趋势",()->switchTo(8)),weight());
+        if(data.optInt("conflicts")>0)guide.addView(text("本轮无线同步有 "+data.optInt("conflicts")+" 项冲突，请先回到同步页复核。",14,amber,true));
+        if(data.optInt("pointsPending")>0)guide.addView(button("待审积分日志 "+data.optInt("pointsPending")+" 条 · 查看交付",()->switchTo(4)));
         LinearLayout row=new LinearLayout(owner);body.addView(row);
         metric(row,"项目",stats.optInt("projects"),3,teal);
         metric(row,"成员",stats.optInt("members"),4,ink);
@@ -118,26 +155,40 @@ final class OperationsPanel {
         }
         body.removeAllViews();scroll.scrollTo(0,0);
         if(section==0){overview();return;}
+        if(section==8){trend();return;}
         if(section==6){
             TextView t=text(data.optString("report"),16,ink,false);t.setTextIsSelectable(true);
             card(body).addView(t);body.addView(text("内部草稿 · 长按选择。请核对姓名和任务内容后自行分享。",14,muted,false));return;
         }
         String[] hints={"","阻塞、逾期、待审核或日期缺失的未完成任务。","按截止日与项目节点排列，同一赛事可有多个日期。",
             "仅计算明确关联的任务。风险统计阻塞或逾期项。","按成员档案中的交付记录条数展示，不折算为工时或积分。",
-            "仅列有结果或奖项信息的赛事。填报数量与奖项明细分开核对。"};
+            "仅列有结果或奖项信息的赛事。填报数量与奖项明细分开核对。","","从 100 分扣减，最低 0 分。按监测规则排序，排除暂停及终止归档。分数不代表延期概率。","",
+            "按阻塞、逾期、待审核、三天内到期、缺日期排序。每项任务只显示首要建议，编辑后需手动保存。"};
         JSONArray rows=data.optJSONArray(KEYS[section]);
         body.addView(text(hints[section]+"   共 "+rows.length()+" 条",14,muted,false));
         if(rows.length()==0)body.addView(text("暂无匹配记录",17,ink,true));
         if(offset>0)body.addView(button("上一页",()->{offset-=30;render();}));
         for(int i=offset;i<Math.min(rows.length(),offset+30);i++){
             JSONArray r=rows.optJSONArray(i);LinearLayout c=card(body);
-            if(section==1||section==2){
+            if(section==7){
+                int score=r.optInt(1);
+                c.addView(text(r.optString(0)+"  ·  "+r.optString(3),16,ink,true));
+                if(score>=0)bar(c,"健康度",score,100);
+                else c.addView(text("资料不足，暂不评分",15,muted,true));
+                c.addView(text(r.optString(2),14,score<100?amber:teal,false));
+            }else if(section==9){
+                c.addView(text(r.optString(0)+"  ·  "+r.optString(1),16,ink,true));
+                c.addView(text(r.optString(2)+"   "+r.optString(3),15,muted,false));
+                if(!r.optString(4).isEmpty())c.addView(button("核对并编辑任务",()->review.open(r.optString(4),()->{
+                    if(dialog.isShowing())load();
+                })));
+            }else if(section==1||section==2){
                 c.addView(text(r.optString(0)+"  ·  "+r.optString(1),16,section==1?amber:teal,true));
                 c.addView(text(r.optString(2)+"  "+r.optString(3),15,ink,false));
             }else{
                 c.addView(text(r.optString(0)+"  ·  "+r.optString(1),16,ink,true));
                 if(section==3)bar(c,"完成  ·  风险 "+r.optInt(4)+" 项",r.optInt(2),r.optInt(3));
-                if(section==4)c.addView(text("交付记录 "+r.optInt(2)+" 条",15,teal,false));
+                if(section==4)c.addView(text("交付记录 "+r.optInt(2)+" 条   待审积分日志 "+r.optInt(3)+" 条",15,teal,false));
                 if(section==5)c.addView(text("填报数量 "+r.optString(2)+"  /  奖项明细 "+r.optInt(3)+" 条",15,teal,false));
             }
         }

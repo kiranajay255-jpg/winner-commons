@@ -107,7 +107,7 @@ public final class LocalHubActivity extends LocalActivity {
             }catch(Exception e){section(body,"凭证读取失败，已保留原数据");}
             card(body,"已配对电脑","管理主机与首次信任",()->launch(PairedHostsActivity.class));
             card(body,"数据与使用说明","本机存储、清理与联网范围",this::privacy);
-            section(body,"Winner 青创社   ·   0.17.0 试用版");
+            section(body,"Winner 青创社   ·   0.18.0 试用版");
         }
     }
     private void launch(Class<?> page){startActivity(new Intent(this,page));}

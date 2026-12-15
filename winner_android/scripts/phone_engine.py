@@ -15,6 +15,7 @@ from email.message import Message
 import http.client
 
 
+daily_counts = {}
 CONNECT = sqlite3.connect
 DATABASE = "file:winner_phone?mode=memory&cache=shared"
 
@@ -29,7 +30,8 @@ def connect(path, *args, **kwargs):
 
 def start(folder, password, saved):
     global db, server, transfer, base, host, policy, wire, history, wire_key
-    global listener
+    global listener, daily_counts
+    daily_counts = {}
     root = Path(folder)
     os.chdir(root)
     sys.path.insert(0, str(root))
@@ -54,6 +56,7 @@ def start(folder, password, saved):
     if saved:
         doc = json.loads(saved)
         host, base = doc["host"], doc["base"]
+        daily_counts = doc.get("daily_counts", {})
         policy = doc.get("policy", {})
         db.execute("BEGIN IMMEDIATE")
         transfer.replace_rows(db, doc["tables"])
@@ -78,7 +81,7 @@ def start(folder, password, saved):
 def export_data():
     global history
     history = wire.versions(wire.rows(db), history)
-    return transfer.encode(dict(host=host, base=base, policy=policy, wire=history, tables=transfer.snapshot(db))).decode()
+    return transfer.encode(dict(host=host, base=base, policy=policy, wire=history, daily_counts=daily_counts, tables=transfer.snapshot(db))).decode()
 
 
 def pending_sources():
@@ -332,6 +335,24 @@ def meeting_notes(text):
     return {"tasks": tasks, "decisions": decisions, "minutes": "\n".join(lines)}
 
 
+def record_trend(data, snapshots):
+    """Local aggregate only. Keep the latest observation per day, including offline days."""
+    day = data["today"]
+    values = data["counts"]
+    current = [values["tasks"] - values.get("done", 0), values.get("overdue", 0),
+               values.get("blocked", 0), values["risks"]]
+    changed = snapshots.get(day) != current
+    snapshots[day] = current
+    for stamp in sorted(snapshots)[:-90]:
+        del snapshots[stamp]
+    dates = sorted(d for d in snapshots if d <= day)
+    data["trend"] = [[d, *snapshots[d]] for d in dates]
+    if len(dates) > 1:
+        prior = dates[-2]
+        data["report"] += f"\n较 {prior}，未完成 {current[0]-snapshots[prior][0]:+d}，逾期 {current[1]-snapshots[prior][1]:+d}。"
+    data["saved"] = changed
+
+
 def operations(storage, today, period):
     """Read-only president view. Count by deadlines, never infer completion dates."""
     from collections import Counter
@@ -369,6 +390,7 @@ def operations(storage, today, period):
     tasks = [r for r in records("task") if r.get("task_status") != "已取消"]
     counts = Counter()
     groups = {}
+    actions, health = [], []
     risks, events, outcomes, people = [], [], [], []
     stages = Counter(text(p.get("stage"), "未填阶段") for p in projects)
     for task in tasks:
@@ -389,6 +411,15 @@ def operations(storage, today, period):
         bucket["total"] += 1
         bucket["done"] += done
         bucket["risk"] += blocked or late
+        near = not done and due and 0 <= (due - today).days <= 3
+        if not done:
+            bucket["undated"] += not due
+            bucket["near"] += bool(near and not blocked)
+            reason = ("协调解除阻塞" if blocked else "核对逾期计划" if late else
+                      "审核提交" if pending else "确认临期交付" if near else "补齐日期" if not due else "")
+            if reason:
+                actions.append((reason, name, leader, due.isoformat() if due else "", text(task.get("id")),
+                                0 if blocked else 1 if late else 2 if pending else 3 if near else 4))
         if due and start <= due <= end:
             counts["due"] += 1
             counts["dueDone"] += done
@@ -406,13 +437,35 @@ def operations(storage, today, period):
         items = groups.get(project.get("id"), Counter()) if project.get("id") else Counter()
         progress.append((name, stage, items["done"], items["total"], items["risk"]))
         node = deadline(project.get("next_node_date"))
+        if stage not in ("暂停", "终止归档"):
+            flags = []
+            if items["risk"]:
+                flags.append((min(60, 30 * items["risk"]), f"阻塞或逾期 {items['risk']} 项"))
+            if items["near"]:
+                flags.append((10, "三天内有待交付任务"))
+            if items["undated"]:
+                flags.append((10, "缺少任务日期"))
+            if node and node < today:
+                flags.append((30, "项目节点已过，核对进度"))
+            elif node and (node-today).days <= 3:
+                flags.append((10, "项目节点临近"))
+            score = max(0, 100-sum(v for v, _ in flags)) if items["total"] or node else -1
+            detail = " · ".join(f"{s} −{v}" for v, s in flags)
+            health.append((name, score, detail or ("请补充节点或任务" if score < 0 else "未触发预警"), stage))
         if node and start <= node <= end and stage != "终止归档":
             events.append((node.isoformat(), "项目", name, text(project.get("next_node"), "下一节点")))
     progress.sort(key=lambda p: (-p[4], p[0]))
+    health.sort(key=lambda r: (r[1] < 0, r[1], r[0]))
+    actions.sort(key=lambda r: (r[5], r[3] or "9999", r[1]))
+    pending_points = Counter(log["member_id"] for log in storage.load_blob("point_logs", [])
+                             if isinstance(log, dict) and log.get("status") == "pending" and log.get("member_id"))
+    departments = Counter()
     for member in members:
         n = count_entries(member.get("delivery_records"))
         counts["deliveries"] += n
-        people.append((text(member.get("name"), "未命名成员"), text(member.get("department"), "未填部门"), n))
+        department = text(member.get("department"), "未填部门")
+        departments[department] += n
+        people.append((text(member.get("name"), "未命名成员"), department, n, pending_points[member.get("id")]))
     people.sort(key=lambda p: (-p[2], p[0]))
     for item in competitions:
         name = text(item.get("official_name"), "未命名赛事")
@@ -435,6 +488,14 @@ def operations(storage, today, period):
                f"全库当前未完成 {len(tasks)-counts['done']} 项，其中阻塞 {counts['blocked']}、逾期 {counts['overdue']}、待审核 {counts['pending']}。各项可重叠。",
                f"已登记项目 {len(projects)} 个，成员 {len(members)} 人，累计交付记录 {counts['deliveries']} 条。",
                f"赛事 {len(competitions)} 场，填写结果或奖项信息 {len(outcomes)} 场。"]
+    summary.append(f"积分日志待审 {sum(pending_points.values())} 条。请按原审批流程核对。")
+    if departments:
+        summary.append("各部门累计交付记录（按当前归属）")
+        summary.extend(f"{department} · {n} 条" for department, n in departments.most_common())
+    if health and 0 <= health[0][1] < 100:
+        summary.append(f"优先复盘 · {health[0][0]} · {health[0][2]}")
+    if actions:
+        summary.append("下一步 · " + " · ".join(filter(None, actions[0][:4])))
     if risks:
         summary.append("优先跟进（全库，最多五项）")
         summary.extend(" · ".join(filter(None, row)) for row in risks[:5])
@@ -442,6 +503,7 @@ def operations(storage, today, period):
                 counts=dict(counts, projects=len(projects), members=len(members), competitions=len(competitions),
                             tasks=len(tasks), risks=len(risks), outcomes=len(outcomes), events=len(events)),
                 stages=stages.most_common(), projects=progress, members=people, results=outcomes,
+                health=health, actions=actions, pointsPending=sum(pending_points.values()),
                 risks=risks, events=events, report="\n".join(summary))
 
 
@@ -452,6 +514,8 @@ def desk(token, op, arg=""):
     from datetime import date
     if op == "operations":
         data = operations(server.storage, date.today(), arg)
+        record_trend(data, daily_counts)
+        data["conflicts"] = sum(item is not None for item in pending_reviews)
     elif op == "notes":
         data = meeting_notes(arg)
     elif op == "project":

@@ -32,6 +32,9 @@ class Fixtures:
                             dict(official_name="Other")]
         }
 
+    def load_blob(self, key, default):
+        return self.rows.get(key, default)
+
     def get_all(self, kind):
         return self.rows.get(kind, [])
 
@@ -88,6 +91,65 @@ class OperationsTests(unittest.TestCase):
         self.assertIn("当前已完成 0",data["report"])
         with self.assertRaises(ValueError):
             engine.operations(self.store,self.day,"unexpected")
+
+    def test_priority_and_score(self):
+        self.store.rows["task"][0]["id"] = "task1"
+        data = engine.operations(self.store, self.day, "month")
+        self.assertEqual([a[0] for a in data["actions"]], ["协调解除阻塞", "确认临期交付", "补齐日期"])
+        self.assertEqual(data["actions"][0][4], "task1")
+        self.assertEqual(data["health"][0][1], 60)
+        self.assertIn("优先复盘", data["report"])
+
+    def test_health_bounds_and_missing(self):
+        self.store.rows["project"].extend([dict(id="q"), dict(stage="暂停"), dict(stage="终止归档")])
+        self.store.rows["project"][0]["next_node_date"] = "2028-02-28"
+        self.store.rows["task"].extend([dict(project_id="p", task_status="阻塞") for _ in range(4)])
+        data = engine.operations(self.store, self.day, "week")
+        self.assertEqual([r[1] for r in data["health"]], [0, -1])
+
+    def test_action_window(self):
+        self.store.rows["task"] = [dict(name=str(i), deadline="2028-03-0"+str(i)) for i in (3,4)]
+        data = engine.operations(self.store, self.day, "week")
+        self.assertEqual([row[1] for row in data["actions"]], ["3"])
+
+    def test_points_by_id(self):
+        for i, member in enumerate(self.store.rows["member"]):
+            member["id"] = str(i)
+        self.store.rows["point_logs"] = [dict(member_id="1", status="pending", note="NEVER_EXPORT"),
+                                         dict(member_id="0", status="confirmed")]
+        data = engine.operations(self.store, self.day, "month")
+        self.assertEqual([m[3] for m in data["members"]], [0, 1])
+        self.assertEqual(data["pointsPending"], 1)
+        self.assertIn("Team · 1 条", data["report"])
+        self.assertNotIn("NEVER_EXPORT", str(data))
+
+    def test_sparse_trend(self):
+        history = {}
+        data = engine.operations(self.store, self.day, "week")
+        engine.record_trend(data, history)
+        self.assertTrue(data["saved"])
+        engine.record_trend(data, history)
+        self.assertFalse(data["saved"])
+        self.store.rows.clear()
+        later = engine.operations(self.store, date(2028, 3, 5), "week")
+        engine.record_trend(later, history)
+        self.assertEqual(later["trend"], [["2028-02-29", 3, 1, 1, 2], ["2028-03-05", 0, 0, 0, 0]])
+        self.assertIn("逾期 -1", later["report"])
+        self.assertNotIn("Example", str(history))
+
+    def test_daily_retention(self):
+        from datetime import timedelta
+        history = {}
+        for i in range(95):
+            data = engine.operations(self.store, self.day + timedelta(days=i), "week")
+            engine.record_trend(data, history)
+        self.assertEqual(len(history), 90)
+        self.store.rows.clear()
+        updated = engine.operations(self.store, self.day + timedelta(days=94), "month")
+        engine.record_trend(updated, history)
+        self.assertTrue(updated["saved"])
+        self.assertEqual(len(history), 90)
+        self.assertEqual(updated["trend"][-1][1:], [0]*4)
 
     def test_meeting(self):
         parsed=engine.meeting_notes("决议：核对\\n待办：整理 @Demo 截止2028-02-29\\n待办：复盘 截止2028-02-30".replace("\\n","\n"))

@@ -77,7 +77,7 @@ final class SmartDesk {
             LinearLayout hero=new LinearLayout(a);
             hero.addView(reminder,new LinearLayout.LayoutParams(0,-2,1));
             Button cockpit=new Button(a);cockpit.setText("运营驾驶舱");cockpit.setTextColor(teal);
-            cockpit.setOnClickListener(v->new OperationsPanel(a,query).open());
+            cockpit.setOnClickListener(v->new OperationsPanel(a,query,this::reviewTask).open());
             hero.addView(cockpit);root.addView(hero);
             for(String label:labels)add(tabs,label,()->{tab=label;search.setText("");render();});
             root.addView(tabs);root.addView(search);root.addView(summary);
@@ -362,7 +362,19 @@ final class SmartDesk {
             popup(new AlertDialog.Builder(a).setTitle("提取结果").setView(scroll).setNegativeButton("返回",null));
         }));
     }
+    private void reviewTask(String id,Runnable refresh){
+        try{
+            query.run("readTask",new JSONObject().put("id",id).toString(),r->{
+                if(!dialog.isShowing())return;
+                if(r==null||!r.has("revision")){notifyUser("记录已变化，请刷新");return;}
+                editor(r,null,false,refresh);
+            });
+        }catch(JSONException e){notifyUser("记录标识无效");}
+    }
     private void editor(JSONObject task,Button origin,boolean isProject){
+        editor(task,origin,isProject,null);
+    }
+    private void editor(JSONObject task,Button origin,boolean isProject,Runnable refresh){
         boolean editing=task.has("revision");
         LinearLayout form=box();ScrollView scroll=new ScrollView(a);scroll.addView(form);
         String[] keys=isProject?new String[]{"name","sole_leader","goal","deliverables","risks"}:new String[]{"name","leader","deadline","collaborators","deliverable","acceptance_criteria","dependencies","risks"};
@@ -416,7 +428,7 @@ final class SmartDesk {
             query.run(isProject?"saveProject":"saveTask",row.toString(),r->{
                 if(r==null){d.dismiss();notifyUser("未确认保存，请核对任务列表后再操作");return;}
                 if(!r.optBoolean("saved")){go.setEnabled(true);if(origin!=null)origin.setEnabled(true);notifyUser(r.optString("error"));return;}
-                d.dismiss();if(origin!=null)origin.setText("已创建 · "+row.optString("name"));notifyUser("已写入本机管理库");
+                d.dismiss();if(refresh!=null)refresh.run();if(origin!=null)origin.setText("已创建 · "+row.optString("name"));notifyUser("已写入本机管理库");
                 query.run("board","",updated->{if(updated!=null && dialog.isShowing()){data=updated;tab=isProject?"项目":"待办";search.setText("");render();}});
             });
         });
