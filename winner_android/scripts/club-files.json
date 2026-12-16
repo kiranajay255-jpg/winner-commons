@@ -29,6 +29,7 @@
   "local_launcher.py",
   "mobile_pairing.py",
   "offline_workspace.py",
+  "peer_discovery.py",
   "phone_transfer.py",
   "public_proposals.py",
   "record_center.py",

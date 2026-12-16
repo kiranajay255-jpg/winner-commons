@@ -204,6 +204,14 @@ def resolve_review(token, position, use_remote, sink):
         raise
 
 
+def find_peers(token, networks, orders=False):
+    import peer_discovery
+    user = server.auth_manager.verify_token(token)
+    if not user or user.role != "社长":
+        return json.dumps({"error": "请先使用社长账号登录"})
+    return json.dumps({"peers": peer_discovery.find(wire_key, interfaces=json.loads(networks))})
+
+
 def wireless(address, receive, token, sink):
     global listener, history
     import socket
@@ -213,7 +221,8 @@ def wireless(address, receive, token, sink):
         return json.dumps({"error": "请使用社长账号登录后再同步"})
     try:
         if receive:
-            with wire.listen(address) as active:
+            import peer_discovery
+            with wire.listen(address) as active, peer_discovery.advertise(wire_key, address):
                 listener = active
                 active.settimeout(0.5)
                 sink.ready()

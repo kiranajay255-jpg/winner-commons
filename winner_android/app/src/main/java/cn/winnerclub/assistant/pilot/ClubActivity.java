@@ -214,7 +214,8 @@ public final class ClubActivity extends LocalActivity {
     private boolean syncing;
     private AlertDialog progress;
 
-    private Set<String> addresses(){
+    private Set<String> addresses(){return addresses(null);}
+    private Set<String> addresses(org.json.JSONArray networksOut){
         java.util.Set<String> addresses = new LinkedHashSet<>();
         try {
             android.net.ConnectivityManager networks = (android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
@@ -224,7 +225,10 @@ public final class ClubActivity extends LocalActivity {
                 if (caps == null || props == null || !(caps.hasTransport(1) || caps.hasTransport(3))) continue;
                 for (android.net.LinkAddress address : props.getLinkAddresses()) {
                     String ip = address.getAddress().getHostAddress();
-                    if (privateAddress(ip)) addresses.add(ip);
+                    if (privateAddress(ip)){
+                        addresses.add(ip);
+                        if(networksOut!=null) networksOut.put(new org.json.JSONArray().put(ip).put(address.getPrefixLength()));
+                    }
                 }
             }
         } catch (Exception ignored) {}
@@ -270,6 +274,37 @@ public final class ClubActivity extends LocalActivity {
                 wireMenu();
             }),2);
         }
+        Button search=action("发现附近的同库设备",()->{});
+        search.setOnClickListener(v->{
+            search.setEnabled(false);
+            search.setText("正在查找接收端…");
+            web.evaluateJavascript("localStorage.getItem('token') || ''",raw->worker.execute(()->{
+                JSONObject result;
+                try{
+                    String token=new org.json.JSONArray("["+raw+"]").getString(0);
+                    org.json.JSONArray networks=new org.json.JSONArray();
+                    addresses(networks);
+                    result=new JSONObject(engine.callAttr("find_peers",token,networks.toString()).toString());
+                }catch(Exception e){result=new JSONObject();}
+                final JSONObject response=result;
+                runOnUiThread(()->{
+                    if(isFinishing() || !menu.isShowing()) return;
+                    search.setEnabled(true);
+                    search.setText("重新发现同库设备");
+                    org.json.JSONArray peers=response.optJSONArray("peers");
+                    if(peers==null || peers.length()==0){
+                        Toast.makeText(this,response.optString("error","未发现设备，请先在对端开启接收，或改用扫码、手动地址"),Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    String[] names=new String[peers.length()];
+                    for(int i=0;i<names.length;i++)names[i]=peers.optString(i);
+                    new AlertDialog.Builder(this).setTitle("选择设备并双向同步").setItems(names,(dialog,i)->{
+                        if(privateAddress(names[i])){menu.dismiss();beginWire(names[i],false);}
+                    }).setNegativeButton("取消",null).show();
+                });
+            }));
+        });
+        content.addView(search,1);
         Button send = action("立即双向同步", () -> {
             String ip = target.getText().toString().trim();
             if (!privateAddress(ip)) { target.setError("请输入局域网 IPv4 地址"); return; }

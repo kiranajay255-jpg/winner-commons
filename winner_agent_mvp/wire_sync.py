@@ -279,8 +279,20 @@ def desktop(root, address, password, receive=True):
         config = root / "config/access_control.json"
         policy = json.loads(config.read_text(encoding="utf-8")).get("role_required", {}) if config.exists() else {}
         key = secret(password, host)
+        import peer_discovery
+        discovery_key = key
+        if address == "auto" and not receive:
+            peers = peer_discovery.find(discovery_key)
+            if not peers:
+                raise ValueError("未发现同库接收端，请检查接收窗口或改用手动地址")
+            for number, ip in enumerate(peers, 1):
+                print(number, ip)
+            selected = input("输入设备序号确认同步，回车取消  ").strip()
+            if not selected.isdigit() or not 1 <= int(selected) <= len(peers):
+                raise ValueError("已取消")
+            address = peers[int(selected)-1]
         if receive:
-            with listen(address) as listener:
+            with listen(address) as listener, peer_discovery.advertise(discovery_key, address):
                 print(f"等待同库设备连接 {address}，90 秒后关闭", flush=True)
                 sock, _ = listener.accept()
         else:

@@ -126,17 +126,19 @@ def exchange(root, action, path, password):
 def interactive():
     import lan_network
     default = Path(os.environ["LOCALAPPDATA"]) / "WinnerAssistant-Pilot-20261024"
-    print("Winner 助手 0.6  /  管理设备同步")
+    print("Winner 助手 0.22.0  /  管理设备同步")
     print("请先停止电脑主机并完成备份。仅供持有同一管理库的受信任管理员使用。")
     root = Path(input(f"主机数据目录（回车使用 {default}） ").strip().strip('"') or default).resolve()
     if not (root / "runtime.json").is_file():
         raise ValueError("请指定含 runtime.json 的主机数据目录")
-    choice = input("回车开启一次无线同步，首次导出请按 1 再回车  ").strip()
+    choice = input("回车开启接收，1 导出整库，2 自动发现同库设备  ").strip()
     if choice == "1":
         from datetime import datetime
         target = Path.cwd() / datetime.now().strftime("Winner-PC-%Y%m%d-%H%M%S.winnerphone")
         print("导出位置", target)
         return ["export", "--home", str(root), "--file", str(target)]
+    if choice == "2":
+        return ["connect", "--home", str(root), "--address", "auto"]
     if choice:
         raise ValueError("未选择同步模式")
     candidates = lan_network.candidate_addresses()
