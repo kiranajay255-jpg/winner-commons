@@ -77,7 +77,7 @@ final class SmartDesk {
             LinearLayout hero=new LinearLayout(a);
             hero.addView(reminder,new LinearLayout.LayoutParams(0,-2,1));
             Button cockpit=new Button(a);cockpit.setText("运营驾驶舱");cockpit.setTextColor(teal);
-            cockpit.setOnClickListener(v->new OperationsPanel(a,query,this::reviewTask).open());
+            cockpit.setOnClickListener(v->new OperationsPanel(a,query,this::reviewTask,(draft,refresh)->editor(draft,null,false,refresh)).open());
             hero.addView(cockpit);root.addView(hero);
             for(String label:labels)add(tabs,label,()->{tab=label;search.setText("");render();});
             root.addView(tabs);root.addView(search);root.addView(summary);

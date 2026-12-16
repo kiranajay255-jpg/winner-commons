@@ -16,6 +16,7 @@ import http.client
 
 
 daily_counts = {}
+execution = {}
 CONNECT = sqlite3.connect
 DATABASE = "file:winner_phone?mode=memory&cache=shared"
 
@@ -30,8 +31,10 @@ def connect(path, *args, **kwargs):
 
 def start(folder, password, saved):
     global db, server, transfer, base, host, policy, wire, history, wire_key
-    global listener, daily_counts
+    global listener, daily_counts, execution
     daily_counts = {}
+    execution = {}
+    pending_reviews.clear()
     root = Path(folder)
     os.chdir(root)
     sys.path.insert(0, str(root))
@@ -56,6 +59,7 @@ def start(folder, password, saved):
     if saved:
         doc = json.loads(saved)
         host, base = doc["host"], doc["base"]
+        execution = doc.get("execution", {})
         daily_counts = doc.get("daily_counts", {})
         policy = doc.get("policy", {})
         db.execute("BEGIN IMMEDIATE")
@@ -81,7 +85,7 @@ def start(folder, password, saved):
 def export_data():
     global history
     history = wire.versions(wire.rows(db), history)
-    return transfer.encode(dict(host=host, base=base, policy=policy, wire=history, daily_counts=daily_counts, tables=transfer.snapshot(db))).decode()
+    return transfer.encode(dict(host=host, base=base, policy=policy, wire=history, daily_counts=daily_counts, execution=execution, tables=transfer.snapshot(db))).decode()
 
 
 def pending_sources():
@@ -182,14 +186,20 @@ def resolve_review(token, position, use_remote, sink):
     if not user or user.role != "社长":
         raise ValueError("需社长确认")
     previous = history
+    prior_log = execution.get("reviews", [])
     db.execute("BEGIN IMMEDIATE")
     try:
         history = wire.resolve(db, history, pending_reviews[position], use_remote)
+        kind = pending_reviews[position][0].split("/")[0]
+        kind = kind if kind in ("project", "task", "competition", "member") else "记录"
+        execution["reviews"] = [[time.strftime("%Y-%m-%d %H:%M"), kind,
+                                 "采用对端" if use_remote else "保留本机"], *prior_log[:29]]
         sink.store(export_data())
         db.commit()
         pending_reviews[position] = None
     except Exception:
         history = previous
+        execution["reviews"] = prior_log
         db.rollback()
         raise
 
@@ -507,12 +517,71 @@ def operations(storage, today, period):
                 risks=risks, events=events, report="\n".join(summary))
 
 
+FLOW_SIGNALS = ("阻塞", "逾期", "待审核", "临期", "缺日期")
+
+
+def flow_rule(options):
+    days = options.get("days", 3)
+    signals = options.get("signals", list(FLOW_SIGNALS))
+    if type(days) is not int or not 0 <= days <= 30 or not isinstance(signals, list) or not signals:
+        raise ValueError("请设置 0 至 30 天，至少选一项")
+    if any(s not in FLOW_SIGNALS for s in signals):
+        raise ValueError("无效的触发条件")
+    return dict(days=days, signals=[s for s in FLOW_SIGNALS if s in signals])
+
+
+def work_queue(storage, today, settings):
+    from collections import Counter, defaultdict
+    from datetime import date, timedelta
+    rule = flow_rule(settings.get("rule", {}))
+    projects = {p["id"]: p.get("name") for p in storage.get_all("project")
+                if p.get("id") and p.get("status") != "已删除"}
+    load = defaultdict(Counter)
+    queue = []
+    for row in storage.get_all("task"):
+        if row.get("status") == "已删除" or row.get("task_status") in ("已完成", "已取消"):
+            continue
+        try:
+            delta = (date.fromisoformat(str(row.get("deadline"))[:10]) - today).days
+        except ValueError:
+            delta = None
+        flags = (row.get("task_status") == "阻塞", delta is not None and delta < 0,
+                 (row.get("circle_assignment") or {}).get("pending"),
+                 delta is not None and 0 <= delta <= rule["days"], delta is None)
+        leader = str(row.get("leader") or "").strip() or "未指定"
+        load[leader]["open"] += 1
+        load[leader]["risk"] += bool(flags[0] or flags[1])
+        tags = [s for s, hit in zip(FLOW_SIGNALS, flags) if hit and s in rule["signals"]]
+        if not tags:
+            continue
+        project = row.get("project_id")
+        name = str(row.get("name") or "未命名任务")[:100]
+        queue.append(dict(tags=tags, name=name, leader=leader, id=row.get("id") or "",
+                          deadline=str(row["deadline"])[:10] if delta is not None else "",
+                          project=projects.get(project) or "", project_id=project if project in projects else ""))
+    queue.sort(key=lambda r: (FLOW_SIGNALS.index(r["tags"][0]), r["deadline"] or "9999", r["name"]))
+    loads = sorted([[k, v["open"], v["risk"]] for k, v in load.items()], key=lambda r: (-r[1], r[0]))
+    votes = Counter(v.get("request_id") for v in storage.get_all("point_vote") if v.get("choice") == "agree")
+    requests = [[r.get("kind") or "积分申请", r.get("status") or "待核对",
+                 votes[r.get("id")], r.get("quorum", 0), str(r.get("created_at") or "")[:10]]
+                for r in storage.get_all("point_request") if r.get("status") != "已删除"]
+    requests.sort(key=lambda r: r[4], reverse=True)
+    requests.sort(key=lambda r: r[1] != "pending")
+    return dict(rule=rule, queue=queue, loads=loads, requests=requests,
+                reviews=settings.get("reviews", [])[:30], tomorrow=str(today+timedelta(days=1)))
+
+
 def desk(token, op, arg=""):
     user = server.auth_manager.verify_token(token)
     if not user or user.role != "社长":
         raise ValueError("请使用社长账号登录")
     from datetime import date
-    if op == "operations":
+    if op in ("workflow", "saveRule"):
+        if op == "saveRule":
+            execution["rule"] = flow_rule(json.loads(arg))
+        data = work_queue(server.storage, date.today(), execution)
+        data["saved"] = op == "saveRule"
+    elif op == "operations":
         data = operations(server.storage, date.today(), arg)
         record_trend(data, daily_counts)
         data["conflicts"] = sum(item is not None for item in pending_reviews)

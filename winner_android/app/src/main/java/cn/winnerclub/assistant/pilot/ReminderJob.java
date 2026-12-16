@@ -41,6 +41,25 @@ public final class ReminderJob extends JobService {
             .setPeriodic(15*60*1000L).build();
         return c.getSystemService(JobScheduler.class).schedule(job)==JobScheduler.RESULT_SUCCESS;
     }
+    static final int REVIEW=19019;
+    static final String REVIEW_CHANNEL="winner.review";
+    static boolean scheduleReview(Context c,long delay){
+        NotificationManager nm=c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(REVIEW_CHANNEL,"运营复盘",NotificationManager.IMPORTANCE_DEFAULT));
+        if(!nm.areNotificationsEnabled() || nm.getNotificationChannel(REVIEW_CHANNEL).getImportance()==0)return false;
+        JobInfo job=new JobInfo.Builder(REVIEW,new ComponentName(c,ReminderJob.class))
+            .setMinimumLatency(delay).setOverrideDeadline(delay+900000L).build();
+        return c.getSystemService(JobScheduler.class).schedule(job)==JobScheduler.RESULT_SUCCESS;
+    }
+    private void notifyReview(){
+        NotificationManager nm=getSystemService(NotificationManager.class);
+        if(!nm.areNotificationsEnabled())return;
+        PendingIntent tap=PendingIntent.getActivity(this,REVIEW,new Intent(this,LocalHubActivity.class),PendingIntent.FLAG_IMMUTABLE);
+        nm.notify(REVIEW,new Notification.Builder(this,REVIEW_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Winner 助手")
+            .setContentText("到了复盘时间，请解锁管理室查看工作流。")
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(tap).setAutoCancel(true).build());
+    }
     private boolean localNetwork(){
         ConnectivityManager cm=getSystemService(ConnectivityManager.class);
         NetworkCapabilities caps=cm.getNetworkCapabilities(cm.getActiveNetwork());
@@ -48,6 +67,10 @@ public final class ReminderJob extends JobService {
                 || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
     }
     @Override public boolean onStartJob(JobParameters params){
+        if(params.getJobId()==REVIEW){
+            try{notifyReview();}catch(SecurityException denied){/* Permission revoked after scheduling. */}
+            return false;
+        }
         if(!allowed(this) || !localNetwork())return false;
         running=new Thread(()->{
             Thread worker=Thread.currentThread();
@@ -96,6 +119,7 @@ public final class ReminderJob extends JobService {
         return true;
     }
     @Override public boolean onStopJob(JobParameters params){
+        if(params.getJobId()==REVIEW)return false;
         Thread worker=running;running=null;
         if(worker!=null)worker.interrupt();
         return false;

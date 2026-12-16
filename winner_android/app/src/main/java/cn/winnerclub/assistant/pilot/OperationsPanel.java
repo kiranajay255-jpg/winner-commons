@@ -10,6 +10,8 @@ import org.json.*;
 /** Decision dashboard, entirely behind the same session check as the president's desk. */
 final class OperationsPanel {
     interface Review { void open(String id,Runnable refresh); }
+    interface Draft { void open(JSONObject task,Runnable refresh); }
+    private final Draft draft;
     private final Review review;
     private final Activity owner;
     private final SmartDesk.Query query;
@@ -24,7 +26,8 @@ final class OperationsPanel {
     private int generation,section,offset;
     private JSONObject data,stats;
 
-    OperationsPanel(Activity owner,SmartDesk.Query query,Review review){
+    OperationsPanel(Activity owner,SmartDesk.Query query,Review review,Draft draft){
+        this.draft=draft;
         this.review=review;
         this.owner=owner;this.query=query;
         dialog=new Dialog(owner,android.R.style.Theme_Material_Light_NoActionBar);
@@ -119,6 +122,7 @@ final class OperationsPanel {
         JSONArray actions=data.optJSONArray("actions");
         JSONArray first=actions.optJSONArray(0);
         guide.addView(text(first==null?"小Win · 暂无任务提醒":"小Win · "+first.optString(0)+"  /  "+first.optString(1),16,ink,true));
+        guide.addView(button("执行中心  ·  规则与复盘  ›",()->new WorkflowPanel(owner,query,review,draft,this::load).open()));
         LinearLayout quick=new LinearLayout(owner);guide.addView(quick);
         quick.addView(button("行动 "+actions.length(),()->switchTo(9)),weight());
         quick.addView(button("项目健康",()->switchTo(7)),weight());

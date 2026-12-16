@@ -151,6 +151,76 @@ class OperationsTests(unittest.TestCase):
         self.assertEqual(len(history), 90)
         self.assertEqual(updated["trend"][-1][1:], [0]*4)
 
+    def test_flow_overlap(self):
+        data = engine.work_queue(self.store, self.day, {})
+        self.assertEqual(len(data["queue"]), 3)
+        self.assertEqual(data["queue"][0]["tags"], ["阻塞", "逾期", "待审核"])
+        self.assertEqual(data["queue"][0]["project"], "Demo")
+        self.assertEqual(data["loads"], [["未指定", 3, 1]])
+        self.assertNotIn("NEVER_EXPORT", str(data))
+
+    def test_flow_zero_window(self):
+        self.store.rows["task"].append(dict(name="today", deadline="2028-02-29"))
+        data = engine.work_queue(self.store, self.day, {"rule":dict(days=0, signals=["临期"])})
+        self.assertEqual([r["name"] for r in data["queue"]], ["today"])
+        self.assertEqual(data["tomorrow"], "2028-03-01")
+
+    def test_rule_validation(self):
+        for rule in (dict(days=-1), dict(days=31), dict(days=True), dict(signals=[]),
+                     dict(signals=["bad"]), dict(signals="逾期")):
+            with self.assertRaises(ValueError):
+                engine.flow_rule(rule)
+        self.assertEqual(engine.flow_rule(dict(days=30, signals=["逾期"]*2))["signals"], ["逾期"])
+
+    def test_rule_session(self):
+        for role in ("部长", "社长"):
+            host = SimpleNamespace(auth_manager=SimpleNamespace(verify_token=lambda _:SimpleNamespace(role=role)),
+                                   storage=self.store)
+            with patch.object(engine,"server",host,create=True), patch.object(engine,"execution",{}):
+                if role == "部长":
+                    for op in ("workflow", "saveRule"):
+                        with self.assertRaises(ValueError):
+                            engine.desk("demo", op, "{}")
+                    self.assertFalse(engine.execution)
+                else:
+                    rule = dict(days=1, signals=["待审核"])
+                    self.assertTrue(json.loads(engine.desk("demo","saveRule",json.dumps(rule)))["saved"])
+                    result = json.loads(engine.desk("demo","workflow"))
+                    self.assertEqual(result["rule"],rule)
+                    self.assertEqual(len(result["queue"]),1)
+                    self.assertFalse(result["saved"])
+
+    def test_vote_summary(self):
+        self.store.rows["point_request"] = [dict(id="q", status="approved", quorum=2),
+            dict(id="p", status="pending", quorum=3, kind="test", reason="NEVER_EXPORT")]
+        self.store.rows["point_vote"] = [dict(request_id="p", choice=choice, username="NEVER_EXPORT")
+                                         for choice in ("agree","reject","agree")]
+        data = engine.work_queue(self.store, self.day, {})
+        self.assertEqual(data["requests"][0][:4], ["test","pending",2,3])
+        self.assertNotIn("NEVER_EXPORT",str(data))
+
+    def test_review_journal(self):
+        from unittest.mock import Mock
+        principal = SimpleNamespace(role="社长")
+        host = SimpleNamespace(auth_manager=SimpleNamespace(verify_token=lambda _:principal))
+        db = Mock()
+        sink = Mock()
+        state = {"reviews":[["date","task","choice"]]*30}
+        pending = [("task/private-id",None,None,None)]
+        with patch.multiple(engine, create=True, server=host, db=db, wire=Mock(), history={},
+                            pending_reviews=pending, execution=state, export_data=lambda:"demo"):
+            sink.store.side_effect = IOError
+            with self.assertRaises(IOError):
+                engine.resolve_review("demo",0,True,sink)
+            db.rollback.assert_called_once()
+            self.assertEqual(state["reviews"][0][0],"date")
+            sink.store.side_effect = None
+            engine.resolve_review("demo",0,False,sink)
+            self.assertEqual(len(state["reviews"]),30)
+            self.assertEqual(state["reviews"][0][1:],["task","保留本机"])
+            self.assertNotIn("private-id",str(state))
+            self.assertIsNone(pending[0])
+
     def test_meeting(self):
         parsed=engine.meeting_notes("决议：核对\\n待办：整理 @Demo 截止2028-02-29\\n待办：复盘 截止2028-02-30".replace("\\n","\n"))
         self.assertEqual(len(parsed["tasks"]),2)
