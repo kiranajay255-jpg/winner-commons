@@ -230,6 +230,9 @@ def wireless(address, receive, token, sink):
         else:
             sock = wire.connect(address)
         with sock:
+            current = server.auth_manager.verify_token(token)
+            if not current or current.role != "社长":
+                return json.dumps({"error": "登录已过期，请重新登录后同步"})
             db.execute("BEGIN IMMEDIATE")
             def commit(index):
                 global history

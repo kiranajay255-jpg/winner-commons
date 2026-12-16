@@ -244,7 +244,10 @@ def exchange(sock, server, key, db, saved, policy, commit, reviews=None):
         obj = {} if kind == "forum" else json.loads(row[2])
         name = row[4] if kind == "forum" else obj.get("name") or obj.get("official_name") or obj.get("title")
         details.append(LABELS[kind] + " · " + str(name or ident)[:38] + " / " + ident[:12])
-    return {"sent": len(push), "received": len(pull), "conflicts": len(conflicts), "items": details, **({"review":[compare(k,data[k],r) for k,_,r,_ in pending]} if pending else {})}
+    from collections import Counter
+    sent, received = (Counter(k.split("/", 1)[0] for k in batch) for batch in (push, pull))
+    groups = [f"{LABELS[k]}   ↑ {sent[k]}   ↓ {received[k]}" for k in sorted(sent.keys() | received.keys())]
+    return {**({"groups": groups} if groups else {}), "sent": len(push), "received": len(pull), "conflicts": len(conflicts), "items": details, **({"review":[compare(k,data[k],r) for k,_,r,_ in pending]} if pending else {})}
 
 
 def listen(address):
@@ -263,7 +266,7 @@ def connect(address):
     return socket.create_connection((lan(address), PORT), timeout=8)
 
 
-def desktop(root, address, password):
+def desktop(root, address, password, receive=True):
     import local_launcher as launcher
     import sqlite3
     from contextlib import closing
@@ -276,9 +279,12 @@ def desktop(root, address, password):
         config = root / "config/access_control.json"
         policy = json.loads(config.read_text(encoding="utf-8")).get("role_required", {}) if config.exists() else {}
         key = secret(password, host)
-        with listen(address) as listener:
-            print(f"正在等待一台受信任的管理手机，手机填写 {address}，90 秒后关闭", flush=True)
-            sock, _ = listener.accept()
+        if receive:
+            with listen(address) as listener:
+                print(f"等待同库设备连接 {address}，90 秒后关闭", flush=True)
+                sock, _ = listener.accept()
+        else:
+            sock = connect(address)
         with sock, closing(sqlite3.connect(root / "data/winner_club.db")) as db:
             db.execute("BEGIN IMMEDIATE")
             db.execute("CREATE TABLE IF NOT EXISTS winner_wire(id INTEGER PRIMARY KEY, state TEXT NOT NULL)")
@@ -296,4 +302,4 @@ def desktop(root, address, password):
                     print("同步前加密副本", path)
                 db.execute("INSERT OR REPLACE INTO winner_wire VALUES(1,?)", (encode(index).decode(),))
                 db.commit()
-            return exchange(sock, True, key, db, saved, policy, commit, [])
+            return exchange(sock, receive, key, db, saved, policy, commit, [])

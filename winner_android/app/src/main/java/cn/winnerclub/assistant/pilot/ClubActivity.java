@@ -236,8 +236,10 @@ public final class ClubActivity extends LocalActivity {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(12), dp(20), dp(18));
         content.addView(label("无线同步", 24));
+        String scope = lastExportKey;
+        String peer = getPreferences(0).getString(scope+"peer","");
         content.addView(label("两端须持有同一管理库和口令。请先保存表单。只同步业务记录与公开论坛，同一条记录有分歧时两边都保留。", 14));
-        String last = getPreferences(0).getString(lastExportKey+"result","尚未同步");
+        String last = getPreferences(0).getString(scope+"result","尚未同步");
         content.addView(label("最近一次完成的同步  ·  "+last,14));
         long exported=getPreferences(0).getLong(lastExportKey,0);
         String backup=exported==0?"暂无导出记录":android.text.format.DateFormat.format("yyyy-MM-dd HH:mm",exported).toString();
@@ -249,11 +251,25 @@ public final class ClubActivity extends LocalActivity {
         target.setSingleLine(true);
         target.setInputType(InputType.TYPE_CLASS_PHONE);
         target.setHint("对方显示的 Wi-Fi 地址");
-        target.setText(getPreferences(0).getString(lastExportKey+"peer",""));
+        target.setText(peer);
         content.addView(target);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
         AlertDialog menu = new AlertDialog.Builder(this).setView(scroll).setNegativeButton("关闭",null).create();
+        if(privateAddress(peer)){
+            Button again = action("再次同步  ·  "+peer,()->{});
+            primary(again);
+            content.addView(again,1);
+            again.setOnClickListener(v->{
+                menu.dismiss();
+                beginWire(peer,false);
+            });
+            content.addView(action("忘记地址",()->{
+                getPreferences(0).edit().remove(scope+"peer").apply();
+                menu.dismiss();
+                wireMenu();
+            }),2);
+        }
         Button send = action("立即双向同步", () -> {
             String ip = target.getText().toString().trim();
             if (!privateAddress(ip)) { target.setError("请输入局域网 IPv4 地址"); return; }
@@ -276,6 +292,7 @@ public final class ClubActivity extends LocalActivity {
             beginWire(ip,true);
         }));
         content.addView(action("资料速览 · 项目 / 比赛 / 成员",()->{ menu.dismiss(); openRoom(null); }));
+        menu.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         menu.show();
     }
 
@@ -408,9 +425,13 @@ public final class ClubActivity extends LocalActivity {
             int conflicts = result.optInt("conflicts");
             title = conflicts == 0 ? "同步完成" : "已跳过冲突记录";
             detail = "发送 "+result.optInt("sent")+"  ·  接收 "+result.optInt("received")+"  ·  冲突 "+conflicts;
+            String scope = lastExportKey;
             SharedPreferences.Editor prefs = getPreferences(0).edit();
-            if (!receive) prefs.putString(lastExportKey+"peer",address);
-            prefs.putString(lastExportKey+"result",android.text.format.DateFormat.format("MM-dd HH:mm",System.currentTimeMillis())+"  "+detail).apply();
+            if (!receive) prefs.putString(scope+"peer",address);
+            prefs.putString(scope+"result",android.text.format.DateFormat.format("MM-dd HH:mm",System.currentTimeMillis())+"  "+detail).apply();
+            org.json.JSONArray groups = result.optJSONArray("groups");
+            if(groups!=null) for(int i=0;i<groups.length();i++) detail+="\n"+groups.optString(i);
+            if(conflicts==0 && result.optInt("sent")+result.optInt("received")==0) title="两端已一致";
             if (conflicts > 0) {
                 detail += "\n\n请核对以下记录（最多 8 条），勿直接用整库替换。论坛有冲突时整组帖子暂缓同步。";
                 org.json.JSONArray items = result.optJSONArray("items");
@@ -420,7 +441,10 @@ public final class ClubActivity extends LocalActivity {
         }
         AlertDialog.Builder summary=new AlertDialog.Builder(this).setTitle(title).setMessage(detail).setPositiveButton("完成",null);
         if(result!=null && result.has("review"))summary.setNeutralButton("逐条核对",(d,w)->review(result.optJSONArray("review"),0));
-        summary.show();
+        if(result==null || result.has("error")) summary.setNegativeButton("返回同步设置",(d,w)->wireMenu());
+        AlertDialog report=summary.create();
+        report.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        report.show();
     }
 
     private void review(org.json.JSONArray entries,int i){

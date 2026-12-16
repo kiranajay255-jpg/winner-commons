@@ -150,25 +150,26 @@ def interactive():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["export", "check", "apply", "listen"])
+    parser.add_argument("action", choices=["export", "check", "apply", "listen", "connect"])
     parser.add_argument("--home", required=True, type=Path)
     parser.add_argument("--file", type=Path)
-    parser.add_argument("--address", help="本机 Wi-Fi 私网 IPv4")
+    parser.add_argument("--address", help="listen 填本机地址，connect 填对方私网 IPv4")
     args = parser.parse_args(interactive() if len(sys.argv) == 1 else None)
-    if args.action == "listen" and not args.address:
-        parser.error("请指定 --address 本机局域网地址")
-    if args.action != "listen" and not args.file:
+    network = args.action in ("listen", "connect")
+    if network and not args.address:
+        parser.error("请指定 --address 局域网地址")
+    if not network and not args.file:
         parser.error("请指定 --file 文件")
     password = getpass("交换口令（12–64位英文和数字组合） ")
     if not 12 <= len(password) <= 64 or not password.isascii() or not password.isalnum() or password.isalpha() or password.isdigit():
         parser.error("请使用12–64位英文和数字组合")
     if args.action == "export" and password != getpass("再次确认口令 "):
         parser.error("两次口令不一致")
-    if args.action == "listen":
+    if network:
         from wire_sync import desktop
-        result = desktop(args.home.resolve(), args.address, password)
+        result = desktop(args.home.resolve(), args.address, password, receive=args.action == "listen")
         print("已发送 {sent}，已接收 {received}，冲突 {conflicts}".format(**result))
-        for item in result["items"]:
+        for item in result.get("groups", []) + result["items"]:
             print(item)
         return
     print(exchange(args.home.resolve(), args.action, args.file.resolve(), password))
