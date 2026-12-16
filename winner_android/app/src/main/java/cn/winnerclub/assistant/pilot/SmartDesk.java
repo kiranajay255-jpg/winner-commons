@@ -298,41 +298,88 @@ final class SmartDesk {
         });
     }
     private void lookup(){
-        LinearLayout box=box();EditText phrase=field("试问「本周有哪些比赛」「谁的任务逾期了」");box.addView(phrase);
-        CheckBox rank=new CheckBox(a);rank.setText("本机相似度检索 · TF-IDF");rank.setChecked(true);box.addView(rank);
-        LinearLayout presets=new LinearLayout(a);
-        add(presets,"本周比赛",()->phrase.setText("本周有哪些比赛"));
-        add(presets,"逾期任务",()->phrase.setText("哪些任务逾期了"));
-        add(presets,"阻塞任务",()->phrase.setText("哪些任务阻塞了"));box.addView(presets);
-        LinearLayout results=box();ScrollView scroll=new ScrollView(a);scroll.addView(results);box.addView(scroll);
-        AlertDialog d=popup(new AlertDialog.Builder(a).setTitle("小Win · 本机问答")
-                .setView(box).setPositiveButton("查询",null).setNegativeButton("关闭",null));
-        Button go=d.getButton(-1);
+        Dialog chat=new Dialog(a,android.R.style.Theme_Material_Light_NoActionBar);
+        chat.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        chat.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        LinearLayout root=box();root.setBackgroundColor(0xffeff6f5);
+        LinearLayout header=new LinearLayout(a);
+        add(header,"返回",chat::dismiss);
+        TextView title=label("小Win · 本机",17);title.setGravity(Gravity.CENTER);
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,2));root.addView(header);
+        ScrollView scroll=new ScrollView(a);
+        LinearLayout results=box();scroll.addView(results);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        EditText phrase=field("查资料 招新 · 明天的任务 · 第一条");
+        CheckBox rank=new CheckBox(a);rank.setText("附相似业务记录 · TF-IDF");rank.setChecked(true);
+        rank.setTextColor(ink);root.addView(rank);
+        Consumer<String> fill=s->{phrase.setText(s);phrase.setSelection(s.length());phrase.requestFocus();};
+        LinearLayout shortcuts=new LinearLayout(a);
+        add(shortcuts,"本周任务",()->fill.accept("本周任务"));
+        add(shortcuts,"查资料",()->fill.accept("查资料 "));
+        add(shortcuts,"起草任务",()->fill.accept("起草任务 明天 "));
+        root.addView(shortcuts);
+        LinearLayout input=new LinearLayout(a);input.addView(phrase,new LinearLayout.LayoutParams(0,-2,4));
+        Button go=new Button(a);go.setText("发送");go.setTextColor(teal);input.addView(go);root.addView(input);
+        final JSONObject[] context={new JSONObject()};
+        final int[] generation={0};
+        Runnable clear=()->{
+            generation[0]++;context[0]=new JSONObject();results.removeAllViews();phrase.setText("");go.setEnabled(true);
+            results.addView(label("离线助手   /   仅本次会话",19));
+            results.addView(label("问「本周任务」，再问「其中阻塞的」或「第一条谁负责」。用 @负责人 或「名称」缩小范围。\n\n输入「查资料 报名」，再问「第一条原文」。\n\n输入「起草任务 明天 整理材料 @负责人」，确认后才会写入。",16));
+        };
+        add(header,"清空",clear);clear.run();
         go.setOnClickListener(v->{
             String q=phrase.getText().toString().trim();
-            if(q.isEmpty()){phrase.setError("请输入关键词");return;}
-            go.setEnabled(false);results.removeAllViews();
-            query.run(rank.isChecked()?"rank":"search",q,r->{
-                if(!d.isShowing())return;
+            if(q.isEmpty()||q.length()>180){phrase.setError("请输入 1 至 180 个字符");return;}
+            String payload;
+            try{payload=new JSONObject().put("question",q).put("rank",rank.isChecked()).put("context",context[0]).toString();}
+            catch(JSONException bad){notifyUser("请清空后重试");return;}
+            int request=++generation[0];
+            go.setEnabled(false);phrase.setText("");
+            query.run("assistant",payload,r->{
+                if(!chat.isShowing()||generation[0]!=request)return;
                 go.setEnabled(true);
-                if(r==null){notifyUser("检索失败，请重新登录");return;}
-                JSONArray hits=r.optJSONArray("hits");
-                String answer=r.optString("answer");
-                if(!answer.isEmpty())results.addView(label(answer,16));
-                JSONArray similar=r.optJSONArray("similar");
-                if(similar!=null && similar.length()>0){
-                    results.addView(label("相似记录 · 仅作线索，未应用日期筛选",15));
-                    for(int i=0;i<similar.length();i++)results.addView(label(similar.optString(i),14));
+                if(r==null||!r.has("context")){notifyUser("查询失败，请核对登录状态");return;}
+                context[0]=r.optJSONObject("context");
+                if(results.getChildCount()==2 && results.getChildAt(0) instanceof TextView)results.removeAllViews();
+                while(results.getChildCount()>=6)results.removeViewAt(0);
+                LinearLayout turn=box();
+                GradientDrawable bg=new GradientDrawable();bg.setColor(Color.WHITE);bg.setCornerRadius(dp(15));turn.setBackground(bg);
+                LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-1,-2);layout.bottomMargin=dp(10);
+                results.addView(turn,layout);
+                TextView question=label(q,17);question.setTextColor(teal);question.setTypeface(Typeface.DEFAULT_BOLD);turn.addView(question);
+                turn.addView(label(r.optString("answer"),16));
+                JSONArray items=r.optJSONArray("items");
+                for(int i=0;i<items.length();i++){
+                    JSONObject item=items.optJSONObject(i);
+                    Button b=new Button(a);b.setText((i+1)+"   "+item.optString("title")+"  ›");b.setAllCaps(false);
+                    b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setTextColor(ink);
+                    b.setOnClickListener(x->reviewTask(item.optString("id"),()->notifyUser("已更新，请重新提问查看最新数据")));
+                    turn.addView(b);
                 }
-                if(hits.length()>0)results.addView(label("已发布知识 · 相关原文",15));
-                if(answer.isEmpty() && hits.length()==0 && (similar==null || similar.length()==0))results.addView(label("未找到可见知识。请更换关键词或确认资料已发布。",15));
+                JSONObject draft=r.optJSONObject("draft");
+                if(draft!=null){
+                    turn.addView(label(draft.optString("name")+"  /  "+draft.optString("leader","待定")+"  /  "+draft.optString("deadline","日期待补"),16));
+                    Button b=new Button(a);b.setText("核对草稿并补充字段");
+                    b.setOnClickListener(x->editor(draft,b,false));turn.addView(b);
+                }
+                JSONArray hits=r.optJSONArray("hits");
                 for(int i=0;i<hits.length();i++){
                     JSONObject h=hits.optJSONObject(i);
-                    results.addView(label(h.optString("title")+" · "+h.optString("source")+" v"+h.optString("version"),17));
-                    results.addView(label(h.optString("text"),15));
+                    TextView cite=label("["+ (i+1) +"] "+h.optString("title")+" · "+h.optString("source")+" v"+h.optString("version")+" · 第 "+h.optString("paragraph")+" 段",15);
+                    cite.setTextColor(teal);turn.addView(cite);
+                    TextView excerpt=label(h.optString("text")+(h.optBoolean("truncated")?"…":""),15);
+                    excerpt.setTextIsSelectable(true);turn.addView(excerpt);
                 }
+                JSONArray similar=r.optJSONArray("similar");
+                if(similar!=null&&similar.length()>0){
+                    turn.addView(label("相似记录 · 未应用日期筛选",14));
+                    for(int i=0;i<similar.length();i++)turn.addView(label(similar.optString(i),14));
+                }
+                scroll.post(()->scroll.scrollTo(0,turn.getTop()));
             });
         });
+        chat.setContentView(root);chat.show();
     }
     private void notes(){
         LinearLayout form=box(); EditText input=field("决议：周五复盘\n待办：整理报名表 @小王 截止2027-01-05");

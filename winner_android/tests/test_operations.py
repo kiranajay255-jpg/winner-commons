@@ -39,6 +39,72 @@ class Fixtures:
         return self.rows.get(kind, [])
 
 
+class AssistantTests(unittest.TestCase):
+    def setUp(self):
+        self.board = {"today":"2026-12-31", "待办":[
+            ["校对海报","2026-12-31","Demo","进行中"],
+            ["汇总材料","2027-01-01","Demo","阻塞"],
+            ["提交记录","2027-01-01","Other","已完成"],
+            ["已撤销","2027-01-01","Demo","已取消"],
+            ["旧任务","2026-12-15","Demo","待开始"]],
+            "recordIds":{"待办":["a","b","c","d","e"]}, "项目":[], "赛事":[], "成员":[]}
+        self.hits = [{"id":"source", "content":"原文"*400, "locator":{"paragraph":4},
+                      "asset":{"title":"资料","source_type":"制度","version":2,"internal":"NEVER_EXPORT"}}]
+
+    def ask(self, question, prior=None):
+        return engine.assistant_turn(self.board, {"question":question, "context":(prior or {}).get("context")},
+                                     lambda _:self.hits)
+
+    def test_three_turns(self):
+        week = self.ask("本周任务")
+        self.assertEqual(week["context"]["refs"], ["a","b"])
+        blocked = self.ask("其中阻塞的",week)
+        self.assertEqual(blocked["context"]["refs"], ["b"])
+        self.board["待办"][1][2] = "Changed"
+        detail = self.ask("第一条谁负责",blocked)
+        self.assertIn("Changed",detail["answer"])
+        self.board["recordIds"]["待办"][1] = "new"
+        self.assertFalse(self.ask("第一条",blocked)["items"])
+
+    def test_filters(self):
+        self.assertEqual(self.ask("明天任务 @Demo")["context"]["refs"],["b"])
+        self.assertEqual(self.ask("已完成任务")["context"]["refs"],["c"])
+        self.assertEqual(self.ask("「海报」任务")["context"]["refs"],["a"])
+        late = self.ask("逾期任务")
+        self.assertEqual(late["context"]["refs"],["e"])
+        self.assertEqual(self.ask("那明天呢",late)["context"]["refs"],["b"])
+        self.assertEqual(self.ask("今天任务",late)["context"]["refs"],["a"])
+
+    def test_citation(self):
+        result = self.ask("查资料 比赛")
+        self.assertIn("赛事",result["context"]["topic"])
+        self.assertTrue(result["hits"][0]["truncated"])
+        self.assertEqual(result["hits"][0]["paragraph"],4)
+        self.assertNotIn("NEVER_EXPORT",str(result))
+        self.assertFalse(self.ask("第一条原文",result)["hits"][0]["truncated"])
+        self.hits.clear()
+        self.assertFalse(self.ask("第一条原文",result)["hits"])
+
+    def test_task_is_draft(self):
+        result = self.ask("帮我创建任务 明天 校对文案 @Demo")
+        self.assertEqual(result["draft"], dict(name="校对文案",deadline="2027-01-01",leader="Demo"))
+        self.assertNotIn("saved",result)
+        self.assertNotIn("draft",self.ask("起草任务 一件；待办：另一件"))
+        self.assertNotIn("draft",self.ask("删除所有任务"))
+
+    def test_guard_before_sources(self):
+        host=SimpleNamespace(auth_manager=SimpleNamespace(verify_token=lambda _:SimpleNamespace(role="成员")))
+        with patch.object(engine,"server",host,create=True):
+            with self.assertRaises(ValueError):
+                engine.desk("demo","assistant","{}")
+
+    def test_bounds(self):
+        self.board["待办"]*=10
+        self.board["recordIds"]["待办"]*=10
+        self.assertEqual(len(self.ask("本周任务")["items"]),8)
+        self.assertFalse(self.ask("第一条原文")["hits"])
+
+
 class OperationsTests(unittest.TestCase):
     def setUp(self):
         self.store = Fixtures()

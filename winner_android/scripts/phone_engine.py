@@ -571,12 +571,148 @@ def work_queue(storage, today, settings):
                 reviews=settings.get("reviews", [])[:30], tomorrow=str(today+timedelta(days=1)))
 
 
+def assistant_turn(board, form, search):
+    """Ephemeral conversation. Only carry filters and references, never trust prior text as evidence."""
+    from datetime import date, timedelta
+    today = date.fromisoformat(board["today"])
+    question = str(form.get("question", "")).strip()[:180]
+    prior = form.get("context") or {}
+    result = dict(answer="", hits=[], context={}, items=[])
+    if not question:
+        raise ValueError("问题不能为空")
+    draft = re.match(r"^(?:帮我)?(?:新建任务|创建任务|起草任务|添加待办|TODO)\s*[:：]?\s*(.+)$", question, re.I)
+    if draft:
+        body = draft[1]
+        if re.search(r"[；;。]", body.rstrip("；;。")):
+            result["answer"] = "请每次只起草一个任务。"
+            return result
+        if not re.search(r"\d{4}[-/.年]", body):
+            for word, offset in (("今天", 0), ("明天", 1), ("后天", 2)):
+                if word in body:
+                    body = body.replace(word, str(today+timedelta(days=offset)), 1)
+                    break
+        parsed = meeting_notes("待办：" + body)["tasks"]
+        if len(parsed) == 1:
+            result.update(draft=parsed[0], answer="草稿尚未保存，请核对负责人、日期和验收要求。")
+        else:
+            result["answer"] = "请每次只起草一个任务，并写明任务名称。"
+        return result
+
+    reference = re.fullmatch(r"(?:查看|打开|展开)?第([1-8一二三四五六七八])(?:条|项|个)(?:的)?(负责人|谁负责|截止日期|什么时候截止|来源|详情|原文)?[？?]?", question)
+    if reference:
+        number = reference[1]
+        index = int(number)-1 if number.isdigit() else "一二三四五六七八".index(number)
+        result["answer"] = "该条目已变化或不在上次结果中，请重新查询。"
+        refs = prior.get("refs", [])[:8]
+        if index >= len(refs):
+            return result
+        key = refs[index]
+        if prior.get("kind") == "待办":
+            ids = board["recordIds"]["待办"]
+            if key in ids:
+                row = board["待办"][ids.index(key)]
+                result.update(context=prior, items=[dict(id=key, title=row[0])],
+                              answer=f"任务 · {row[0]}\n负责人 · {row[2] or '待补'}\n截止 · {row[1] or '待补'}\n状态 · {row[3]}")
+        elif prior.get("kind") == "知识":
+            for hit in search(str(prior.get("topic", ""))[:150]):
+                if hit["id"] == key:
+                    result.update(context=prior, hits=[citation(hit, 2400)], answer="已重新核对当前可见原文。")
+                    break
+        return result
+
+    follow = question.startswith(("其中", "只看", "那", "再看", "换成")) or question.endswith(("呢", "呢？"))
+    task = any(w in question for w in ("任务", "待办", "阻塞", "逾期", "超期"))
+    knowledge = question.startswith(("查资料", "查知识", "知识库"))
+    if not knowledge and (task or (follow and prior.get("kind") == "待办" and not re.search("比赛|赛事|项目|成员", question))):
+        filters = dict(prior.get("filters", {})) if follow and prior.get("kind") == "待办" else {}
+        q = question.replace("超期", "逾期").replace("卡住", "阻塞")
+        for key, choices in (("window", ("逾期", "今天", "明天", "本周", "下周", "近七天")),
+                             ("state", ("未完成", "已完成", "阻塞", "待验收", "进行中", "待开始"))):
+            selected = next((v for v in choices if v in q), "")
+            if selected:
+                filters[key] = selected
+        if "不限日期" in q:
+            filters.pop("window", None)
+        if "只看未完成" in q:
+            filters["state"] = "未完成"
+        leader = re.search(r"@([\w·-]{1,25})", q)
+        if leader:
+            filters["leader"] = leader[1]
+        elif "不限负责人" in q:
+            filters.pop("leader", None)
+        else:
+            named = [r[2] for r in board["待办"] if len(r[2]) >= 2 and r[2] in q]
+            if named:
+                filters["leader"] = max(named, key=len)
+        title = re.search(r"[「“](.+?)[」”]", q)
+        if title:
+            filters["title"] = title[1]
+        if "不限名称" in q:
+            filters.pop("title", None)
+        monday = -today.weekday()
+        windows = {"今天": (0, 0), "明天": (1, 1), "本周": (monday, monday+6),
+                   "下周": (monday+7, monday+13), "近七天": (0, 6), "逾期": (-9999999, -1)}
+        period, state = filters.get("window"), filters.get("state")
+        rows = []
+        for key, row in zip(board["recordIds"]["待办"], board["待办"]):
+            if row[3] == "已取消" or (filters.get("leader") and filters["leader"] != row[2]):
+                continue
+            if filters.get("title") and filters["title"] not in row[0]:
+                continue
+            if state and state != "未完成" and state != row[3]:
+                continue
+            if row[3] == "已完成" and (state != "已完成" or period == "逾期"):
+                continue
+            if period in windows:
+                try:
+                    days = (date.fromisoformat(row[1][:10])-today).days
+                except ValueError:
+                    continue
+                lo, hi = windows[period]
+                if not lo <= days <= hi:
+                    continue
+            rows.append((key, row))
+        context = dict(kind="待办", filters=filters, refs=[k for k, _ in rows[:8]])
+        scope = " · ".join(filter(None, [period, state or "未完成", filters.get("leader"), filters.get("title")]))
+        result.update(context=context, answer=f"待办 · {scope} · 共 {len(rows)} 项，最多列出 8 项",
+                      items=[dict(id=k, title=" / ".join(x for x in r[:4] if x)) for k, r in rows[:8]])
+        return result
+
+    topic = re.sub(r"^(查资料|查知识|知识库)[ ：:]*", "", question)
+    if follow and not knowledge and prior.get("kind") == "知识":
+        topic = (str(prior.get("base", "")) + " " + topic)[-100:]
+    topic = topic[:100]
+    expanded = topic
+    for group in (("竞赛", "比赛", "赛事"), ("报名", "申报"), ("复盘", "总结"), ("入社", "招新")):
+        if any(word in topic for word in group):
+            expanded += " " + " ".join(group)
+    hits = search(expanded)[:8] if topic else []
+    result.update(hits=[citation(h, 500) for h in hits],
+                  context=dict(kind="知识", topic=expanded, base=topic, refs=[h["id"] for h in hits]),
+                  answer="" if knowledge else local_answer(board, question))
+    if not result["answer"]:
+        result["answer"] = "找到相关资料，请核对原文。" if hits else "没有匹配的可见记录，请尝试其他关键词。"
+    if form.get("rank") and not knowledge:
+        result["similar"] = ranked_rows(board, question)
+    return result
+
+
+def citation(hit, limit):
+    asset = hit["asset"]
+    return dict(title=asset.get("title"), source=asset.get("source_type") or "知识库",
+                version=asset.get("version", 1), paragraph=(hit.get("locator") or {}).get("paragraph", "未知"),
+                text=hit["content"][:limit], truncated=len(hit["content"]) > limit)
+
+
 def desk(token, op, arg=""):
     user = server.auth_manager.verify_token(token)
     if not user or user.role != "社长":
         raise ValueError("请使用社长账号登录")
     from datetime import date
-    if op in ("workflow", "saveRule"):
+    if op == "assistant":
+        board = json.loads(desk(token, "board"))
+        data = assistant_turn(board, json.loads(arg), lambda q: server.knowledge_service.search(q, 8, user=user))
+    elif op in ("workflow", "saveRule"):
         if op == "saveRule":
             execution["rule"] = flow_rule(json.loads(arg))
         data = work_queue(server.storage, date.today(), execution)

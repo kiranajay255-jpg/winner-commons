@@ -238,7 +238,13 @@ public final class ClubActivity extends LocalActivity {
         content.addView(label("无线同步", 24));
         content.addView(label("两端须持有同一管理库和口令。请先保存表单。只同步业务记录与公开论坛，同一条记录有分歧时两边都保留。", 14));
         String last = getPreferences(0).getString(lastExportKey+"result","尚未同步");
-        content.addView(label(last,14));
+        content.addView(label("最近一次完成的同步  ·  "+last,14));
+        long exported=getPreferences(0).getLong(lastExportKey,0);
+        String backup=exported==0?"暂无导出记录":android.text.format.DateFormat.format("yyyy-MM-dd HH:mm",exported).toString();
+        content.addView(label("当前库  ·  "+("pcExport".equals(lastExportKey)?"电脑同步库":"手机独立库")
+                +"\n上次导出  ·  "+backup+"\n同步前副本  ·  "+(vault.hasBackup()?"可在解锁页导出":"暂无"),14));
+        if(System.currentTimeMillis()-exported>=604800000L)
+            content.addView(label("建议先返回主界面导出加密包，并核对保存位置。",14));
         EditText target = new EditText(this);
         target.setSingleLine(true);
         target.setInputType(InputType.TYPE_CLASS_PHONE);

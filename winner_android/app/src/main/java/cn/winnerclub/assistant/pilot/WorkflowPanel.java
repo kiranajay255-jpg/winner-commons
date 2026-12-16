@@ -100,6 +100,11 @@ final class WorkflowPanel {
             "待审优先。票数为同意票与门槛，执行状态以治理模块为准。请回原流程投票。",
             "仅记录本机确认过的无线冲突选择，最近 30 条。"};
         line(body,tips[tab],false);
+        if(tab==0){
+            LinearLayout repeat=new LinearLayout(a);body.addView(repeat);
+            button(repeat,"起草每周例会",()->routine(false));
+            button(repeat,"起草月末复盘",()->routine(true));
+        }
         if(shown.length()==0)line(body,"当前没有匹配记录",true);
         if(offset>0)buttonRow("上一页",()->{offset-=20;render();});
         for(int i=offset;i<Math.min(offset+20,shown.length());i++){
@@ -120,6 +125,18 @@ final class WorkflowPanel {
             }
         }
         if(offset+20<shown.length())buttonRow("下一页",()->{offset+=20;render();});
+    }
+    private void routine(boolean monthly){
+        try{
+            java.time.LocalDate day=java.time.LocalDate.parse(data.getString("tomorrow"));
+            day=monthly?day.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth()):
+                day.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.FRIDAY));
+            JSONObject task=new JSONObject().put("name",(monthly?"月末复盘":"周例会")+" · "+day)
+                .put("deadline",day.toString()).put("deliverable",monthly?"月度交付清单与改进计划":"会议纪要和下周行动清单")
+                .put("acceptance_criteria","逐项核对负责人、交付物和截止日")
+                .put("dependencies","各负责人提交进展").put("risks","未确认的进度需单独标记");
+            draft.open(task,this::changed);
+        }catch(Exception invalid){toast("日期不可用，请刷新");}
     }
     private void buttonRow(String name,Runnable action){
         LinearLayout row=new LinearLayout(a);body.addView(row);button(row,name,action);
@@ -147,6 +164,11 @@ final class WorkflowPanel {
         });
     }
     private void toast(String message){Toast.makeText(a,message,Toast.LENGTH_LONG).show();}
+    private void preset(CheckBox[] boxes,EditText days,int window,int... enabled){
+        for(CheckBox b:boxes)b.setChecked(false);
+        for(int i:enabled)boxes[i].setChecked(true);
+        days.setText(Integer.toString(window));
+    }
     private void rules(){
         if(data==null)return;
         JSONObject current=data.optJSONObject("rule");
@@ -157,6 +179,11 @@ final class WorkflowPanel {
         }
         EditText days=new EditText(a);days.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         days.setText(current.optString("days"));line(box,"提前天数（0 至 30）",false);box.addView(days);
+        LinearLayout presets=new LinearLayout(a);
+        button(presets,"救急",()->preset(choices,days,0,0,1));
+        button(presets,"验收",()->preset(choices,days,3,2,3));
+        button(presets,"周巡检",()->preset(choices,days,7,0,1,2,3,4));
+        box.addView(presets,0);
         ScrollView s=new ScrollView(a);s.addView(box);
         AlertDialog d=new AlertDialog.Builder(a).setTitle("本机工作流 · 任一条件命中").setView(s)
             .setPositiveButton("保存并执行",null).setNegativeButton("取消",null).create();
