@@ -58,6 +58,8 @@ public final class ClubActivity extends LocalActivity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (android.os.Build.VERSION.SDK_INT >= 28) WebView.setDataDirectorySuffix("winner_club");
+        classic=getIntent().getBooleanExtra("classic",false);
+        destination=getIntent().getStringExtra("destination");
         renderLock(getPreferences(0).getBoolean("lastPc",false));
     }
 
@@ -623,6 +625,7 @@ public final class ClubActivity extends LocalActivity {
         bar.setPadding(dp(4),dp(4),dp(4),dp(4));
         bar.setBackgroundColor(0xfff3f8f7);
         bar.addView(action("锁定",this::finish),new LinearLayout.LayoutParams(0,-2,0.8f));
+        if(classic){
         bar.addView(action("协作室",this::roomOptions),new LinearLayout.LayoutParams(0,-2,1.1f));
         Button sync = action("无线同步",this::wireMenu);
         primary(sync);
@@ -633,6 +636,14 @@ public final class ClubActivity extends LocalActivity {
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream")
                     .putExtra(Intent.EXTRA_TITLE, "Winner-"+System.currentTimeMillis()+".winnerphone"),72);
         }),new LinearLayout.LayoutParams(0,-2,0.8f));
+        }else{
+            bar.addView(action("查找功能",()->{
+                if(prepared)web.evaluateJavascript("window.mobileDesk.select(-1)",null);
+                else Toast.makeText(this,"登录后可查找管理功能",Toast.LENGTH_SHORT).show();
+            }),new LinearLayout.LayoutParams(0,-2,1.35f));
+            bar.addView(action("同步",this::wireMenu),new LinearLayout.LayoutParams(0,-2,0.9f));
+            bar.addView(action("更多",this::clubTools),new LinearLayout.LayoutParams(0,-2,0.9f));
+        }
         web = new WebView(this);
         WebSettings settings = web.getSettings();
         settings.setAllowFileAccess(false);
@@ -654,6 +665,7 @@ public final class ClubActivity extends LocalActivity {
         dock.setVisibility(View.GONE);
         dock.setBackgroundColor(Color.WHITE);
         dock.setPadding(dp(4),dp(3),dp(4),dp(3));
+        if(classic){
         String[] titles = {"总览","项目","比赛","待办","论坛"};
         for (int i=0;i<titles.length;i++) {
             final String route = routes[i];
@@ -661,19 +673,80 @@ public final class ClubActivity extends LocalActivity {
             dock.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
         }
         dock.addView(action("智能台",this::desk),new LinearLayout.LayoutParams(0,-2,1.2f));
+        }else{
+            for(int index=0;index<HomeIndex.TABS.length;index++){
+                final int slot=index;
+                Button button=action(HomeIndex.TABS[index],()->web.evaluateJavascript("window.mobileDesk.select("+slot+")",null));
+                button.setMinHeight(dp(50));
+                dock.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+            }
+        }
         box.addView(dock);
         setContentView(box);
         web.loadUrl(ORIGIN + "/");
         if (autoCheck) checkSources(true);
     }
 
+    private boolean classic,prepared;
+    private String destination;
     private LinearLayout dock;
+    private void clubTools(){
+        String[] options={"小 Win · 智能台","协作室与资料速览","查赛事","导出加密整库","可信设备"};
+        new AlertDialog.Builder(this).setTitle("管理工具").setItems(options,(d,i)->{
+            switch(i){
+                case 0:desk();break;
+                case 1:roomOptions();break;
+                case 2:checkSources(false);break;
+                case 3:
+                    picking=true;
+                    startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream")
+                        .putExtra(Intent.EXTRA_TITLE,"Winner-"+System.currentTimeMillis()+".winnerphone"),72);break;
+                case 4:trustCenter("list","","");break;
+            }
+        }).setNegativeButton("关闭",null).show();
+    }
+    private void prepareDesk(){
+        prepared=true;
+        String key=destination==null?"":destination;
+        destination=null;
+        String route=Arrays.asList("projects","competitions","todos","community","governance").contains(key)?key:"";
+        web.evaluateJavascript("window.mobileDesk.init("+JSONObject.quote(route)+")",value->{
+            if(isFinishing() || web==null)return;
+            switch(key){
+                case "wire":wireMenu();break;
+                case "trust":trustCenter("list","","");break;
+                case "smart":desk();break;
+            }
+        });
+    }
+    @Override public void onBackPressed(){
+        if(web==null||classic||!prepared){super.onBackPressed();return;}
+        web.evaluateJavascript("window.mobileDesk.back()",handled->{
+            if(!"true".equals(handled)&&!isFinishing())finish();
+        });
+    }
     private final String[] routes = {"dashboard","projects","competitions","todos","community"};
     private final class Bridge {
         @JavascriptInterface public void navigation(String page) {
             runOnUiThread(() -> {
                 if (web == null || dock == null) return;
                 dock.setVisibility(page.isEmpty() ? View.GONE : View.VISIBLE);
+                if(!classic){
+                    if(page.isEmpty()){prepared=false;return;}
+                    if(!prepared)prepareDesk();
+                    int slot=page.startsWith("hub")?-1:3;
+                    for(int i=0;i<4;i++){
+                        String group=new String[]{"dashboard todos updates notifications analytics reports decisions","projects community competitions tasks members mentors v151","learning knowledge ai offline","governance points records audit backup"}[i];
+                        if((" "+group+" ").contains(" "+page+" ")||page.equals("hub"+i))slot=i;
+                    }
+                    for(int i=0;i<4;i++){
+                        Button b=(Button)dock.getChildAt(i);
+                        b.setSelected(i==slot);
+                        b.setTextColor(i==slot?0xff006b57:0xff52666d);
+                        b.setTypeface(android.graphics.Typeface.DEFAULT,i==slot?1:0);
+                    }
+                    return;
+                }
                 for (int i=0;i<routes.length;i++) {
                     Button button = (Button)dock.getChildAt(i);
                     if (routes[i].equals(page)) primary(button);

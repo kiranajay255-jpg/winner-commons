@@ -42,7 +42,9 @@ final class PersonalDesk {
         b.setOnClickListener(v->run.run());return b;
     }
     private void message(String text){Toast.makeText(owner,text,Toast.LENGTH_LONG).show();}
-    void open(){
+    void open(){open("");}
+    void open(String destination){
+        dialog.setOnDismissListener(d->owner.updatePlans());
         ScrollView scroll=new ScrollView(owner);scroll.addView(root);
         root.setPadding(dp(14),dp(12),dp(14),dp(18));root.setBackgroundColor(dark?0xff11272b:0xfff1f6f4);
         LinearLayout bar=new LinearLayout(owner);
@@ -79,6 +81,12 @@ final class PersonalDesk {
         }catch(Exception e){root.addView(text("计划暂不可读，已保留原内容",15,0xff993a35));}
         root.addView(text("群任务  /  需主机在线",17,teal));
         dialog.setContentView(scroll);dialog.show();
+        if(rows!=null)switch(destination){
+            case "week":timeline();break;
+            case "gantt":gantt(LocalDate.now());break;
+            case "report":report();break;
+            case "add":edit(-1);break;
+        }
         try{
             JSONObject all=CirclePanel.memberships(owner);
             if(all.length()==0)root.addView(text("从工作台加入固定群后，可在这里看到分派给本设备的任务。",15,0xff465a60));
