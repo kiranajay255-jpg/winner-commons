@@ -105,7 +105,12 @@ public final class LocalHubActivity extends LocalActivity {
             list.removeAllViews();
             if(search){
                 for(String[] e:HomeIndex.ITEMS)if(!e[0].equals("all") && HomeIndex.matches(e,query.getText().toString()))append(list,e[0],dialog::dismiss);
-                if(list.getChildCount()==0)list.addView(line("club","在管理库内查找","请先解锁，登录后按权限搜索",()->{dialog.dismiss();route("club");}));
+                String term=query.getText().toString().trim();
+                if(!term.isEmpty())list.addView(line("club","在管理库内查找","登录后继续搜索功能和快捷操作",()->{
+                    dialog.dismiss();
+                    startActivity(new Intent(this,ClubActivity.class).putExtra("deskDark",dark)
+                            .putExtra("lookup",term.substring(0,Math.min(128,term.length()))));
+                }));
             }else for(String k:keys)append(list,k,dialog::dismiss);
             pane.scrollTo(0,0);
         };
@@ -149,7 +154,7 @@ public final class LocalHubActivity extends LocalActivity {
             case "classic":layoutToggle();break;
             case "club":launch(ClubActivity.class);break;
             case "wire":case "trust":case "smart":case "projects":case "competitions":case "community":case "governance":case "todos":
-                startActivity(new Intent(this,ClubActivity.class).putExtra("destination",key));break;
+                startActivity(new Intent(this,ClubActivity.class).putExtra("deskDark",dark).putExtra("destination",key));break;
         }
     }
     private void focusCard(){
@@ -278,7 +283,7 @@ public final class LocalHubActivity extends LocalActivity {
             final int pos=i;
             LinearLayout item=new LinearLayout(this);item.setOrientation(1);item.setGravity(Gravity.CENTER);
             item.setPadding(0,dp(6),0,dp(5));
-            item.setSelected(tab==i);item.setFocusable(true);item.setOnClickListener(v->page(pos));
+            item.setSelected(tab==i);item.setFocusable(true);item.setOnClickListener(v->{if(pos!=tab)v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);page(pos);});
             int color=tab==i?0xff086e64:0xff52666d;
             if(tab==i){GradientDrawable pill=new GradientDrawable();pill.setColor(dark?0xff255450:0xffdcf3eb);pill.setCornerRadius(dp(18));item.setBackground(pill);}
             item.addView(new NavIcon(this,i,dark?(tab==i?0xff72f4cb:0xffabc4c4):color),new LinearLayout.LayoutParams(dp(24),dp(24)));
@@ -355,7 +360,7 @@ public final class LocalHubActivity extends LocalActivity {
     }
     private void launch(Class<?> page){
         Intent intent=new Intent(this,page);
-        if(page==ClubActivity.class)intent.putExtra("classic",classic);
+        if(page==ClubActivity.class)intent.putExtra("deskDark",dark).putExtra("classic",classic);
         startActivity(intent);
     }
     private void quick(LinearLayout row,String name,Runnable action){

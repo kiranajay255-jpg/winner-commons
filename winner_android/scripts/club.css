@@ -50,3 +50,35 @@ body { background:#f1f5f4!important; color:#132f39; }
 .hub-picker article button {display:block;border-bottom:1px solid #e8efed;color:#173638;width:100%;padding:15px 18px;text-align:left;font-size:16px}
 .hub-picker article button:after {content:'›';float:right;color:#087964}
 .hub-picker article button:active {background:#def3eb}
+
+/* Android compact layout. Original controls and their handlers stay in place. */
+.hub-modern .page.active{min-width:0;overflow-wrap:anywhere}
+.hub-modern .page .card{border:1px solid #e0ebe8!important;border-radius:20px!important;box-shadow:0 3px 12px #093c3808!important}
+.hub-modern .record-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.hub-modern .record-tools button{font:inherit;min-height:46px;padding:10px 16px;border:0;border-radius:16px;background:#dff2ec;color:#086557;font-weight:600}
+.hub-modern .record-tools button:first-child{background:#086557;color:white}
+.hub-modern .record-tools button:disabled{opacity:.55}
+.hub-modern .record-tools p{flex-basis:100%;margin:0;padding:14px;background:#eff9f6;border-left:3px solid #328572;color:#184b47;line-height:1.6}
+.hub-modern .btn,.hub-modern .v2-project-actions button{min-height:44px;white-space:normal;max-width:100%;border-radius:12px}
+.hub-modern .v2-project-actions,.hub-modern .card-header{flex-wrap:wrap;gap:6px}
+.hub-modern .v2-project-card,.hub-modern #mentorGrid>.card{cursor:pointer;overflow-wrap:anywhere;min-width:0}
+.hub-modern .hub-picker article button{overflow-wrap:anywhere}
+.hub-modern :focus-visible{outline:3px solid #159480;outline-offset:2px}
+.hub-modern .container{max-width:1180px;margin-inline:auto}
+@media(prefers-reduced-motion:no-preference){
+ .hub-modern .hub-picker:not([hidden]),.hub-modern .page.active{animation:arrive25 .16s ease-out}
+ @keyframes arrive25{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:none}}
+}
+@media(max-width:720px){
+ .hub-modern .page :is(.card-header,.v2-page-head,.v2-module-bar){flex-wrap:wrap;gap:8px}
+ .hub-modern #mentorGrid{grid-template-columns:minmax(0,1fr)!important}
+ .hub-modern .page .form-group{flex:1 1 100%;min-width:0!important}
+ .hub-modern :is(#page-members,#page-competitions,#page-decisions,#page-tasks,#page-projects) table:has(>tbody:is(#membersTable,#competitionsTable,#decisionsTable,#tasksTable,#projectsTable)){display:block;min-width:0!important;width:100%!important}
+ .hub-modern table:has(>tbody:is(#membersTable,#competitionsTable,#decisionsTable,#tasksTable,#projectsTable))>thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+ .hub-modern :is(#membersTable,#competitionsTable,#decisionsTable,#tasksTable,#projectsTable){display:block}
+ .hub-modern :is(#membersTable,#competitionsTable,#decisionsTable,#tasksTable,#projectsTable)>tr:not([hidden]){display:block;margin:10px 0;border-radius:16px;background:#f3f8f7;padding:12px;cursor:pointer}
+ .hub-modern tbody>tr>td[data-caption]:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px;border:none;padding:6px 0;text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0}
+ .hub-modern td[data-caption]:before{content:attr(data-caption);color:#4b6766;font-size:14px;min-width:5em}
+ .hub-modern tr>td[data-caption]:first-child{font-size:18px;font-weight:650;color:#103e3b}
+ .hub-modern tr>td[data-caption]:last-child{border-top:1px solid #dce9e6;margin-top:6px;padding-top:10px}
+}

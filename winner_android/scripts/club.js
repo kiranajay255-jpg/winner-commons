@@ -116,7 +116,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(remember&&current&&current!==route){history.push([current,window.scrollY]);if(history.length>16)history.shift();}
     close();node.click();window.scrollTo(0,0);
   }
-  function select(index){
+  function select(index,term=""){
     if(main.style.display==='none'||document.querySelector('.modal.active'))return;
     const search=index===-1;
     shown=true;
@@ -126,7 +126,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     heading.textContent=search?'全部功能':names[index];
     back.textContent='返回';back.onclick=close;header.append(heading,back);pane.append(header);
     const input=document.createElement('input'),list=document.createElement('article');
-    if(search){input.type='search';input.placeholder='搜索功能或旧名称';input.setAttribute('aria-label','搜索管理功能');pane.append(input);}
+    if(search){input.value=term;input.type='search';input.placeholder='搜索功能、旧名称或当前页记录';input.setAttribute('aria-label','搜索管理功能');pane.append(input);}
     pane.append(list);
     const draw=()=>{
       const normalize=s=>s.toLowerCase().replace(/\s+/g,'');
@@ -141,14 +141,144 @@ document.addEventListener('DOMContentLoaded',()=>{
         b.textContent=node.textContent.trim();
         b.dataset.route=route;b.onclick=()=>open(route);list.append(b);
       }
+      if(search)appendMatches(list,input.value,normalize);
       if(!list.children.length)list.textContent='没有匹配的可用功能';
     };
     input.oninput=draw;draw();pane.scrollTop=0;
   }
+  // Read only what is already rendered for the active account. Never cache record values.
+  const sources={
+    projects:['项目','#projectsTable tr','先核对负责人和进度，再安排下一次检查。'],
+    competitions:['比赛','#competitionsTable tr','先核对报名时间和官方通知，再分派材料。'],
+    members:['成员','#membersTable tr','检查部门和角色。岗位调整前先核对交接。'],
+    mentors:['导师','#mentorGrid > .card','联系前核对来源与最近核查时间。'],
+    tasks:['任务','#tasksTable tr','确认负责人和截止时间后再更新进度。'],
+    decisions:['决策','#decisionsTable tr','先核对参与人和截止时间，再查看处理结果。']
+  };
+  const activePage=()=>main.querySelector('.page.active');
+  const routeNow=()=>activePage()?.id.slice(5);
+  const usable=n=>n&&n.isConnected&&!n.closest('[hidden]')&&n.getClientRects().length&&getComputedStyle(n).visibility==='visible';
+  const permitted=()=>main.classList.contains('hub-modern')&&main.style.display!=='none'&&
+    !document.querySelector('.modal.active')&&visible().some(n=>key(n)===routeNow());
+  function records(){
+    const route=routeNow(),spec=sources[route],page=activePage();
+    if(!spec||!permitted())return [];
+    if(route==='projects'&&page.querySelector('#projectsTable')&&!page.querySelector('#projectsTable tr td:nth-child(2)'))return [];
+    const selector=route==='projects'&&page.querySelector('.v2-project-card')?'.v2-project-card':spec[1];
+    return Array.from(page.querySelectorAll(selector)).filter(n=>usable(n)&&(!n.cells||n.cells.length>1));
+  }
+  function describe(n){
+    const route=routeNow(),[kind,,hint]=sources[route];
+    let title,fields,tip=hint;
+    const value=node=>node?.innerText.trim()||'未填写';
+    if(n.matches('.v2-project-card')){
+      title=value(n.querySelector('h4'));
+      fields=[['负责人',n.dataset.owner||'待分配'],['项目状态',n.dataset.status||'待确认'],
+        ['推进进度',(n.dataset.progress||'0')+'%'],['风险灯',{red:'红',yellow:'黄',green:'绿'}[n.dataset.light]||'待核对']];
+    }else if(n.matches('.card')){
+      title=value(n.querySelector('h3'));
+      fields=Array.from(n.querySelectorAll('p')).filter(usable).map((p,i)=>[['职务与机构','简介','指导方向','联系方式'][i]||'资料',value(p)]);
+    }else{
+      const heads=n.closest('table').querySelectorAll('thead th');
+      fields=Array.from(n.cells).flatMap((cell,i)=>{
+        const label=heads[i]?.textContent.trim()||'信息 '+(i+1);
+        return !usable(cell)||/操作|管理操作/.test(label)||cell.querySelector('button,input,select')?[]:[[label,value(cell)]];
+      });
+      title=fields[route==='members'&&fields.length>1?1:0]?.[1]||kind;
+    }
+    const summary=fields.map(pair=>pair[1]).join(' ');
+    if(route==='projects'&&/待补充|待分配/.test(summary))tip='尚缺负责人。建议先确认一位负责人，再排期。';
+    else if(/已逾期|紧急|临期/.test(summary))tip='这条记录有时间预警，建议优先核实截止时间和办理状态。';
+    return {title,fields,kind,tip};
+  }
+  let focusRow=null;
+  function preview(node){
+    if(!records().includes(node))return;
+    close();focusRow=node;WinnerLocal.previewRecord();
+  }
+  function read(step){
+    const rows=records(),from=rows.indexOf(focusRow),index=from+step;
+    if(from<0||!rows[index]||![-1,0,1].includes(step))return null;
+    focusRow=rows[index];
+    return {...describe(focusRow),index,count:rows.length};
+  }
+  const createSelector=['Project','Competition','Mentor','Task','Ticket','Decision'].map(s=>'button[onclick="showCreate'+s+'Modal()"]').concat('#addMemberButton').join(',');
+  const creates=()=>permitted()?Array.from(activePage().querySelectorAll(createSelector)).filter(b=>usable(b)&&!b.disabled&&(b.id!=='addMemberButton'||currentUser?.role==='社长')):[];
+  function command(label,run){
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=run;return b;
+  }
+  function refreshTools(){
+    if(focusRow&&(!focusRow.isConnected||!permitted()||!usable(focusRow)||!activePage()?.contains(focusRow))){
+      focusRow=null;WinnerLocal.closeRecord();
+    }
+    const page=activePage(),spec=sources[routeNow()];
+    if(!spec||!permitted())return;
+    let tools=page.querySelector('.record-tools');
+    if(!tools){
+      tools=document.createElement('div');tools.className='record-tools';page.prepend(tools);
+      const hint=document.createElement('p');hint.hidden=true;hint.textContent=spec[2];
+      const advice=command('小 Win 提示',()=>{hint.hidden=!hint.hidden;advice.setAttribute('aria-expanded',String(!hint.hidden));});
+      tools.append(command('浏览详情',()=>preview(records()[0])),advice,hint);
+    }
+    const first=tools.firstElementChild,rows=records();
+    first.disabled=!rows.length;
+    const text='浏览'+spec[0]+' · '+rows.length;
+    if(first.textContent!==text)first.textContent=text;
+    for(const tr of page.querySelectorAll('tbody tr')){
+      const heads=tr.closest('table').querySelectorAll('thead th');
+      Array.from(tr.cells).forEach((td,i)=>{if(heads[i]&&tr.cells.length>1&&td.dataset.caption!==heads[i].textContent.trim())td.dataset.caption=heads[i].textContent.trim();});
+    }
+  }
+  let queued=false;
+  function schedule(){
+    if(queued)return;
+    queued=true;requestAnimationFrame(()=>{queued=false;refreshTools();});
+  }
+  const changes=new MutationObserver(schedule);
+  main.addEventListener('click',e=>{
+    if(!permitted()||e.target.closest('a,button,input,select,textarea,label,[onclick],[contenteditable]')||window.getSelection()?.toString())return;
+    const row=e.target.closest('tbody tr,.v2-project-card,#mentorGrid > .card');
+    if(row)preview(row);
+  });
+  function appendMatches(list,query,normalize){
+    const shortcuts=[
+      ['projects','Project','新建项目','项目'],['competitions','Competition','添加比赛','赛事'],
+      ['mentors','Mentor','新增导师'],['tasks','Task','新建任务']
+    ];
+    for(const [route,type,label,domain] of shortcuts){
+      if(route===routeNow()||!normalize(label).includes(normalize(query)))continue;
+      const button=main.querySelector('#page-'+route+' button[onclick="showCreate'+type+'Modal()"]');
+      const canOpen=()=>button&&button.style.display!=='none'&&!button.disabled&&
+        visible().some(n=>key(n)===route)&&(!button.dataset.minRole||hasRole(button.dataset.minRole))&&
+        (!domain||(typeof canManageDomain==='function'&&canManageDomain(domain)));
+      if(!canOpen())continue;
+      list.append(command('＋ '+label,()=>{
+        if(!canOpen())return;
+        open(route);
+        if(routeNow()===route&&creates().includes(button))button.click();
+      }));
+    }
+    for(const button of creates()){
+      if(!normalize(button.textContent).includes(normalize(query)))continue;
+      list.append(command('＋ '+button.textContent.trim(),()=>{
+        if(creates().includes(button)){close();button.click();}
+      }));
+    }
+    if(!query.trim())return;
+    for(const row of records()){
+      const item=describe(row);
+      if(normalize([item.title,...item.fields.flat()].join(' ')).includes(normalize(query)))
+        list.append(command(item.kind+' · '+item.title,()=>preview(row)));
+    }
+  }
   window.mobileDesk={
-    init(route){
+    read,
+    init(route,term){
       main.classList.add('hub-modern');
+      changes.observe(main,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','style']});
+      schedule();
       if(route)open(route);
+      if(term)select(-1,term);
     },
     select,
     back(){
@@ -161,5 +291,5 @@ document.addEventListener('DOMContentLoaded',()=>{
       return false;
     }
   };
-  new MutationObserver(()=>{if(main.style.display==='none'){shown=false;history.length=0;close();}}).observe(main,{attributes:true,attributeFilter:['style']});
+  new MutationObserver(()=>{if(main.style.display==='none'){shown=false;history.length=0;changes.disconnect();focusRow=null;WinnerLocal.closeRecord?.();close();}}).observe(main,{attributes:true,attributeFilter:['style']});
 });

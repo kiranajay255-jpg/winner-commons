@@ -710,7 +710,9 @@ public final class ClubActivity extends LocalActivity {
         String key=destination==null?"":destination;
         destination=null;
         String route=Arrays.asList("projects","competitions","todos","community","governance").contains(key)?key:"";
-        web.evaluateJavascript("window.mobileDesk.init("+JSONObject.quote(route)+")",value->{
+        String lookup=getIntent().getStringExtra("lookup");
+        getIntent().removeExtra("lookup");
+        web.evaluateJavascript("window.mobileDesk.init("+JSONObject.quote(route)+","+JSONObject.quote(lookup==null?"":lookup)+")",value->{
             if(isFinishing() || web==null)return;
             switch(key){
                 case "wire":wireMenu();break;
@@ -726,13 +728,42 @@ public final class ClubActivity extends LocalActivity {
         });
     }
     private final String[] routes = {"dashboard","projects","competitions","todos","community"};
+    @Override public void onConfigurationChanged(android.content.res.Configuration config){
+        super.onConfigurationChanged(config);
+        if(sheet!=null)sheet.resize();
+    }
+    private RecordSheet sheet;
+    private int sheetRequest;
+    private void clearSheet(){
+        sheetRequest++;
+        if(sheet!=null){sheet.dismiss();sheet=null;}
+    }
+    private void readRecord(int delta){
+        if(web==null||classic||!prepared||isFinishing()||isDestroyed())return;
+        int request=++sheetRequest;
+        web.evaluateJavascript("window.mobileDesk.read("+delta+")",raw->{
+            if(request!=sheetRequest||web==null||isFinishing()||isDestroyed())return;
+            try{
+                JSONObject record=new JSONObject(raw);
+                if(sheet==null){
+                    sheet=new RecordSheet(this,getIntent().getBooleanExtra("deskDark",false),this::readRecord);
+                    sheet.setOnDismissListener(dialog->{if(dialog==sheet){sheet=null;sheetRequest++;}});
+                }
+                sheet.render(record);
+                if(!sheet.isShowing())sheet.show();
+            }catch(Exception invalid){clearSheet();}
+        });
+    }
+
     private final class Bridge {
+        @JavascriptInterface public void previewRecord(){runOnUiThread(()->readRecord(0));}
+        @JavascriptInterface public void closeRecord(){runOnUiThread(ClubActivity.this::clearSheet);}
         @JavascriptInterface public void navigation(String page) {
             runOnUiThread(() -> {
                 if (web == null || dock == null) return;
                 dock.setVisibility(page.isEmpty() ? View.GONE : View.VISIBLE);
                 if(!classic){
-                    if(page.isEmpty()){prepared=false;return;}
+                    if(page.isEmpty()){clearSheet();prepared=false;return;}
                     if(!prepared)prepareDesk();
                     int slot=page.startsWith("hub")?-1:3;
                     for(int i=0;i<4;i++){
@@ -868,6 +899,7 @@ public final class ClubActivity extends LocalActivity {
     }
 
     @Override protected void onDestroy() {
+        clearSheet();
         if (progress != null) progress.dismiss();
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();
