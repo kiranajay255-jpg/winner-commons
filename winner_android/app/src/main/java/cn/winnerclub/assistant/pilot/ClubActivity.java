@@ -305,6 +305,7 @@ public final class ClubActivity extends LocalActivity {
             }));
         });
         content.addView(search,1);
+        content.addView(action("可信设备  ·  首次配对与管理",()->{menu.dismiss();trustCenter("list","","");}),1);
         Button send = action("立即双向同步", () -> {
             String ip = target.getText().toString().trim();
             if (!privateAddress(ip)) { target.setError("请输入局域网 IPv4 地址"); return; }
@@ -395,19 +396,100 @@ public final class ClubActivity extends LocalActivity {
         catch (Exception e) { return false; }
     }
 
+    private void trustCenter(String operation,String peer,String name){
+        if(syncing || failed || web==null)return;
+        web.evaluateJavascript("localStorage.getItem('token') || ''",raw->worker.execute(()->{
+            try{
+                String token=new org.json.JSONArray("["+raw+"]").getString(0);
+                JSONObject result=new JSONObject(engine.callAttr("manage_devices",token,operation,peer,name).toString());
+                runOnUiThread(()->{if(!isFinishing())showDevices(result);});
+            }catch(Exception e){
+                runOnUiThread(()->Toast.makeText(this,"请以社长登录，核对口令或设备备注",Toast.LENGTH_LONG).show());
+            }
+        }));
+    }
+
+    private void showDevices(JSONObject info){
+        LinearLayout body=new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(20),dp(18),dp(20),dp(12));
+        ScrollView scroll=new ScrollView(this);
+        scroll.addView(body);
+        AlertDialog menu=new AlertDialog.Builder(this).setView(scroll).setNegativeButton("关闭",null).create();
+        body.addView(label("可信设备",24));
+        body.addView(label("两端使用同一初始库和交换口令。先配对，再返回无线同步。配对本身不传数据。",14));
+        for(String ip:addresses()){
+            body.addView(action("本机显示配对码  ·  "+ip,()->{
+                java.security.SecureRandom rng=new java.security.SecureRandom();
+                StringBuilder code=new StringBuilder();
+                for(int i=0;i<12;i++)code.append(rng.nextInt(10));
+                menu.dismiss();
+                beginPair(ip,true,code.toString());
+            }));
+        }
+        EditText ip=new EditText(this);
+        ip.setHint("对方显示的局域网 IPv4");
+        ip.setInputType(InputType.TYPE_CLASS_PHONE);
+        body.addView(ip);
+        EditText pin=new EditText(this);
+        pin.setHint("对方显示的 12 位配对码");
+        pin.setInputType(InputType.TYPE_CLASS_NUMBER);
+        body.addView(pin);
+        Button connect=action("确认配对",()->{
+            String address=ip.getText().toString().trim();
+            String code=pin.getText().toString().trim();
+            if(!privateAddress(address)){ip.setError("请核对对方私网地址");return;}
+            if(!code.matches("[0-9]{12}")){pin.setError("请输入 12 位配对码");return;}
+            menu.dismiss();
+            beginPair(address,false,code);
+        });
+        primary(connect);
+        body.addView(connect);
+        org.json.JSONArray devices=info.optJSONArray("peers");
+        String local=info.optString("id");
+        body.addView(label(devices.length()==0?"暂无可信设备":"本机编号  ·  "+local.substring(24),17));
+        for(int i=0;i<devices.length();i++){
+            JSONObject entry=devices.optJSONObject(i);
+            String id=entry.optString("id"), alias=entry.optString("name");
+            body.addView(action(alias+"  ·  "+id.substring(24)+"  ›",()->{
+                EditText field=new EditText(this);
+                field.setSingleLine(true);
+                field.setText(alias);
+                new AlertDialog.Builder(this).setTitle("配对于 "+entry.optString("date")).setView(field)
+                    .setPositiveButton("保存备注",(d,w)->{menu.dismiss();trustCenter("rename",id,field.getText().toString());})
+                    .setNegativeButton("取消",null).setNeutralButton("撤销", (d,w)->
+                        new AlertDialog.Builder(this).setMessage("撤销后需重新配对。对方已收到的数据会保留。")
+                            .setPositiveButton("确认撤销",(a,b)->{menu.dismiss();trustCenter("revoke",id,"");})
+                            .setNegativeButton("返回",null).show()).show();
+            }));
+        }
+        menu.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        menu.show();
+    }
+
     private void beginWire(String address, boolean receive) {
+        startLink(address,receive,"");
+    }
+
+    private void beginPair(String address, boolean receive, String code){
+        startLink(address,receive,code);
+    }
+
+    private void startLink(String address, boolean receive, String code){
         if (syncing || failed) return;
         syncing = true;
-        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(receive ? "开启接收" : "正在双向同步")
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(!code.isEmpty()?"首次配对":receive ? "开启接收" : "正在双向同步")
                 .setMessage("正在核对登录身份和本地记录…").setCancelable(false)
                 .setNegativeButton(receive ? "停止等待" : "同步中",null);
-        if(receive){
+        if(receive && code.isEmpty()){
             ImageView qr=new ImageView(this);
             qr.setImageBitmap(RoomPanel.qrImage("winnersync://"+address));
             qr.setAdjustViewBounds(true); qr.setMaxHeight(dp(190));
             builder.setView(qr);
         }
-        progress=builder.show();
+        progress=builder.create();
+        progress.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        progress.show();
         Button cancel = progress.getButton(AlertDialog.BUTTON_NEGATIVE);
         cancel.setEnabled(false);
         cancel.setOnClickListener(v -> {
@@ -422,7 +504,7 @@ public final class ClubActivity extends LocalActivity {
             worker.execute(() -> {
                 try {
                     persist();
-                    String response = engine.callAttr("wireless",address,receive,credential,new WireSink(address)).toString();
+                    String response = engine.callAttr("wireless",address,receive,credential,new WireSink(address,code),code).toString();
                     JSONObject result = new JSONObject(response);
                     runOnUiThread(() -> finishWire(address,receive,result));
                 } catch (Exception e) { runOnUiThread(() -> finishWire(address,receive,null)); }
@@ -432,11 +514,13 @@ public final class ClubActivity extends LocalActivity {
 
     public final class WireSink {
         private final String address;
-        WireSink(String ip) { address = ip; }
+        private final String code;
+        WireSink(String ip){this(ip,"");}
+        WireSink(String ip,String pin){address=ip;code=pin;}
         public void ready() {
             runOnUiThread(() -> {
                 if (!isFinishing() && progress != null) {
-                    progress.setMessage("请用另一台管理手机扫码，或填写\n\n"+address+"\n\n点「立即双向同步」。90 秒内有效。");
+                    progress.setMessage(!code.isEmpty()?"本机地址  "+address+"\n\n配对码  "+code+"\n\n仅向对方管理员展示，90 秒内有效。":"请用另一台管理手机扫码，或填写\n\n"+address+"\n\n点「立即双向同步」。90 秒内有效。");
                     progress.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(true);
                 }
             });
@@ -453,6 +537,13 @@ public final class ClubActivity extends LocalActivity {
         if (isFinishing()) return;
         progress.dismiss();
         progress = null;
+        if(result!=null && result.has("paired")){
+            String id=result.optString("paired");
+            new AlertDialog.Builder(this).setTitle("已配对 · "+id.substring(24))
+                .setMessage("设备已加入本机信任列表。请重新开启接收，再发起同步。")
+                .setPositiveButton("无线同步",(d,w)->wireMenu()).setNegativeButton("完成",null).show();
+            return;
+        }
         String title = "同步未确认";
         String detail = "请核对两端数据后重试";
         if (result != null && result.has("error")) detail = result.optString("error");

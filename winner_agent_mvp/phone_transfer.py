@@ -126,8 +126,8 @@ def exchange(root, action, path, password):
 def interactive():
     import lan_network
     default = Path(os.environ["LOCALAPPDATA"]) / "WinnerAssistant-Pilot-20261024"
-    print("Winner 助手 0.22.0  /  管理设备同步")
-    print("请先停止电脑主机并完成备份。仅供持有同一管理库的受信任管理员使用。")
+    print("Winner 助手 0.23.0  /  管理设备同步")
+    print("首次同步请先运行 device_center.py 完成设备配对。请先停止电脑主机并完成备份。仅供持有同一管理库的受信任管理员使用。")
     root = Path(input(f"主机数据目录（回车使用 {default}） ").strip().strip('"') or default).resolve()
     if not (root / "runtime.json").is_file():
         raise ValueError("请指定含 runtime.json 的主机数据目录")

@@ -212,7 +212,15 @@ def find_peers(token, networks, orders=False):
     return json.dumps({"peers": peer_discovery.find(wire_key, interfaces=json.loads(networks))})
 
 
-def wireless(address, receive, token, sink):
+def manage_devices(token, action, peer, name):
+    from trusted_devices import Devices
+    user = server.auth_manager.verify_token(token)
+    if not user or user.role != "社长":
+        raise ValueError("请先以社长登录")
+    return json.dumps(Devices(Path.cwd(), host, wire_key).manage(action, peer, name))
+
+
+def wireless(address, receive, token, sink, code=""):
     global listener, history
     import socket
     pending_reviews.clear()
@@ -242,6 +250,10 @@ def wireless(address, receive, token, sink):
             current = server.auth_manager.verify_token(token)
             if not current or current.role != "社长":
                 return json.dumps({"error": "登录已过期，请重新登录后同步"})
+            from trusted_devices import Devices
+            session, peer = Devices(Path.cwd(), host, wire_key).handshake(sock, receive, wire_key, code)
+            if code:
+                return json.dumps({"paired":peer})
             db.execute("BEGIN IMMEDIATE")
             def commit(index):
                 global history
@@ -253,13 +265,13 @@ def wireless(address, receive, token, sink):
                 except Exception:
                     history = old
                     raise
-            return json.dumps(wire.exchange(sock, receive, wire_key, db, history, policy, commit, pending_reviews))
+            return json.dumps(wire.exchange(sock, receive, session, db, history, policy, commit, pending_reviews))
     except TimeoutError:
         return json.dumps({"error": "等待结束。请检查两端 Wi-Fi、地址和接收窗口后重试。"})
     except OSError:
         return json.dumps({"error": "连接中断或端口不可用，请核对地址、网络互访和防火墙。若已保存请再同步一次核对。"})
     except Exception:
-        return json.dumps({"error": "未完成双端确认。请核对同一管理库、口令、权限、版本和剩余空间，再重新同步。"})
+        return json.dumps({"error": "未完成双端确认。首次连接、撤销或重装后请先配对，并检查两端版本。请核对同一管理库、口令、权限、版本和剩余空间，再重新同步。"})
     finally:
         cancel_receive()
         if db.in_transaction:

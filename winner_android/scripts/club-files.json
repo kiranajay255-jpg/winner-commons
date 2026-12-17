@@ -75,5 +75,6 @@
   "v2.0/update-center.js",
   "v2.0/workorders-module.js",
   "web_server.py",
+  "trusted_devices.py",
   "wire_sync.py"
 ]

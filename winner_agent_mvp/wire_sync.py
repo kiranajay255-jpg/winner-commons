@@ -266,7 +266,7 @@ def connect(address):
     return socket.create_connection((lan(address), PORT), timeout=8)
 
 
-def desktop(root, address, password, receive=True):
+def desktop(root, address, password, receive=True, code="", ready=None, cancelled=None):
     import local_launcher as launcher
     import sqlite3
     from contextlib import closing
@@ -280,6 +280,8 @@ def desktop(root, address, password, receive=True):
         policy = json.loads(config.read_text(encoding="utf-8")).get("role_required", {}) if config.exists() else {}
         key = secret(password, host)
         import peer_discovery
+        from trusted_devices import Devices
+        devices = Devices(root, host, key)
         discovery_key = key
         if address == "auto" and not receive:
             peers = peer_discovery.find(discovery_key)
@@ -294,10 +296,26 @@ def desktop(root, address, password, receive=True):
         if receive:
             with listen(address) as listener, peer_discovery.advertise(discovery_key, address):
                 print(f"等待同库设备连接 {address}，90 秒后关闭", flush=True)
-                sock, _ = listener.accept()
+                if ready:
+                    ready()
+                listener.settimeout(0.4)
+                end = time.monotonic() + 90
+                while time.monotonic() < end:
+                    if cancelled and cancelled.is_set():
+                        raise ValueError("已停止接收")
+                    try:
+                        sock, _ = listener.accept()
+                        break
+                    except socket.timeout:
+                        continue
+                else:
+                    raise TimeoutError("等待超时")
         else:
             sock = connect(address)
         with sock, closing(sqlite3.connect(root / "data/winner_club.db")) as db:
+            session, peer = devices.handshake(sock, receive, key, code)
+            if code:
+                return {"paired": peer}
             db.execute("BEGIN IMMEDIATE")
             db.execute("CREATE TABLE IF NOT EXISTS winner_wire(id INTEGER PRIMARY KEY, state TEXT NOT NULL)")
             old = db.execute("SELECT state FROM winner_wire WHERE id=1").fetchone()
@@ -314,4 +332,4 @@ def desktop(root, address, password, receive=True):
                     print("同步前加密副本", path)
                 db.execute("INSERT OR REPLACE INTO winner_wire VALUES(1,?)", (encode(index).decode(),))
                 db.commit()
-            return exchange(sock, receive, key, db, saved, policy, commit, [])
+            return exchange(sock, receive, session, db, saved, policy, commit, [])
