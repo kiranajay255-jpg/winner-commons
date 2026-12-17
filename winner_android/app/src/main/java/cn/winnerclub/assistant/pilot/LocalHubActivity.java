@@ -251,6 +251,15 @@ public final class LocalHubActivity extends LocalActivity {
         classic=style().getBoolean("classic",false);
         memberFirst=style().getBoolean("memberFirst",true);
         dark=getSharedPreferences("desk-style",0).getBoolean("dark",false);
+        if(android.os.Build.VERSION.SDK_INT>=30){
+            android.view.WindowInsetsController controller=getWindow().getInsetsController();
+            int mask=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+            if(controller!=null)controller.setSystemBarsAppearance(dark?0:mask,mask);
+        }else{
+            android.view.View decor=getWindow().getDecorView();
+            int flags=decor.getSystemUiVisibility(), light=android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            decor.setSystemUiVisibility(dark?(flags & ~light):(flags | light));
+        }
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(dark?0xff102628:0xfff0f5f5);
         scroll=new ScrollView(this);
         body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(17),dp(18),dp(17),dp(20));
@@ -272,7 +281,7 @@ public final class LocalHubActivity extends LocalActivity {
             item.setSelected(tab==i);item.setFocusable(true);item.setOnClickListener(v->page(pos));
             int color=tab==i?0xff086e64:0xff52666d;
             if(tab==i){GradientDrawable pill=new GradientDrawable();pill.setColor(dark?0xff255450:0xffdcf3eb);pill.setCornerRadius(dp(18));item.setBackground(pill);}
-            item.addView(new NavIcon(this,i,color),new LinearLayout.LayoutParams(dp(24),dp(24)));
+            item.addView(new NavIcon(this,i,dark?(tab==i?0xff72f4cb:0xffabc4c4):color),new LinearLayout.LayoutParams(dp(24),dp(24)));
             TextView caption=text(classic?names[i]:HomeIndex.TABS[i],13,color,tab==i);
             caption.setGravity(Gravity.CENTER);caption.setPadding(0,dp(2),0,0);
             item.addView(caption);nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));
