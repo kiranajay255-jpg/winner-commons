@@ -250,7 +250,7 @@ final class FocusPanel {
         if(!save(d->{JSONObject a=d.getJSONObject("run");a.put("bank",used(a)).put("start",-1);}))return;
         writing=true;handler.removeCallbacks(tick);body.removeAllViews();nav.removeAllViews();
         JSONObject r=state.optJSONObject("run");
-        body.addView(label("本轮成果",23,ink));body.addView(label(r.optString("title")+" · "+FocusTime.clock(used(r)),17,accent));
+        body.addView(label("本轮成果",23,ink));body.addView(label(r.optString("title")+" · "+FocusTime.elapsed(used(r)),17,accent));
         EditText result=field("完成了什么（必填）"),issue=field("遇到的阻碍"),next=field("下一步");
         body.addView(label("仅保存在本机，不更新团队任务或积分。",14,muted));
         body.addView(button("保存成果",()->{
@@ -269,13 +269,13 @@ final class FocusPanel {
     private void history(){
         JSONArray log=state.optJSONArray("log");long sum=0;int count=0;
         for(int i=0;i<log.length();i++){JSONObject r=log.optJSONObject(i);
-            if(r.optString("time").startsWith(LocalDate.now().toString())){sum+=r.optLong("bank");count++;}}
+            if(r.optString("time").startsWith(LocalDate.now().toString())){sum+=FocusTime.wholeMillis(r.optLong("bank"));count++;}}
         body.addView(label("今日保存 "+count+" 次 · "+sum/60000+" 分 "+(sum/1000%60)+" 秒",19,ink));
         body.addView(label(team?"本机 · 当前管理账号的成果":"本机 · 个人空间的成果",14,muted));
         body.addView(button("开始 5 分钟休息",()->{if(state.has("run"))toast("请先结束当前计时");else start(5,true);},false));
         for(int i=log.length()-1;i>=0;i--){
             int pos=i;JSONObject r=log.optJSONObject(i);LinearLayout box=block();
-            box.addView(label(r.optString("time")+"  ·  "+FocusTime.clock(r.optLong("bank")),14,accent));
+            box.addView(label(r.optString("time")+"  ·  "+FocusTime.elapsed(r.optLong("bank")),14,accent));
             box.addView(label(r.optString("title"),18,ink));
             box.addView(label(r.optString("result"),16,ink));
             if(!r.optString("issue").isEmpty())box.addView(label("阻碍  "+r.optString("issue"),15,muted));

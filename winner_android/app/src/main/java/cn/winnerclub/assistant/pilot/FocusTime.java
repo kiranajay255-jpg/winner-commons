@@ -10,6 +10,8 @@ final class FocusTime {
         long delta=start>=0 && now>=start && boot==current && boot>=0 ? now-start : 0;
         return Math.min(target,Math.max(0,bank)+delta);
     }
+    static long wholeMillis(long elapsed){return Math.max(0,elapsed)/1000*1000;}
+    static String elapsed(long ms){return clock(wholeMillis(ms));}
     static String clock(long ms){
         long s=(Math.max(0,ms)+999)/1000;
         return String.format(Locale.ROOT,"%02d:%02d",s/60,s%60);

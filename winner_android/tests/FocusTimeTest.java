@@ -17,6 +17,8 @@ public class FocusTimeTest {
         check(FocusTime.used(60000,5000,1000,4000,1,2)==5000);
         check(FocusTime.used(60000,5000,4000,2000,1,1)==5000);
         check(FocusTime.used(60000,5000,1000,80000,1,1)==60000);
-        System.out.println("12 focus and countdown checks passed");
+        check(FocusTime.elapsed(22999).equals("00:22"));
+        check(FocusTime.wholeMillis(22999)+FocusTime.wholeMillis(1001)==23000);
+        System.out.println("14 focus and countdown checks passed");
     }
 }
