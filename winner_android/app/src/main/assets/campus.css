@@ -25,3 +25,16 @@ aside{position:fixed;bottom:94px;padding:12px 18px;background:#163e3b;color:whit
 @media(max-width:359px){.pair{display:block}main{padding-inline:11px}nav button{font-size:.85rem}}
 
 [hidden]{display:none} summary{cursor:pointer;padding:12px 0;color:var(--teal)}.row>button{overflow-wrap:anywhere}
+
+.learn{background:radial-gradient(circle at 92% 18%,#ffe2a6 0 6%,transparent 6.4%),radial-gradient(ellipse at 112% 123%,#628cbd 0 36%,transparent 36.5%),linear-gradient(120deg,#183a59,#285c80)}
+.heat{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;gap:4px;margin:14px 0}
+.heat button{min-height:0;aspect-ratio:1;padding:0;border-radius:4px;background:var(--line)}
+.heat .level1{background:#9bdcc1}.heat .level2{background:#3aac88}.heat .level3{background:#08684f}
+.heat button:focus{outline:2px solid var(--ink)}
+.question{font-size:1.32rem;font-weight:650;min-height:115px}
+.listItem,.node{display:block;width:100%;text-align:left;margin:9px 0;overflow-wrap:anywhere}
+.branches{margin:0 0 20px 18px;border-left:2px solid #58ab92;padding-left:20px}
+.node{position:relative}.node:before{content:'';position:absolute;left:-21px;top:50%;width:21px;height:2px;background:#58ab92}
+hr{border:0;border-top:1px solid var(--line)}
+nav button{flex:1 1 0}
+@media(prefers-reduced-motion:no-preference){button{transition:transform .12s ease}button:active{transform:scale(.97)}}

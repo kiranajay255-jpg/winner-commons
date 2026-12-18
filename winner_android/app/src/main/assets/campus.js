@@ -30,7 +30,7 @@ function select(label,list,value){
 const val=f=>f.controlEl.value.trim();
 function view(name,edit=false){
  editing=edit;nav.hidden=edit;nav.replaceChildren();
- if(!edit)['课表','约时间','笔记','纪要'].forEach((name,i)=>{
+ if(!edit)['课表','约时间','笔记','纪要','学习'].forEach((name,i)=>{
    const b=btn(name,()=>{tab=i;query='';render()});b.setAttribute('aria-pressed',String(i===tab));nav.append(b)
  });
  main.replaceChildren(el('h1',name));window.scrollTo(0,0);
@@ -41,12 +41,12 @@ function confirmAction(msg,run){
 }
 window.goBack=()=>editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
 $('#back').onclick=window.goBack;
-function commit(change,after=render){
- const next=copy(book);change(next);
+function commit(change,after=render,sync=false){
+ const next=copy(book);change(next);if(!sync)track(next,book);
  if(!Campus.save(JSON.stringify(next))){flash('未保存。请检查空间或精简内容');return false}
  book=next;after();return true
 }
-function render(){[calendar,match,notes,notes][tab]()}
+function render(){[calendar,match,notes,notes,study][tab]()}
 function days(selected,choose){
  const first=monday(selected),grid=el('div','','week');
  for(let i=0;i<7;i++){
@@ -94,7 +94,7 @@ function calendar(){
  const jump=field('跳至日期',day,'date');jump.controlEl.onchange=()=>{if(valid(val(jump))){day=val(jump);render()}};
  const chooser=el('details');chooser.append(el('summary','选择日期与管理全部安排'),jump);
  for(const e of book.events)chooser.append(row(btn(e.name+' · '+e.date+' · '+e.rule,()=>eventForm(e)),btn('删除整组',()=>remove(e,false),'danger')));
- main.append(chooser);
+ main.append(row(btn('课表同步',syncPage,'soft'),btn('学习中心',study)),chooser);
  if(!entries.length)main.append(card(title('这一天暂无安排'),p('可添加课程、考试、例会或个人日程。')));
  for(const e of entries){
    const conflict=entries.some(x=>x!==e&&x.begin<e.finish&&x.finish>e.begin);
@@ -104,7 +104,7 @@ function calendar(){
    const actions=row(btn(e.rule==='单次'?'编辑':'仅改本次',()=>eventForm(e,e.rule!=='单次'),'soft'),
      btn(e.rule==='单次'?'删除':'跳过本次',()=>remove(e,e.rule!=='单次'),'danger'));
    if(e.rule!=='单次')actions.append(btn('编辑整组',()=>eventForm(e)));
-   c.append(actions,btn('加入个人计划',()=>flash(Campus.addPlan(e.id+':'+day,e.name+' '+e.begin,day,e.kind))));
+   c.append(actions,btn('课程资料',()=>materials(e),'soft'),btn('加入个人计划',()=>flash(Campus.addPlan(e.id+':'+day,e.name+' '+e.begin,day,e.kind))));
    main.append(c)
  }
 }
@@ -218,6 +218,7 @@ function noteForm(original,restore){
 function detail(n){
  tab=n.meeting?3:2;view(n.name);activeNote=n.id;
  main.append(row(btn('回到列表',render),btn('编辑',()=>noteForm(n),'primary')),card(info(n.time+' · V'+n.ver+' · '+n.tags),el('pre',n.body)));
+ main.append(row(btn('提炼成卡',()=>cardForm(null,'',n),'soft'),btn('查看图谱',()=>graph(n.id))));
  const related=book.notes.filter(x=>x.id===n.link||x.link===n.id);
  for(const x of related)main.append(btn((x.id===n.link?'关联 · ':'引用本文 · ')+x.name,()=>detail(x),'soft'));
  if(n.meeting){
@@ -248,6 +249,8 @@ try{
  const raw=Campus.read();
  book=raw?JSON.parse(raw):{me:key(),events:[],votes:{},notes:[]};
  if(!book.me||!Array.isArray(book.events)||!Array.isArray(book.notes)||!book.votes)throw Error();
+ studyState(book);
+ for(const e of book.events)book.clocks[e.id]??={[book.me]:1};
  render()
 }catch{
  main.replaceChildren(card(title('校园资料暂时无法打开'),p('已保留原文件，请返回后重试。')))

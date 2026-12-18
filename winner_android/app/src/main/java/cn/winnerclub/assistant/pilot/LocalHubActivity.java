@@ -139,8 +139,8 @@ public final class LocalHubActivity extends LocalActivity {
             case "know":startActivity(new Intent(this,LibraryActivity.class).putExtra("ask",true));break;
             case "groups":CirclePanel.menu(this);break;
             case "temp":temporary();break;
-            case "campus":case "match":case "notes":case "minutes":
-                startActivity(new Intent(this,CampusActivity.class).putExtra("tab",java.util.Arrays.asList("campus","match","notes","minutes").indexOf(key)));break;
+            case "study":case "campus":case "match":case "notes":case "minutes":
+                startActivity(new Intent(this,CampusActivity.class).putExtra("tab",java.util.Arrays.asList("campus","match","notes","minutes","study").indexOf(key)));break;
             case "focus":
                 if(personalFocus!=null)personalFocus.dismiss();
                 personalFocus=new FocusPanel(this,dark,"personal",null);
@@ -213,7 +213,7 @@ public final class LocalHubActivity extends LocalActivity {
         if(tab==0){
             focusCard();
             section(body,memberFirst?"今天的安排":"常用管理");
-            if(memberFirst)rows("campus","focus","add","week");else rows("campus","focus","todos","projects");
+            if(memberFirst)rows("campus","study","focus","add","week");else rows("campus","study","focus","todos","projects");
             LinearLayout ask=line("ask","问小 Win","个人文档、群任务或管理库",()->route("ask"));
             ask.setBackground(panel(dark?0xff19463f:0xffdaf3eb,16));body.addView(ask);
             String last=style().getString("recent","");
@@ -225,7 +225,7 @@ public final class LocalHubActivity extends LocalActivity {
             section(body,"团队工作");rows("projects","competitions","governance");
             section(body,"消息");rows("notify");inbox();
         }else if(tab==2){
-            rows("notes","minutes","know","library","draft");
+            rows("study","notes","minutes","know","library","draft");
             section(body,"离线资料");rows("offline");
         }else{
             rows("devices","club","all");

@@ -52,6 +52,7 @@ def verify(apk,sdk):
         assert not any(name.endswith(('.db','.jks','.pk8','.keystore')) for name in names)
         assert all('assets/offline/'+name in names for name in ('index.html','workbench.js','workbench.css'))
         assert all('assets/library/'+name in names for name in ('welcome.md','resource-checklist.md'))
+        assert {'assets/study.js','assets/schedule-sync.js'} <= set(names)
         assert all('assets/campus.'+ext in names for ext in ('html','css','js'))
         assert 'assets/native/platform-drafts.js' in names
     run(shutil.which('java'),'-jar',tools/'lib/apksigner.jar','verify','--verbose',apk)

@@ -49,7 +49,7 @@ public final class CampusActivity extends LocalActivity {
             public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return true;}
             public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
                 String url=request.getUrl().toString().split("[?]",2)[0];
-                for(String asset:new String[]{"campus.html","campus.css","campus.js"}){
+                for(String asset:new String[]{"campus.html","campus.css","campus.js","study.js","schedule-sync.js"}){
                     if(url.equals(ORIGIN+asset))try{
                         return new WebResourceResponse(asset.endsWith(".js")?"text/javascript":asset.endsWith(".css")?"text/css":"text/html",
                             "UTF-8",getAssets().open(asset));
@@ -62,7 +62,7 @@ public final class CampusActivity extends LocalActivity {
         android.widget.FrameLayout safe=new android.widget.FrameLayout(this);
         safe.addView(web,-1,-1);
         setContentView(safe);
-        web.loadUrl(ORIGIN+"campus.html?tab="+Math.max(0,Math.min(3,getIntent().getIntExtra("tab",0)))+
+        web.loadUrl(ORIGIN+"campus.html?tab="+Math.max(0,Math.min(4,getIntent().getIntExtra("tab",0)))+
            "&dark="+getSharedPreferences("desk-style",0).getBoolean("dark",false));
     }
     @Override public void onBackPressed(){if(web!=null)web.evaluateJavascript("window.goBack ? goBack() : Campus.exit()",null);}
