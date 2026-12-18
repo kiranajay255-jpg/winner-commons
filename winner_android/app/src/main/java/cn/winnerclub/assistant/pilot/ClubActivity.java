@@ -712,7 +712,7 @@ public final class ClubActivity extends LocalActivity {
         String route=Arrays.asList("projects","competitions","todos","community","governance").contains(key)?key:"";
         String lookup=getIntent().getStringExtra("lookup");
         getIntent().removeExtra("lookup");
-        web.evaluateJavascript("window.mobileDesk.init("+JSONObject.quote(route)+","+JSONObject.quote(lookup==null?"":lookup)+")",value->{
+        web.evaluateJavascript("window.mobileDesk.init("+JSONObject.quote(route)+","+JSONObject.quote(lookup==null?"":lookup)+","+getIntent().getBooleanExtra("deskDark",false)+")",value->{
             if(isFinishing() || web==null)return;
             switch(key){
                 case "wire":wireMenu();break;
@@ -755,7 +755,44 @@ public final class ClubActivity extends LocalActivity {
         });
     }
 
+    private AlertDialog draftDialog;
+    private void dismissDraft(){
+        if(draftDialog!=null){draftDialog.dismiss();draftDialog=null;}
+    }
+    private String favoriteKey(String ref){
+        try{
+            byte[] digest=java.security.MessageDigest.getInstance("SHA-256").digest((lastExportKey+"|"+ref).getBytes(StandardCharsets.UTF_8));
+            return "favorite."+android.util.Base64.encodeToString(digest,android.util.Base64.NO_WRAP);
+        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
     private final class Bridge {
+        @JavascriptInterface public boolean isMarked(String ref){
+            return ref!=null&&getPreferences(0).getBoolean(favoriteKey(ref),false);
+        }
+        @JavascriptInterface public void markRecord(String ref,boolean enabled){
+            if(ref==null||ref.length()>2048)return;
+            String key=favoriteKey(ref);
+            SharedPreferences.Editor prefs=getPreferences(0).edit();
+            if(enabled)prefs.putBoolean(key,true);else prefs.remove(key);
+            prefs.apply();
+        }
+        @JavascriptInterface public void cancelDraft(){runOnUiThread(ClubActivity.this::dismissDraft);}
+        @JavascriptInterface public void writeDraft(String raw){
+            runOnUiThread(()->{
+                if(web==null||classic||!prepared||isFinishing()||isDestroyed())return;
+                try{
+                    JSONObject data=new JSONObject(raw);int id=data.getInt("id");
+                    dismissDraft();
+                    draftDialog=FlowDialog.build(ClubActivity.this,data,getIntent().getBooleanExtra("deskDark",false),values->{
+                        if(web==null||!prepared)return;
+                        web.evaluateJavascript("window.mobileDesk.applyDraft("+id+","+values+")",result->{
+                            if(!"true".equals(result))Toast.makeText(ClubActivity.this,"原表单已变化，请重新核对",Toast.LENGTH_LONG).show();
+                        });
+                    });
+                    draftDialog.show();
+                }catch(Exception ex){Toast.makeText(ClubActivity.this,"请继续使用原表单",Toast.LENGTH_SHORT).show();}
+            });
+        }
         @JavascriptInterface public void previewRecord(){runOnUiThread(()->readRecord(0));}
         @JavascriptInterface public void closeRecord(){runOnUiThread(ClubActivity.this::clearSheet);}
         @JavascriptInterface public void navigation(String page) {
@@ -763,7 +800,7 @@ public final class ClubActivity extends LocalActivity {
                 if (web == null || dock == null) return;
                 dock.setVisibility(page.isEmpty() ? View.GONE : View.VISIBLE);
                 if(!classic){
-                    if(page.isEmpty()){clearSheet();prepared=false;return;}
+                    if(page.isEmpty()){dismissDraft();clearSheet();prepared=false;return;}
                     if(!prepared)prepareDesk();
                     int slot=page.startsWith("hub")?-1:3;
                     for(int i=0;i<4;i++){
@@ -899,7 +936,7 @@ public final class ClubActivity extends LocalActivity {
     }
 
     @Override protected void onDestroy() {
-        clearSheet();
+        dismissDraft();clearSheet();
         if (progress != null) progress.dismiss();
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();

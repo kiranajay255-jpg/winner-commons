@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[2]
 page_html = (ROOT/"winner_agent_mvp/v2.0/index.html").read_text("utf8")
 nav = page_html.split('<div class="nav">', 1)[1].split('<div class="container">', 1)[0]
 js = (ROOT/"winner_android/scripts/club.js").read_text("utf8")
+js += "\n" + (ROOT/"winner_android/scripts/workflow.js").read_text("utf8")
 css = (ROOT/"winner_android/scripts/club.css").read_text("utf8")
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="msedge", headless=True)

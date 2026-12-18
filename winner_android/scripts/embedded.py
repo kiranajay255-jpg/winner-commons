@@ -82,6 +82,7 @@ def bundle(apk, root):
     files["v2.0/index.html"] = page.encode()
     for name in ["club.js","club.css"]:
         files["v2.0/" + name] = (root / "scripts" / name).read_bytes()
+    files["v2.0/club.js"] += bytes([10]) + (root / "scripts" / "workflow.js").read_bytes()
     files["config/settings.json"] = b'{"version":"V2.2","ai_service":{"api_key":""}}'
     apk.writestr("assets/club.zip", archive(files))
 

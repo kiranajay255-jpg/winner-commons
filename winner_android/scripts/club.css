@@ -82,3 +82,42 @@ body { background:#f1f5f4!important; color:#132f39; }
  .hub-modern tr>td[data-caption]:first-child{font-size:18px;font-weight:650;color:#103e3b}
  .hub-modern tr>td[data-caption]:last-child{border-top:1px solid #dce9e6;margin-top:6px;padding-top:10px}
 }
+
+.hub-modern .flow{max-width:880px;margin:auto;color:#163836}
+.hub-modern .flow header,.hub-modern .flow-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hub-modern .flow nav{display:flex;flex-wrap:wrap;gap:5px;padding:5px;background:#e5eeeb;border-radius:16px}
+.hub-modern .flow button,.flow-edit{font-size:16px;line-height:1.45;min-height:46px;min-width:44px;border:0;border-radius:13px;padding:8px;color:#006552}
+.hub-modern .flow nav button{flex:auto}
+.hub-modern .flow button[aria-pressed=true],.hub-modern .flow>button,.flow-edit{background:#106757;color:#fff}
+.hub-modern .flow p,.hub-modern .flow small{display:block;color:#526f6a;font-size:14px;line-height:1.6;margin:8px 0 14px}
+.hub-modern .flow-row{background:white;border-radius:16px;margin:8px 0;padding:8px}
+.hub-modern .flow-row button:first-child{flex:1;text-align:left;font-weight:600;overflow-wrap:anywhere}
+.hub-modern .flow-row small{font-weight:400;margin:6px 0 0}
+.hub-modern .flow-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;gap:2px}
+.hub-modern .flow-grid button{padding:0;min-width:0}
+.hub-modern .flow-grid .marked{box-shadow:inset 0 -4px #2ab294;font-weight:bold}
+@media(prefers-reduced-motion:reduce){.hub-modern *{animation:none!important;transition:none!important}}
+#mainApp.flow-night .hub-picker,#mainApp.flow-night .flow{background:#102628;color:#edf8f5}
+#mainApp.flow-night .hub-picker :is(article,input,nav,.flow-row){background:#1d3b3b;color:#edf8f5}
+#mainApp.flow-night .hub-picker :is(h2,h3,button,small,p){color:#dbfff4}
+
+.hub-modern .hub-picker>button{display:block;width:100%;padding:12px 14px;text-align:left;background:#daeee8;color:#105a51;border-radius:15px;margin:0 0 15px}
+.hub-modern .flow header h2{margin:6px 0 18px}
+.hub-modern .flow .flow-row{box-shadow:0 2px 8px #18352c08}
+.hub-modern .flow .flow-row button+button{font-size:23px}
+.hub-modern .flow .flow-grid{margin:6px 0 16px;background:white;border-radius:18px;padding:10px 4px}
+.hub-modern .flow .flow-grid span{padding-block:5px;color:#52726a}
+.hub-modern .flow .flow-grid button.marked{color:#075f53;background:#d5f5ed}
+.hub-modern .flow .flow-grid button[aria-pressed=true]{background:#086453;color:white}
+.hub-modern .page .form-group :is(input:not([type=checkbox],[type=radio]),select,textarea){border-radius:12px;min-height:44px}
+body:has(.hub-modern) #dynamicModal :is(input,select,textarea){font-size:16px;border-radius:12px;min-height:44px;max-width:100%}
+body:has(.hub-modern) #dynamicModal .modal-footer{gap:6px;padding:12px}
+body:has(.hub-modern) #dynamicModal .modal-footer button{flex:1 1 auto;min-height:44px;border-radius:14px}
+body:has(.flow-night){background:#102628!important}
+#mainApp.flow-night .hub-picker :is(.flow-grid,.flow-grid button.marked),#mainApp.flow-night .hub-picker>button{background:#1f4442;color:#c7f8ec}
+#mainApp.flow-night .flow-grid span{color:#b7d8d2}
+#mainApp.flow-night .flow-grid button[aria-pressed=true]{background:#006958}
+#mainApp.flow-night :is(.record-tools p,.record-tools button:not(:first-child)){background:#224745;color:#defbf4}
+#mainApp.flow-night .page.active>h3,#mainApp.flow-night .page.active>div:not(.card)>h3{color:#d6f8ed}
+body:has(.flow-night) #dynamicModal :is(.modal-content,.modal-header,.modal-body,.modal-footer,input,textarea,select){background:#193737!important;color:#f2fcfa!important;border-color:#55716d}
+body:has(.flow-night) #dynamicModal :is(label,h3,.modal-close){color:#d8f5ef!important}
