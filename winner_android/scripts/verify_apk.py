@@ -29,8 +29,10 @@ def verify(apk,sdk):
         assert re.search(':'+field+r'\([^\n]+\)=false',manifest),field
     assert 'cleartextTrafficPermitted=false' in network
     assert '"system"' in network and '"user"' in network
-    components=re.split(r'\n\s+E: (?:activity|service|provider) \(line=\d+\)',manifest)[1:]
-    assert len(components)==14
+    components=re.split(r'\n\s+E: (?:activity|service|receiver|provider) \(line=\d+\)',manifest)[1:]
+    assert len(components)==16
+    for name in ('.CampusActivity','.FocusReminder'):
+        assert sum(('"' + name + '"') in c for c in components)==1
     assert any('".ReminderJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
     assert manifest.count(':foregroundServiceType(')==2
     for component in components:
@@ -50,6 +52,7 @@ def verify(apk,sdk):
         assert not any(name.endswith(('.db','.jks','.pk8','.keystore')) for name in names)
         assert all('assets/offline/'+name in names for name in ('index.html','workbench.js','workbench.css'))
         assert all('assets/library/'+name in names for name in ('welcome.md','resource-checklist.md'))
+        assert all('assets/campus.'+ext in names for ext in ('html','css','js'))
         assert 'assets/native/platform-drafts.js' in names
     run(shutil.which('java'),'-jar',tools/'lib/apksigner.jar','verify','--verbose',apk)
     run(tools/'zipalign.exe','-c','-P','16','4',apk)

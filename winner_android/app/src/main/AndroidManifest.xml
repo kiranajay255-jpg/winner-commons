@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.winnerclub.assistant.pilot" android:versionCode="29" android:versionName="0.27.0-pilot">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.winnerclub.assistant.pilot" android:versionCode="30" android:versionName="0.28.0-pilot">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -14,6 +14,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name=".FocusReminder" android:exported="false" />
+        <activity android:name=".CampusActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ClubActivity" android:process=":club" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="keyboardHidden|orientation|screenSize" />
         <activity android:name=".LibraryActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />

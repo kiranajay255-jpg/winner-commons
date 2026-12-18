@@ -80,6 +80,7 @@ final class FocusPanel {
             if(run!=null&&run.optLong("start")>=0&&run.optInt("boot")!=boot){
                 run.put("start",-1);warning="设备已重启，已暂停。仅保留上次确认的时长。";
             }
+            if(!team)FocusReminder.watch(this);
             dialog.show();dialog.getWindow().setLayout(-1,-1);render(run==null?0:1);
         }catch(Exception e){dismiss();toast("专注记录暂时无法读取，已保留原文件");}
     }
@@ -113,7 +114,9 @@ final class FocusPanel {
     private boolean save(Change edit){
         try{
             JSONObject updated=new JSONObject(state.toString());edit.apply(updated);
-            vault.save(scope,updated.toString());state=updated;return true;
+            vault.save(scope,updated.toString());state=updated;
+            if(!team)FocusReminder.update(owner,state);
+            return true;
         }catch(Exception e){toast("未保存。请检查存储空间或清理旧记录。");return false;}
     }
     private void render(int target){
@@ -181,7 +184,12 @@ final class FocusPanel {
         if(state.has("run"))return;
         if(state.toString().length()>60000){toast("记录空间不足，请先在成果中整理旧记录");return;}
         if(save(d->d.put("run",new JSONObject().put("title",rest?"短休息":selection).put("ref",rest?"":reference)
-            .put("rest",rest).put("target",mins*60000L).put("start",SystemClock.elapsedRealtime()).put("boot",boot))))render(1);
+            .put("session",UUID.randomUUID().toString()).put("rest",rest).put("target",mins*60000L).put("start",SystemClock.elapsedRealtime()).put("boot",boot))))render(1);
+    }
+    void syncTimer(JSONObject fresh){
+        if(!dialog.isShowing()||writing)return;
+        state=fresh;
+        if(page==1)render(1);
     }
     private void timer(){
         JSONObject r=state.optJSONObject("run");
@@ -221,7 +229,10 @@ final class FocusPanel {
             },false));
             refresh();
         }
-        body.addView(label("离开页面仍按实际经过时间计算。无后台响铃，重新打开可查看。设备重启后只保留已暂停结算的时长。",14,muted));
+        if(!team)body.addView(button(FocusReminder.enabled(owner)?"关闭计时通知":"开启计时通知",()->{
+            FocusReminder.toggle(owner,state);render(1);
+        },false));
+        body.addView(label((team?"":"系统可能延后到时提醒。")+"离开页面仍继续计时，重启仅保留已结算时长。",14,muted));
     }
     private void confirm(String message,Runnable ok){
         new AlertDialog.Builder(dialog.getContext()).setMessage(message).setNegativeButton("取消",null)
@@ -271,6 +282,30 @@ final class FocusPanel {
         for(int i=0;i<log.length();i++){JSONObject r=log.optJSONObject(i);
             if(r.optString("time").startsWith(LocalDate.now().toString())){sum+=FocusTime.wholeMillis(r.optLong("bank"));count++;}}
         body.addView(label("今日保存 "+count+" 次 · "+sum/60000+" 分 "+(sum/1000%60)+" 秒",19,ink));
+        LinearLayout week=block();
+        long[] totals=new long[7];int[] parts=new int[3];
+        LocalDate today=LocalDate.now();long peak=1,total=0;
+        for(int i=0;i<log.length();i++){
+            JSONObject entry=log.optJSONObject(i);String time=entry.optString("time");
+            if(time.length()<13)continue;
+            long offset=FocusTime.days(time.substring(0,10),today);
+            if(offset>0||offset< -6)continue;
+            long ms=FocusTime.wholeMillis(entry.optLong("bank"));total+=ms;
+            peak=Math.max(peak,totals[(int)-offset]+=ms);
+            String hour=time.substring(11,13);
+            parts[hour.compareTo("12")<0?0:hour.compareTo("18")<0?1:2]++;
+        }
+        week.addView(label("近七日  ·  "+FocusTime.elapsed(total),18,ink));
+        for(int i=6;i>=0;i--){
+            LinearLayout bar=new LinearLayout(owner);bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.addView(label(i==0?"今天":today.minusDays(i).toString().substring(5),13,muted),dp(60),-2);
+            ProgressBar meter=new ProgressBar(owner,null,android.R.attr.progressBarStyleHorizontal);
+            meter.setMax(1000);meter.setProgress((int)(totals[i]*1000/peak));
+            meter.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+            bar.addView(meter,new LinearLayout.LayoutParams(0,dp(12),1));
+            bar.addView(label(FocusTime.elapsed(totals[i]),13,ink));week.addView(bar);
+        }
+        week.addView(label("保存次数  ·  上午 "+parts[0]+"   下午 "+parts[1]+"   晚间 "+parts[2],14,muted));
         body.addView(label(team?"本机 · 当前管理账号的成果":"本机 · 个人空间的成果",14,muted));
         body.addView(button("开始 5 分钟休息",()->{if(state.has("run"))toast("请先结束当前计时");else start(5,true);},false));
         for(int i=log.length()-1;i>=0;i--){
