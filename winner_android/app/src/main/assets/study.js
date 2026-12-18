@@ -63,7 +63,8 @@ function study(){
  el('h1',target?'再学 '+target+' 张':due.length?'今日目标已完成':book.cards.length?'今天已清空':'创建第一张卡'),
  p(due.length?'共 '+due.length+' 张到期 · 优先逾期和易错卡':'新增卡片会立即进入复习队列'));
  if(due.length)hero.append(btn(target?'开始复习':'继续加练',()=>recall(due[0])));
- main.append(hero,row(btn('＋ 记忆卡',()=>cardForm(),'primary'),btn('知识图谱',()=>graph()),btn('全部卡片',catalog)));
+ main.append(hero,row(btn('＋ 记忆卡',()=>cardForm(),'primary'),btn('全部卡片',catalog)));
+ main.append(toolsPanel());
  const plan=el('details');plan.append(el('summary','未来七天 · 调整每日目标'));
  const cap=field('每天复习张数',String(book.daily),'number');cap.controlEl.min=1;cap.controlEl.max=200;
  plan.append(cap,btn('更新计划',()=>{
@@ -102,6 +103,7 @@ function catalog(){
 }
 function materials(e){
  view('课程资料');
+ main.append(row(btn('课程书架',()=>shelf(e.id),'soft'),btn('无线同步',wireless)));
  const notes=book.notes.filter(n=>book.links[e.id]?.includes(n.id));
  const f=picker('选择本机笔记或纪要',book.notes.filter(n=>!notes.includes(n)));
  main.append(card(title(e.name),f,btn('关联资料',()=>{
@@ -116,10 +118,12 @@ function graph(root){
  const nodes=new Map(),edge=(a,b)=>{if(nodes.has(a)&&nodes.has(b)){nodes.get(a).to.add(b);nodes.get(b).to.add(a)}};
  const put=(id,type,name,open)=>nodes.set(id,{id,type,name,open,to:new Set()});
  for(const e of book.events)put(e.id,'日程',e.name,()=>materials(e));
+ for(const d of book.docs)put(d.id,'资料',d.name,()=>reader(d));
  for(const n of book.notes)put(n.id,n.meeting?'纪要':'笔记',n.name,()=>detail(n));
  for(const c of book.cards)put(c.id,'卡片',c.q,()=>cardForm(c));
  for(const n of book.notes)edge(n.id,n.link);
- for(const c of book.cards){edge(c.id,c.course);edge(c.id,c.note)}
+ for(const d of book.docs)edge(d.id,d.course);
+ for(const c of book.cards){edge(c.id,c.doc);edge(c.id,c.course);edge(c.id,c.note)}
  for(const [e,ids] of Object.entries(book.links))for(const id of ids)edge(e,id);
  const all=[...nodes.values()].sort((a,b)=>b.to.size-a.to.size);
  if(!all.length){main.append(p('创建课程、笔记或记忆卡后，可从这里查看关联。'));return}
@@ -130,6 +134,6 @@ function graph(root){
   const v=nodes.get(id);
   branches.append(btn(v.type+' · '+v.name.slice(0,40)+' ›',()=>graph(id),'node'))
  }
- main.append(pick,card(info(x.type+' · '+x.to.size+' 个关联'),title(x.name),btn('打开内容',x.open,'primary')),
+ main.append(pick,diagram(x,nodes),card(info(x.type+' · '+x.to.size+' 个关联'),title(x.name),btn('打开内容',x.open,'primary')),
  x.to.size?branches:p('还没有关联。可以通过课程资料或编辑卡片建立连接。'),btn('返回学习中心',study))
 }

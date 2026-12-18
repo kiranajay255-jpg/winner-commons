@@ -38,3 +38,15 @@ aside{position:fixed;bottom:94px;padding:12px 18px;background:#163e3b;color:whit
 hr{border:0;border-top:1px solid var(--line)}
 nav button{flex:1 1 0}
 @media(prefers-reduced-motion:no-preference){button{transition:transform .12s ease}button:active{transform:scale(.97)}}
+
+.toolGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.toolGrid button{text-align:left;padding:16px;border-radius:18px;box-shadow:0 3px 12px #0a342907}
+.toolGrid strong,.toolGrid small{display:block}.toolGrid strong{margin-bottom:5px}
+.toolGrid strong:before{content:'';display:inline-block;background:#50ab99;width:8px;height:8px;border-radius:50%;margin-right:7px}
+.toolGrid button:nth-child(3n+2) strong:before{background:#da9954}
+.toolGrid button:nth-child(3n) strong:before{background:#749bd4}
+.reading{line-height:1.95;letter-spacing:.025em}
+progress{accent-color:var(--teal);max-width:100%}
+svg{display:block;max-width:460px;width:100%;margin:auto}svg g{cursor:pointer}
+svg g:focus rect{stroke:#f5ad53;stroke-width:3}
+@media(min-width:640px){.toolGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}

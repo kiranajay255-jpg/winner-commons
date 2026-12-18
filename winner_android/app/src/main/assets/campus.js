@@ -29,6 +29,7 @@ function select(label,list,value){
 }
 const val=f=>f.controlEl.value.trim();
 function view(name,edit=false){
+ if(window.onTransfer){window.onTransfer=null;Campus.stopTransfer()}
  editing=edit;nav.hidden=edit;nav.replaceChildren();
  if(!edit)['课表','约时间','笔记','纪要','学习'].forEach((name,i)=>{
    const b=btn(name,()=>{tab=i;query='';render()});b.setAttribute('aria-pressed',String(i===tab));nav.append(b)
@@ -42,7 +43,7 @@ function confirmAction(msg,run){
 window.goBack=()=>editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
 $('#back').onclick=window.goBack;
 function commit(change,after=render,sync=false){
- const next=copy(book);change(next);if(!sync)track(next,book);
+ const next=copy(book);change(next);if(!sync){track(next,book);trackCards(next,book)}
  if(!Campus.save(JSON.stringify(next))){flash('未保存。请检查空间或精简内容');return false}
  book=next;after();return true
 }
@@ -249,7 +250,7 @@ try{
  const raw=Campus.read();
  book=raw?JSON.parse(raw):{me:key(),events:[],votes:{},notes:[]};
  if(!book.me||!Array.isArray(book.events)||!Array.isArray(book.notes)||!book.votes)throw Error();
- studyState(book);
+ studyState(book);brainState(book);
  for(const e of book.events)book.clocks[e.id]??={[book.me]:1};
  render()
 }catch{

@@ -34,23 +34,33 @@ function validate(rows){
  }
  return rows
 }
-function changes(rows){
- const local=new Map(packSchedule().map(r=>[r.id,r])),out=[];
+function changes(rows,cards=false){
+ const local=new Map((cards?packCards():packSchedule()).map(r=>[r.id,r])),out=[];
  const covers=(a,b)=>Object.entries(b).every(([k,n])=>(a[k]||0)>=n);
- for(const remote of validate(rows)){
+ for(const remote of (cards?cardRows(rows):validate(rows))){
   const here=local.get(remote.id),a=here?.clock||{},b=remote.clock;
   if(covers(a,b))continue;
-  const conflict=!covers(b,a)&&JSON.stringify(here.event)!==JSON.stringify(remote.event);
+  const same=(x,y)=>cards?['q','a','course','days','due','reps','misses'].every(k=>x?.[k]===y?.[k]):JSON.stringify(x)===JSON.stringify(y);
+  const conflict=!covers(b,a)&&!same(here.event,remote.event);
   out.push({remote,here,conflict,choice:conflict?'':'接收'})
  }
  return out
 }
-function mergeSchedule(list){
+function mergeSchedule(list,cards=false){
  if(list.some(x=>!x.choice))return flash('请逐条处理冲突');
  commit(b=>{
   for(const {remote:r,here,choice,conflict} of list){
    const a=here?.clock||{},clock={...a};
    for(const [id,n] of Object.entries(r.clock))clock[id]=Math.max(clock[id]||0,n);
+   if(cards){
+    b.cardVersions[r.id]=clock;
+    if(conflict)bump({me:b.me,clocks:b.cardVersions},r.id);
+    if(choice==='接收'){
+     b.cards=b.cards.filter(x=>x.id!==r.id);
+     if(r.event)b.cards.push(r.event)
+    }
+    continue
+   }
    b.clocks[r.id]=clock;
    if(conflict)bump(b,r.id);
    if(choice==='接收'){
@@ -58,12 +68,12 @@ function mergeSchedule(list){
     if(r.event)b.events.push(r.event)
    }
   }
- },()=>{tab=0;render();flash('已合并 '+list.length+' 条 · 可回传给另一端')},true)
+ },()=>{tab=cards?4:0;render();flash('已合并 '+list.length+' 条 · 可回传给另一端')},true)
 }
-function preview(rows){
- const list=changes(rows);view('课表差异',true);
+function preview(rows,cards=false){
+ const list=changes(rows,cards);view(cards?'记忆卡差异':'课表差异',true);
  main.append(p('共 '+list.length+' 条变化 · '+list.filter(x=>x.conflict).length+' 条冲突。确认后会应用下列更新和删除。'));
- const describe=e=>e?[e.name,e.kind,e.date,e.begin+'–'+e.finish,e.place,e.rule,'至 '+e.end,'跳过 '+e.skip.join(' ')].join(' · '):'已删除';
+ const describe=e=>e&&cards?[e.q,e.a,'下次 '+e.due,'复习 '+e.reps+' 次'].join(' · '):e?[e.name,e.kind,e.date,e.begin+'–'+e.finish,e.place,e.rule,'至 '+e.end,'跳过 '+e.skip.join(' ')].join(' · '):'已删除';
  for(const item of list){
   const box=card(title(item.conflict?'两端均有修改':!item.remote.event?'删除':item.here?.event?'更新':'新增'));
   if(item.here)box.append(p('本机　'+describe(item.here.event)));
@@ -74,7 +84,7 @@ function preview(rows){
   }
   main.append(box)
  }
- if(list.length)main.append(btn('确认合并',()=>mergeSchedule(list),'primary'));
+ if(list.length)main.append(btn('确认合并',()=>mergeSchedule(list,cards),'primary'));
  main.append(btn('取消并返回',render))
 }
 const encode=bytes=>{
@@ -99,7 +109,7 @@ async function unseal(packet,password){
  return validate(JSON.parse(new TextDecoder().decode(raw)))
 }
 function syncPage(){
- view('课表同步');
+ view('课表同步');main.append(btn('可信设备无线同步',wireless,'soft'));
  const out=el('div'),send=btn('生成加密包',async()=>{
   try{
    const [packet,password]=await seal(packSchedule());
