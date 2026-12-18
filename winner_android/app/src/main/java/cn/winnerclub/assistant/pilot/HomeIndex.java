@@ -6,6 +6,7 @@ import java.util.Locale;
 final class HomeIndex {
     static final String[] TABS={"今天","协作","资料","我的"};
     static final String[][] ITEMS={
+        {"space","个人工作空间","小 Win · 搜索与资料问答","全局搜索 备份 恢复 思维导图 OCR 拍照制卡"},
         {"study","学习中心","复习计划、记忆卡与知识图谱","学习热力图 间隔重复 成长"},
         {"campus","校园课表","课程、考试和重复日程","校园空间 单双周 调课"},
         {"match","约时间","选择空档 · 导入空闲码","智能空闲匹配 会议安排 投票"},

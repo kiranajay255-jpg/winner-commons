@@ -13,7 +13,65 @@ public final class CampusActivity extends LocalActivity {
     private WebView web;
     private DraftStore book,plans;
     private static final String ORIGIN="https://campus.invalid/";
+    private AssistantTools assistant;
+    private volatile int current;
+    private NearbyCircle scan,advertiser;
+    private void stopAdvertising(){if(advertiser!=null){advertiser.stop();advertiser=null;}}
     private final class Local {
+        @JavascriptInterface public String slot(int n){
+            if(n<0||n>2)return "";
+            current=n;
+            try{
+                android.app.job.JobInfo job=getSystemService(android.app.job.JobScheduler.class).getPendingJob(WorkspaceJob.ID+n);
+                synchronized(WorkspaceArchive.class){
+                    return new JSONObject().put("paired",!trust.load(WorkspaceJob.slot(n)).isEmpty())
+                       .put("pending",!WorkspaceJob.inbox(CampusActivity.this).load(WorkspaceJob.slot(n)).isEmpty())
+                       .put("scheduled",job==null?"":(job.isPeriodic()?"周期":"单次")+
+                         (job.getExtras().getBoolean("host")?"等待":"连接")+
+                         ("cards".equals(job.getExtras().getString("kind"))?"记忆卡":"课表"))
+                       .put("status",getSharedPreferences("sync-state",0).getString(WorkspaceJob.slot(n),"")).toString();
+                }
+            }catch(Exception e){return "";}
+        }
+        @JavascriptInterface public boolean schedule(String kind,boolean host,boolean repeat){
+            try{
+                return !trust.load(WorkspaceJob.slot(current)).isEmpty()&&WorkspaceJob.schedule(CampusActivity.this,current,kind,host,repeat);
+            }catch(Exception e){return false;}
+        }
+        @JavascriptInterface public void unschedule(){
+            getSystemService(android.app.job.JobScheduler.class).cancel(WorkspaceJob.ID+current);
+        }
+        @JavascriptInterface public String incoming(boolean remove){
+            synchronized(WorkspaceArchive.class){
+                try{
+                    DraftStore queue=WorkspaceJob.inbox(CampusActivity.this);String id=WorkspaceJob.slot(current);
+                    if(remove){queue.remove(id);return "";}
+                    return queue.load(id);
+                }catch(Exception e){return "";}
+            }
+        }
+        @JavascriptInterface public void discover(String value){
+            int n=current;
+            runOnUiThread(()->{
+                try{
+                    if(scan!=null)scan.stop();
+                    String saved=trust.load(WorkspaceJob.slot(n));String code=saved.isEmpty()?value:saved;
+                    scan=new NearbyCircle(CampusActivity.this,true);
+                    scan.find(code.matches("[a-f0-9]{64}")?WorkspaceJob.tag(code):"",ip->reply("onNearby",ip==null?"":ip,""));
+                }catch(Exception e){reply("onNearby","","");}
+            });
+        }
+        @JavascriptInterface public String searchTerm(){return getIntent().getStringExtra("personalSearch");}
+        @JavascriptInterface public String personal(){
+            try{
+                String value=plans.load("list");
+                return value.isEmpty()?"[]":value;
+            }catch(Exception e){return "[]";}
+        }
+        @JavascriptInterface public void stopJobs(){
+            for(int i=0;i<3;i++)getSystemService(android.app.job.JobScheduler.class).cancel(WorkspaceJob.ID+i);
+        }
+
         @JavascriptInterface public void choose(){
             runOnUiThread(()->{
                 android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
@@ -34,33 +92,50 @@ public final class CampusActivity extends LocalActivity {
                         if(ip instanceof java.net.Inet4Address&&ip.isSiteLocalAddress())ips.put(ip.getHostAddress());
                     }
                 }
-                return new JSONObject().put("ips",ips).put("paired",!trust.load("peer").isEmpty()).toString();
+                return new JSONObject().put("ips",ips).put("paired",!trust.load(WorkspaceJob.slot(current)).isEmpty()).toString();
             }catch(Exception e){return "";}
         }
         @JavascriptInterface public String invitation(){return RoomLink.key();}
         @JavascriptInterface public void stopTransfer(){runOnUiThread(CampusActivity.this::cancelTransfer);}
         @JavascriptInterface public boolean forget(){
-            try{trust.remove("peer");return true;}catch(Exception e){return false;}
+            try{
+                unschedule();
+                synchronized(WorkspaceArchive.class){
+                    trust.remove(WorkspaceJob.slot(current));incoming(true);
+                    getSharedPreferences("sync-state",0).edit().remove(WorkspaceJob.slot(current)).apply();
+                }
+                return true;
+            }catch(Exception e){return false;}
         }
         @JavascriptInterface public void transfer(String ip,boolean host,String invitation,String kind,String inventory,String rows){
             runOnUiThread(()->{
                 cancelTransfer();
+                String selected=WorkspaceJob.slot(current);
                 StudyLink active=new StudyLink();transfer=active;
                 new Thread(()->{
                     try{
-                        String stored=trust.load("peer");boolean first=stored.isEmpty();
+                        String stored=trust.load(selected);boolean first=stored.isEmpty();
+                        if(host){
+                            String tag=WorkspaceJob.tag(first?invitation:stored);
+                            runOnUiThread(()->{
+                                if(transfer==active){
+                                    advertiser=new NearbyCircle(CampusActivity.this,true);
+                                    advertiser.advertise(tag);
+                                }
+                            });
+                        }
                         if(first&&invitation.isEmpty())throw new java.io.IOException();
                         String[] response=active.run(ip,host,first?invitation:stored,first,kind,inventory,rows);
                         runOnUiThread(()->{
                             if(transfer!=active)return;
-                            transfer=null;
+                            stopAdvertising();transfer=null;
                             try{
-                                if(first)trust.save("peer",response[0]);
+                                if(first)trust.save(selected,response[0]);
                                 reply("onTransfer",response[1],response[2]);
                             }catch(Exception e){reply("onTransfer","","");}
                         });
                     }catch(Exception e){
-                        runOnUiThread(()->{if(transfer==active){transfer=null;reply("onTransfer","","");}});
+                        runOnUiThread(()->{if(transfer==active){stopAdvertising();transfer=null;reply("onTransfer","","");}});
                     }
                 },"study-peer").start();
             });
@@ -69,7 +144,7 @@ public final class CampusActivity extends LocalActivity {
             try{return book.load("book");}catch(Exception ex){return "!";}
         }
         @JavascriptInterface public boolean save(String value){
-            try{new JSONObject(value);book.save("book",value);return true;}
+            try{new JSONObject(value);synchronized(WorkspaceArchive.class){book.save("book",value);}return true;}
             catch(Exception ex){return false;}
         }
         @JavascriptInterface public String addPlan(String key,String title,String due,String project){
@@ -89,13 +164,15 @@ public final class CampusActivity extends LocalActivity {
     private DraftStore trust;
     private StudyLink transfer;
     private void cancelTransfer(){
+        stopAdvertising();if(scan!=null)scan.stop();
         if(transfer!=null){transfer.close();transfer=null;}
     }
-    private void reply(String name,String a,String b){
+    void reply(String name,String a,String b){
         runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window."+name+" && window."+name+"("+JSONObject.quote(a)+","+JSONObject.quote(b)+")",null);});
     }
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){
         super.onActivityResult(request,result,data);
+        if(request>=311&&request<=314){assistant.result(request,result,data);return;}
         if(request!=301||result!=RESULT_OK||data==null||data.getData()==null)return;
         android.net.Uri uri=data.getData();
         if(!"content".equals(uri.getScheme()))return;
@@ -130,6 +207,10 @@ public final class CampusActivity extends LocalActivity {
             finally{if(tmp!=null)tmp.delete();}
         },"course-import").start();
     }
+    @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(request,permissions,grants);
+        if(request==AssistantTools.CAMERA&&grants.length>0&&grants[0]==0)assistant.photo(true);
+    }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -144,7 +225,7 @@ public final class CampusActivity extends LocalActivity {
             public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return true;}
             public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
                 String url=request.getUrl().toString().split("[?]",2)[0];
-                for(String asset:new String[]{"campus.html","campus.css","campus.js","study.js","schedule-sync.js","brain.js","wireless.js"}){
+                for(String asset:new String[]{"campus.html","campus.css","campus.js","study.js","schedule-sync.js","brain.js","wireless.js","workspace.js"}){
                     if(url.equals(ORIGIN+asset))try{
                         return new WebResourceResponse(asset.endsWith(".js")?"text/javascript":asset.endsWith(".css")?"text/css":"text/html",
                             "UTF-8",getAssets().open(asset));
@@ -153,6 +234,7 @@ public final class CampusActivity extends LocalActivity {
                 return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
             }
         });
+        assistant=new AssistantTools(this);web.addJavascriptInterface(assistant,"Win");
         web.addJavascriptInterface(new Local(),"Campus");
         android.widget.FrameLayout safe=new android.widget.FrameLayout(this);
         safe.addView(web,-1,-1);
@@ -161,5 +243,5 @@ public final class CampusActivity extends LocalActivity {
            "&dark="+getSharedPreferences("desk-style",0).getBoolean("dark",false));
     }
     @Override public void onBackPressed(){if(web!=null)web.evaluateJavascript("window.goBack ? goBack() : Campus.exit()",null);}
-    @Override protected void onDestroy(){cancelTransfer();if(web!=null){web.removeJavascriptInterface("Campus");web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onDestroy(){cancelTransfer();if(assistant!=null)assistant.destroy();if(web!=null){web.removeJavascriptInterface("Win");web.removeJavascriptInterface("Campus");web.destroy();web=null;}super.onDestroy();}
 }

@@ -64,7 +64,7 @@ function study(){
  p(due.length?'共 '+due.length+' 张到期 · 优先逾期和易错卡':'新增卡片会立即进入复习队列'));
  if(due.length)hero.append(btn(target?'开始复习':'继续加练',()=>recall(due[0])));
  main.append(hero,row(btn('＋ 记忆卡',()=>cardForm(),'primary'),btn('全部卡片',catalog)));
- main.append(toolsPanel());
+ main.append(btn('小 Win · 个人工作空间',()=>workspace(),'launch'),toolsPanel());
  const plan=el('details');plan.append(el('summary','未来七天 · 调整每日目标'));
  const cap=field('每天复习张数',String(book.daily),'number');cap.controlEl.min=1;cap.controlEl.max=200;
  plan.append(cap,btn('更新计划',()=>{

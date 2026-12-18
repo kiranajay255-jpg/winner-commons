@@ -9,17 +9,22 @@ import java.util.function.Consumer;
 
 /** DNS-SD is only a candidate address. Never accept a new key from discovery. */
 final class NearbyCircle {
-    private static final String TYPE="_winnergroup._tcp.";
+    private final String typeName;
+    private final int port;
     private final NsdManager manager;
     private final Handler main=new Handler(Looper.getMainLooper());
     private NsdManager.RegistrationListener registration;
     private NsdManager.DiscoveryListener discovery;
     private boolean stopped;
 
-    NearbyCircle(Context c){manager=(NsdManager)c.getSystemService(Context.NSD_SERVICE);}
+    NearbyCircle(Context c){this(c,false);}
+    NearbyCircle(Context c,boolean study){
+        typeName=study?"_winnerstudy._tcp.":"_winnergroup._tcp.";
+        port=study?StudyLink.PORT:Circle.PORT;
+        manager=(NsdManager)c.getSystemService(Context.NSD_SERVICE);}
     void advertise(String group){
         NsdServiceInfo service=new NsdServiceInfo();
-        service.setServiceType(TYPE);service.setServiceName("Winner-"+group);service.setPort(Circle.PORT);
+        service.setServiceType(typeName);service.setServiceName("Winner-"+group);service.setPort(port);
         registration=new NsdManager.RegistrationListener(){
             public void onServiceRegistered(NsdServiceInfo s){}
             public void onServiceUnregistered(NsdServiceInfo s){}
@@ -37,7 +42,7 @@ final class NearbyCircle {
             public void onStopDiscoveryFailed(String type,int e){}
             public void onServiceLost(NsdServiceInfo s){}
             public void onServiceFound(NsdServiceInfo info){
-                if(!("Winner-"+group).equals(info.getServiceName()))return;
+                if(group.isEmpty()?!info.getServiceName().matches("Winner-[a-f0-9]{12}"):!("Winner-"+group).equals(info.getServiceName()))return;
                 main.post(()->{
                     if(stopped)return;
                     try{
@@ -45,7 +50,7 @@ final class NearbyCircle {
                             public void onResolveFailed(NsdServiceInfo s,int e){}
                             public void onServiceResolved(NsdServiceInfo s){
                                 InetAddress ip=s.getHost();
-                                if(s.getPort()==Circle.PORT && ip instanceof Inet4Address && ip.isSiteLocalAddress())
+                                if(s.getPort()==port && ip instanceof Inet4Address && ip.isSiteLocalAddress())
                                     main.post(()->finish(ip.getHostAddress(),found));
                             }
                         });
@@ -54,7 +59,7 @@ final class NearbyCircle {
             }
         };
         try{
-            manager.discoverServices(TYPE,NsdManager.PROTOCOL_DNS_SD,discovery);
+            manager.discoverServices(typeName,NsdManager.PROTOCOL_DNS_SD,discovery);
             main.postDelayed(()->finish(null,found),8000);
         }catch(RuntimeException e){finish(null,found);}
     }

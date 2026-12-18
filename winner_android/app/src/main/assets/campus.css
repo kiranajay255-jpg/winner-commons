@@ -50,3 +50,12 @@ progress{accent-color:var(--teal);max-width:100%}
 svg{display:block;max-width:460px;width:100%;margin:auto}svg g{cursor:pointer}
 svg g:focus rect{stroke:#f5ad53;stroke-width:3}
 @media(min-width:640px){.toolGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.orbit{background:radial-gradient(circle at 92% 8%,#ffd991 0 6%,transparent 6.4%),radial-gradient(ellipse at 105% 126%,#7f99d9 0 33%,transparent 33.4%),linear-gradient(130deg,#222f5e,#315e8d)}
+.orbit h1{font-size:1.45rem;margin-top:12px}.launch{display:block;width:100%;margin-top:12px;text-align:left;padding:15px 18px;background:linear-gradient(100deg,#22466a,#315e90);color:white}
+.launch::after{content:'↗';float:right}
+.check{display:flex;align-items:center;gap:8px;min-height:46px}
+.check input{min-height:20px;width:20px;height:20px;accent-color:var(--teal);margin:0}
+.tree{margin:16px 0}.tree details{margin:10px 0;border-left:2px solid #66aa9a;padding-left:12px}
+.tree details summary{padding:12px 14px;border-radius:14px;background:var(--paper);font-weight:600}
+.tree details details summary{font-weight:400;background:var(--mint)}.tree details details{margin-left:8px;border-color:#799cc3}

@@ -106,6 +106,9 @@ public final class LocalHubActivity extends LocalActivity {
             if(search){
                 for(String[] e:HomeIndex.ITEMS)if(!e[0].equals("all") && HomeIndex.matches(e,query.getText().toString()))append(list,e[0],dialog::dismiss);
                 String term=query.getText().toString().trim();
+                if(!term.isEmpty())list.addView(line("space","搜索个人工作空间","课程、笔记、资料、卡片和计划",()->{
+                    dialog.dismiss();startActivity(new Intent(this,CampusActivity.class).putExtra("personalSearch",term.substring(0,Math.min(128,term.length()))));
+                }));
                 if(!term.isEmpty())list.addView(line("club","在管理库内查找","登录后继续搜索功能和快捷操作",()->{
                     dialog.dismiss();
                     startActivity(new Intent(this,ClubActivity.class).putExtra("deskDark",dark)
@@ -134,11 +137,12 @@ public final class LocalHubActivity extends LocalActivity {
         switch(key){
             case "all":choose("全部功能",true);break;
             case "devices":choose("设备与同步",false,"host","wire","trust","lan","offline");break;
-            case "ask":choose("问小 Win · 选择来源",false,"member","know","smart");break;
+            case "ask":choose("问小 Win · 选择来源",false,"space","member","know","smart");break;
             case "member":new MemberAssistant(this,pool).open();break;
             case "know":startActivity(new Intent(this,LibraryActivity.class).putExtra("ask",true));break;
             case "groups":CirclePanel.menu(this);break;
             case "temp":temporary();break;
+            case "space":startActivity(new Intent(this,CampusActivity.class).putExtra("personalSearch",""));break;
             case "study":case "campus":case "match":case "notes":case "minutes":
                 startActivity(new Intent(this,CampusActivity.class).putExtra("tab",java.util.Arrays.asList("campus","match","notes","minutes","study").indexOf(key)));break;
             case "focus":
@@ -225,7 +229,7 @@ public final class LocalHubActivity extends LocalActivity {
             section(body,"团队工作");rows("projects","competitions","governance");
             section(body,"消息");rows("notify");inbox();
         }else if(tab==2){
-            rows("study","notes","minutes","know","library","draft");
+            rows("space","study","notes","minutes","know","library","draft");
             section(body,"离线资料");rows("offline");
         }else{
             rows("devices","club","all");

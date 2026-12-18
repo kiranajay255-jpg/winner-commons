@@ -63,7 +63,7 @@ function reader(d,page=d.page||0){
  const move=i=>commit(b=>b.docs.find(x=>x.id===d.id).page=i,()=>reader(book.docs.find(x=>x.id===d.id),i));
  const prev=btn('上一页',()=>move(page-1)),next=btn('下一页',()=>move(page+1));
  prev.disabled=!page;next.disabled=page>=pages-1;
- main.append(title(d.name),row(f,btn('查找',()=>{
+ main.append(title(d.name),row(btn('询问本文',()=>workspace('',d.id),'soft'),btn('生成导图',()=>mapDraft(d))),row(f,btn('查找',()=>{
   const q=val(f);if(!q)return;
   let i=d.text.indexOf(q,(page+1)*size);if(i<0)i=d.text.indexOf(q);
   if(i<0)return flash('未找到');move(Math.floor(i/size));flash('已定位到第 '+(Math.floor(i/size)+1)+' 屏')

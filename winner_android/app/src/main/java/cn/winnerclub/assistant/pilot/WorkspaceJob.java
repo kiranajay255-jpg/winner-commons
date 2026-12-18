@@ -1,0 +1,115 @@
+package cn.winnerclub.assistant.pilot;
+
+import android.app.job.*;
+import android.content.*;
+import android.net.*;
+import org.json.*;
+import java.util.*;
+import java.net.Inet4Address;
+import java.util.concurrent.*;
+
+/** Scheduled work only stages authenticated deltas; the foreground UI owns every merge. */
+public final class WorkspaceJob extends JobService {
+    static final int ID=31410;
+    static String slot(int n){return n==0?"peer":"peer"+n;}
+    static String tag(String secret)throws Exception{return DraftStore.hash("study-nsd:"+secret).substring(0,12);}
+    static DraftStore inbox(Context c){return new DraftStore(c,"study-inbox");}
+    static String ip(Context c){
+        ConnectivityManager m=c.getSystemService(ConnectivityManager.class);
+        for(Network n:m.getAllNetworks()){
+            NetworkCapabilities a=m.getNetworkCapabilities(n);LinkProperties p=m.getLinkProperties(n);
+            if(p==null||a==null||a.hasTransport(4)||!(a.hasTransport(1)||a.hasTransport(3)))continue;
+            for(LinkAddress l:p.getLinkAddresses())if(l.getAddress() instanceof Inet4Address&&l.getAddress().isSiteLocalAddress())
+                return l.getAddress().getHostAddress();
+        }
+        return "";
+    }
+    static boolean schedule(Context c,int n,String kind,boolean host,boolean repeat){
+        if(n<0||n>2||(!kind.equals("cards")&&!kind.equals("schedule")))return false;
+        JobInfo.Builder b=new JobInfo.Builder(ID+n,new ComponentName(c,WorkspaceJob.class))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY);
+        android.os.PersistableBundle props=new android.os.PersistableBundle();
+        props.putString("kind",kind);props.putBoolean("host",host);b.setExtras(props);
+        if(repeat)b.setPeriodic(15*60*1000L);else b.setMinimumLatency(1);
+        return c.getSystemService(JobScheduler.class).schedule(b.build())==JobScheduler.RESULT_SUCCESS;
+    }
+    static String[] snapshot(JSONObject b,boolean cards)throws Exception{
+        JSONArray entries=b.getJSONArray(cards?"cards":"events");
+        JSONObject clocks=b.optJSONObject(cards?"cardVersions":"clocks");
+        if(clocks==null)clocks=new JSONObject();
+        Map<String,JSONObject> data=new HashMap<>();
+        String[] keys=cards?new String[]{"id","q","a","course","days","due","reps","misses"}:
+            new String[]{"id","date","end","kind","name","begin","finish","place","rule","skip"};
+        for(int i=0;i<entries.length();i++){
+            JSONObject x=entries.getJSONObject(i);String id=x.getString("id");
+            data.put(id,new JSONObject(x,keys));
+            if(!clocks.has(id))clocks.put(id,new JSONObject().put(b.getString("me"),1));
+        }
+        StringJoiner index=new StringJoiner("\n"),payload=new StringJoiner("\n");
+        for(Iterator<String> it=clocks.keys();it.hasNext();){
+            String id=it.next();JSONObject clock=clocks.getJSONObject(id);
+            StringJoiner row=new StringJoiner(",");
+            for(Iterator<String> v=clock.keys();v.hasNext();){String k=v.next();row.add(k+":"+clock.getLong(k));}
+            index.add(id+"\t"+row);
+            payload.add(new JSONObject().put("id",id).put("clock",clock)
+                .put("event",data.containsKey(id)?data.get(id):JSONObject.NULL).toString());
+        }
+        return new String[]{index.toString(),payload.toString()};
+    }
+    private final Map<Integer,Attempt> attempts=new HashMap<>();
+    private class Attempt {
+        final StudyLink link=new StudyLink();
+        final NearbyCircle nsd=new NearbyCircle(WorkspaceJob.this,true);
+        final CompletableFuture<String> address=new CompletableFuture<>();
+        final JobParameters params;
+        final int n;
+        volatile boolean stopped;
+        Attempt(JobParameters p){params=p;n=p.getJobId()-ID;}
+        void stop(){stopped=true;address.complete(null);link.close();nsd.stop();}
+        void run(){
+            String status="未连接，请核对配对、同步范围及两端网络";
+            try{
+                boolean host=params.getExtras().getBoolean("host");String kind=params.getExtras().getString("kind");
+                String key,raw,own=ip(WorkspaceJob.this);
+                if(own.isEmpty())throw new Exception();
+                synchronized(WorkspaceArchive.class){
+                    if(!inbox(WorkspaceJob.this).load(slot(n)).isEmpty())throw new Exception();
+                    key=new DraftStore(WorkspaceJob.this,"study-peer-v1").load(slot(n));
+                    raw=new DraftStore(WorkspaceJob.this,"campus-v1").load("book");
+                }
+                if(key.isEmpty()||raw.isEmpty()||stopped)throw new Exception();
+                String group=tag(key);
+                String[] data=snapshot(new JSONObject(raw),kind.equals("cards"));
+                getMainExecutorCompat().post(()->{
+                    if(stopped)return;
+                    if(host){nsd.advertise(group);address.complete(own);}
+                    else nsd.find(group,address::complete);
+                });
+                String dest=address.get(15,TimeUnit.SECONDS);
+                if(dest==null||stopped)throw new Exception();
+                String[] received=link.run(dest,host,key,false,kind,data[0],data[1]);
+                synchronized(WorkspaceArchive.class){
+                    if(stopped||!key.equals(new DraftStore(WorkspaceJob.this,"study-peer-v1").load(slot(n))))return;
+                    if(!received[1].isEmpty())inbox(WorkspaceJob.this).save(slot(n),
+                        new JSONObject().put("kind",kind).put("rows",received[1]).toString());
+                }
+                status="已发送 "+received[2]+" 项 · "+(received[1].isEmpty()?"没有新变化":"有变化待核对");
+            }catch(Exception ignored){}finally{
+                final String message=status;
+                getMainExecutorCompat().post(()->{
+                    if(attempts.get(params.getJobId())!=this)return;
+                    attempts.remove(params.getJobId());stop();
+                    getSharedPreferences("sync-state",0).edit().putString(slot(n),message).apply();
+                    jobFinished(params,false);
+                });
+            }
+        }
+    }
+    private android.os.Handler getMainExecutorCompat(){return new android.os.Handler(getMainLooper());}
+    @Override public boolean onStartJob(JobParameters p){
+        Attempt a=new Attempt(p);attempts.put(p.getJobId(),a);new Thread(a::run,"workspace-sync").start();return true;
+    }
+    @Override public boolean onStopJob(JobParameters p){
+        Attempt a=attempts.remove(p.getJobId());if(a!=null)a.stop();return false;
+    }
+}

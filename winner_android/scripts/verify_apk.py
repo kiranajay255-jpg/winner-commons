@@ -30,9 +30,10 @@ def verify(apk,sdk):
     assert 'cleartextTrafficPermitted=false' in network
     assert '"system"' in network and '"user"' in network
     components=re.split(r'\n\s+E: (?:activity|service|receiver|provider) \(line=\d+\)',manifest)[1:]
-    assert len(components)==16
-    for name in ('.CampusActivity','.FocusReminder'):
+    assert len(components)==18
+    for name in ('.CampusActivity','.FocusReminder','.PhotoGrant','.WorkspaceJob'):
         assert sum(('"' + name + '"') in c for c in components)==1
+    assert any('".WorkspaceJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
     assert any('".ReminderJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
     assert manifest.count(':foregroundServiceType(')==2
     for component in components:
@@ -52,7 +53,7 @@ def verify(apk,sdk):
         assert not any(name.endswith(('.db','.jks','.pk8','.keystore')) for name in names)
         assert all('assets/offline/'+name in names for name in ('index.html','workbench.js','workbench.css'))
         assert all('assets/library/'+name in names for name in ('welcome.md','resource-checklist.md'))
-        assert {'assets/study.js','assets/schedule-sync.js','assets/brain.js','assets/wireless.js'} <= set(names)
+        assert {'assets/study.js','assets/schedule-sync.js','assets/brain.js','assets/wireless.js','assets/workspace.js'} <= set(names)
         assert all('assets/campus.'+ext in names for ext in ('html','css','js'))
         assert 'assets/native/platform-drafts.js' in names
     run(shutil.which('java'),'-jar',tools/'lib/apksigner.jar','verify','--verbose',apk)

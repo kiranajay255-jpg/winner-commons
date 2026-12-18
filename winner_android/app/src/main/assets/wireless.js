@@ -27,26 +27,54 @@ function trackCards(b,original){
  }
  for(const id of old.keys())touch(id)
 }
+let activeSlot=0;
 function wireless(){
  view('可信设备同步');
  if(!window.Campus?.network)return main.append(p('请在安卓应用内使用此功能'));
  let state;
  try{state=JSON.parse(Campus.network())}catch{return main.append(p('配对记录暂不可用，请重新打开'))}
+ if(Campus.slot){
+  try{Object.assign(state,JSON.parse(Campus.slot(activeSlot)))}catch{return main.append(p('设备记录暂不可读'))}
+  main.append(row(...[0,1,2].map(i=>btn('设备 '+(i+1),()=>{activeSlot=i;wireless()},i===activeSlot?'primary':'soft'))))
+ }
  const kind=select('双方选择相同内容',['课表','记忆卡'],'课表');
  const mode=select('本机角色',['等待连接','连接对方'],'等待连接');
  const ip=field('等待端的局域网 IPv4',state.ips[0]||'');
  const code=field('首次配对码','','area',64),status=p(''),start=btn('开始同步',run,'primary');
+ const discover=btn('自动发现等待端',()=>{
+  status.textContent='正在查找局域网设备…';
+  window.onNearby=addr=>{
+   if(!ip.isConnected||val(mode)!=='连接对方')return;
+   if(addr)ip.controlEl.value=addr;
+   status.textContent=addr?'已发现候选地址，请核对后再连接':'未发现设备，请手动填写地址或检查网络'
+  };
+  Campus.discover(val(code))
+ },'soft');
  const setMode=()=>{
   const host=val(mode)==='等待连接';
+  discover.hidden=host||!Campus.discover;
   ip.controlEl.value=host?state.ips[0]||'':'';
   code.hidden=state.paired;code.controlEl.readOnly=host;
   code.controlEl.value=host&&!state.paired?Campus.invitation():'';
   if(host)code.controlEl.onclick=()=>code.controlEl.select();else code.controlEl.onclick=null
  };
  mode.controlEl.onchange=setMode;setMode();
- main.append(card(title(state.paired?'已配对 · 一台个人设备':'首次配对'),p('两台手机连接同一可信 Wi-Fi。A 等待，B 输入 A 的地址和首次配对码。请私下传递配对码。首次成功后改用本机加密保存的凭据。'),
- kind,mode,ip,code,p('开始即授权发送所选变化，接收端确认后才写入。记忆卡含问答及复习进度。原文、笔记和考试记录留在本机。'),start,status),
+ main.append(card(title(state.paired?'已配对 · 个人设备':'首次配对'),p('两台手机连接同一可信 Wi-Fi。A 等待，B 输入 A 的地址和首次配对码。请私下传递配对码。首次成功后改用本机加密保存的凭据。'),
+ kind,mode,ip,code,discover,p('开始即授权发送所选变化，接收端确认后才写入。记忆卡含问答及复习进度。原文、笔记和考试记录留在本机。'),start,status),
  btn('返回学习中心',study));
+ if(state.paired&&Campus.slot){
+  const setup=repeat=>confirmAction('授权后台按所选范围向这台设备发送最新变化？接收内容需手动合并。',()=>{
+   if(Campus.schedule(val(kind)==='记忆卡'?'cards':'schedule',val(mode)==='等待连接',repeat))wireless();
+   else flash('未能添加后台任务')
+  });
+  main.append(card(title('后台同步'),info(state.scheduled||'未安排任务'),p(state.status||'使用已配对设备，建议一端等待、另一端连接。周期任务由系统调度，可能错过对端在线时段。'),
+   row(btn('后台执行一次',()=>setup(false)),btn('周期同步',()=>setup(true))),btn('停止后台任务',()=>{Campus.unschedule();wireless()})));
+  if(state.pending)main.append(card(title('有待合并的内容'),p('待处理期间暂停本设备的新任务。确认合并后再清空收件箱。'),
+    btn('查看收件箱',()=>{
+     try{const data=JSON.parse(Campus.incoming(false));preview(data.rows.split('\n').map(x=>JSON.parse(x)),data.kind==='cards')}
+     catch{flash('收件内容无效')}
+    },'primary'),btn('清空收件箱',()=>confirmAction('清空待处理增量？',()=>{Campus.incoming(true);wireless()}),'danger')))
+ }
  if(state.paired)main.append(btn('解除本机配对',()=>confirmAction('本机将拒绝原设备连接。换设备前请两端分别解除。',()=>{
   if(Campus.forget())wireless();else flash('未能解除')
  }),'danger'));

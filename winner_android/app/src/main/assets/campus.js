@@ -250,9 +250,9 @@ try{
  const raw=Campus.read();
  book=raw?JSON.parse(raw):{me:key(),events:[],votes:{},notes:[]};
  if(!book.me||!Array.isArray(book.events)||!Array.isArray(book.notes)||!book.votes)throw Error();
- studyState(book);brainState(book);
+ studyState(book);brainState(book);book.maps??=[];
  for(const e of book.events)book.clocks[e.id]??={[book.me]:1};
- render()
+ const initial=Campus.searchTerm?.();if(typeof initial==="string")workspace(initial);else render()
 }catch{
  main.replaceChildren(card(title('校园资料暂时无法打开'),p('已保留原文件，请返回后重试。')))
 }
