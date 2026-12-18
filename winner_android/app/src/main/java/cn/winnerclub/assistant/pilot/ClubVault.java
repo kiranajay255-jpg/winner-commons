@@ -23,6 +23,8 @@ final class ClubVault {
         backup = new AtomicFile(new File(context.getNoBackupFilesDir(),pc ? "pc-before.enc" : "local-before.enc"));
     }
 
+    String focusNamespace(){return android.util.Base64.encodeToString(salt,android.util.Base64.NO_WRAP);}
+
     boolean exists() {
         return file.getBaseFile().exists() || new File(file.getBaseFile() + ".bak").exists();
     }

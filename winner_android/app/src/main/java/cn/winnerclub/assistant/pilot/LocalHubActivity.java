@@ -127,6 +127,7 @@ public final class LocalHubActivity extends LocalActivity {
         style().edit().putBoolean("classic",!classic).apply();
         java.util.Arrays.fill(offsets,0);tab=0;show();
     }
+    private FocusPanel personalFocus;
     private void route(String key){
         if(java.util.Arrays.asList("plan","week","gantt","report","library","draft","groups","tools","stars","games","club").contains(key))
             style().edit().putString("recent",key).apply();
@@ -138,6 +139,10 @@ public final class LocalHubActivity extends LocalActivity {
             case "know":startActivity(new Intent(this,LibraryActivity.class).putExtra("ask",true));break;
             case "groups":CirclePanel.menu(this);break;
             case "temp":temporary();break;
+            case "focus":
+                if(personalFocus!=null)personalFocus.dismiss();
+                personalFocus=new FocusPanel(this,dark,"personal",null);
+                personalFocus.show();break;
             case "plan":personal();break;
             case "week":case "gantt":case "report":case "add":new PersonalDesk(this,pool).open(key);break;
             case "library":launch(LibraryActivity.class);break;
@@ -206,7 +211,7 @@ public final class LocalHubActivity extends LocalActivity {
         if(tab==0){
             focusCard();
             section(body,memberFirst?"今天的安排":"常用管理");
-            if(memberFirst)rows("add","week");else rows("todos","projects");
+            if(memberFirst)rows("focus","add","week");else rows("focus","todos","projects");
             LinearLayout ask=line("ask","问小 Win","个人文档、群任务或管理库",()->route("ask"));
             ask.setBackground(panel(dark?0xff19463f:0xffdaf3eb,16));body.addView(ask);
             String last=style().getString("recent","");
@@ -469,7 +474,7 @@ public final class LocalHubActivity extends LocalActivity {
     }
     @Override public void onBackPressed(){if(tab!=0)page(0);else super.onBackPressed();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("tab",tab);}
-    @Override protected void onDestroy(){serial++;pool.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){if(personalFocus!=null)personalFocus.dismiss();serial++;pool.shutdownNow();super.onDestroy();}
     private void temporary(){
         new AlertDialog.Builder(this).setTitle("加入附近的手机")
             .setMessage("与社长连接同一 Wi-Fi，并当面核对连接码。无需导入社团数据库。")

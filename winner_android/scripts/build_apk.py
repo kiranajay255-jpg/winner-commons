@@ -63,12 +63,13 @@ def build(sdk,out,signing_dir,pairing_jar=None):
     runtime = embedded.runtime('chaquopy_java', '.jar')
     run(javac,'-encoding','UTF-8','-source','8','-target','8','-classpath',os.pathsep.join([str(android),str(zxing),str(runtime)]),'-d',classes,*sources)
     tests=out/'policy-tests';tests.mkdir()
-    run(javac,'-encoding','UTF-8','-classpath',os.pathsep.join(os.path.relpath(path,ROOT) for path in (classes,zxing)),'-d',tests,ROOT/'tests/HostPolicyTest.java',ROOT/'tests/LocalPolicyTest.java',ROOT/'tests/RoutePolicyTest.java',ROOT/'tests/RoomLinkTest.java',ROOT/'tests/ActionBriefTest.java')
+    run(javac,'-encoding','UTF-8','-classpath',os.pathsep.join(os.path.relpath(path,ROOT) for path in (classes,zxing)),'-d',tests,ROOT/'tests/HostPolicyTest.java',ROOT/'tests/LocalPolicyTest.java',ROOT/'tests/RoutePolicyTest.java',ROOT/'tests/RoomLinkTest.java',ROOT/'tests/ActionBriefTest.java',ROOT/'tests/FocusTimeTest.java')
     run(java,'-cp',os.pathsep.join(os.path.relpath(path,ROOT) for path in (classes,tests)),'HostPolicyTest')
     route_result=run(java,'-cp',os.pathsep.join(os.path.relpath(path,ROOT) for path in (classes,tests)),'RoutePolicyTest')
     local_result=run(java,'-cp',os.pathsep.join(os.path.relpath(path,ROOT) for path in (classes,tests)),'LocalPolicyTest')
     run(java,'-cp',os.pathsep.join(os.path.relpath(path,ROOT) for path in (classes,tests,zxing)),'cn.winnerclub.assistant.pilot.RoomLinkTest')
     run(java,'-cp',os.pathsep.join(os.path.relpath(path,ROOT) for path in (classes,tests,zxing)),'cn.winnerclub.assistant.pilot.ActionBriefTest')
+    run(java,'-cp',os.pathsep.join(os.path.relpath(path,ROOT) for path in (classes,tests)),'cn.winnerclub.assistant.pilot.FocusTimeTest')
     jar=out/'classes.jar'
     with zipfile.ZipFile(jar,'w',zipfile.ZIP_DEFLATED) as stream:
         for file in classes.rglob('*.class'): stream.write(file,file.relative_to(classes).as_posix())

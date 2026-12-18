@@ -80,6 +80,60 @@ window.installFlow = function({main,pane,visible,key,open,close,command,creates}
     }else set('newProjGoal',text.match(/目标[：:\s]*([^，,；;\n]+)/)?.[1]);
     // Never call the original confirm action.
   }
+  const milestones=r=>{
+    const dates=[['内部初稿',r.internal_deadline],['校内截止',r.school_deadline],['官方截止',r.official_deadline||r.deadline]];
+    return dates.map(([stage,d])=>({stage,due:String(d||'').slice(0,10)}))
+      .filter(x=>/^\d{4}-\d\d-\d\d$/.test(x.due)&&
+        Number.isFinite(Date.parse(x.due))&&new Date(x.due).toISOString().slice(0,10)===x.due);
+  };
+  let pending=null;
+  function takeAgenda(){
+    const data=pending;pending=null;
+    if(!data||currentUser!==data.account||!data.live())return null;
+    return {user:data.account.username,rows:data.rows.filter(x=>allowed(x.route)),warning:data.warning};
+  }
+  async function agenda(button){
+    if(button.disabled||!currentUser?.username)return;
+    const account=currentUser,rows=[],seen=new Set(),missing=[];
+    const live=()=>button.isConnected&&currentUser===account&&main.style.display!=='none'&&!pane.hidden;
+    const title=button.textContent;
+    button.disabled=true;button.textContent='正在核对日程…';
+    try{
+      for(const [route,kind,path] of channels.slice(0,3)){
+        if(!live())return;
+        if(!allowed(route))continue;
+        try{
+          const result=await apiGet(path);
+          if(!live())return;
+          if(!allowed(route))continue;
+          const records=result.data||result[route];
+          if(result.success===false||!Array.isArray(records))throw Error();
+          for(const r of records){
+            if(['已完成','已取消','已结束','已终止','已归档'].includes(r.task_status||r.status))continue;
+            const competition=route==='competitions';
+            const name=String(r.official_name||r.name||r.task_name||r.project_name||r.competition_name||'未命名');
+            const id=r.id??r._id;
+            const steps=competition?milestones(r):[{stage:'',due:String(r.deadline||r.due||'').slice(0,10)}];
+            if(!steps.length)steps.push({stage:'待定',due:''});
+            for(const {stage,due} of steps){
+              const ref=id==null?'':JSON.stringify([route,String(id),stage,due]);
+              if(ref&&seen.has(ref))continue;
+              if(ref)seen.add(ref);
+              rows.push({route,kind:competition?'比赛':'团队',title:competition?name+' · '+stage:kind+' · '+name,
+                owner:String(r.sole_leader||r.leader||''),ref,due});
+            }
+          }
+        }catch{missing.push(kind);}
+      }
+      if(!live())return;
+      pending={account,live,rows,warning:missing.length?missing.join('、')+'未载入，请稍后重新打开。':''};
+      WinnerLocal.agendaReady();
+    }finally{button.disabled=false;button.textContent=title;}
+  }
+  function agendaButton(){
+    const button=command('联合日程 · 比赛倒计时与专注',()=>agenda(button));
+    button.className='agenda-launch';button.setAttribute('aria-label',button.textContent);return button;
+  }
   async function show(term){
     pane.scrollTop=0;
     const account=currentUser,root=node('section','','flow');
@@ -88,7 +142,7 @@ window.installFlow = function({main,pane,visible,key,open,close,command,creates}
     const input=document.createElement('input');input.type='search';input.placeholder='搜名称、负责人，或告诉小 Win 要新建什么';input.value=term;
     const helper=node('p','例如「新建项目 春季路演，负责人 小林」。只生成草稿。');
     const tabs=node('nav',''),out=node('section','读取当前账号可用的数据…'),dates=node('section','','flow-days');
-    root.append(input,command('小 Win · 生成草稿',()=>draft(input.value.trim(),helper)),helper,tabs,dates,out);
+    root.append(agendaButton(),input,command('小 Win · 生成草稿',()=>draft(input.value.trim(),helper)),helper,tabs,dates,out);
     let mode='全部',day='',month=new Date();month.setDate(1);
     const live=()=>root.isConnected&&currentUser===account&&main.style.display!=='none';
     const rows=[],missing=[];
@@ -104,7 +158,7 @@ window.installFlow = function({main,pane,visible,key,open,close,command,creates}
           const title=String(r.official_name||r.name||r.task_name||r.project_name||r.competition_name||r.username||'未命名');
           const id=r.id||r._id||r.username;
           const date=String(r.internal_deadline||r.official_deadline||r.deadline||'').slice(0,10);
-          rows.push({route,kind,title,date:/^\d{4}-\d\d-\d\d$/.test(date)?date:'',
+          rows.push({route,kind,title,steps:route==='competitions'?milestones(r):[],date:/^\d{4}-\d\d-\d\d$/.test(date)?date:'',
             status:r.task_status||r.status||r.department||r.title||'',owner:r.sole_leader||r.leader||'',
             ref:id&&account.username?JSON.stringify([account.username,route,String(id)]):''});
         }
@@ -124,7 +178,7 @@ window.installFlow = function({main,pane,visible,key,open,close,command,creates}
       if(missing.length)out.append(node('p',missing.join('、')+'暂未载入，请稍后重试。'));
       if(mode==='收藏')list=list.filter(r=>favorites.has(r.ref));
       if(mode==='日历'||mode==='时间线'){
-        list=list.filter(r=>r.date).sort((a,b)=>a.date.localeCompare(b.date));
+        list=list.flatMap(r=>r.steps.length?r.steps.map(s=>({...r,title:r.title+' · '+s.stage,date:s.due})):[r]).filter(r=>r.date).sort((a,b)=>a.date.localeCompare(b.date));
         if(mode==='日历'){
           const prefix=iso(month).slice(0,7);
           const change=n=>{month.setMonth(month.getMonth()+n);day='';render();};
@@ -143,7 +197,7 @@ window.installFlow = function({main,pane,visible,key,open,close,command,creates}
         }
       }
       if(mode==='任务板')list=list.filter(r=>r.route==='tasks').sort((a,b)=>String(a.status).localeCompare(String(b.status)));
-      out.append(node('p',list.length+' 项 · '+(mode==='日历'||mode==='时间线'?'按截止日排列，比赛优先取内部日期':'点标题进入对应模块')));
+      out.append(node('p',list.length+' 项 · '+(mode==='日历'||mode==='时间线'?'按截止日排列，比赛分节点显示':'点标题进入对应模块')));
       let last=null;
       for(const r of list){
         const group=mode==='任务板'?r.status||'待分类':mode==='时间线'?r.date:'';
@@ -164,5 +218,5 @@ window.installFlow = function({main,pane,visible,key,open,close,command,creates}
     }
     input.oninput=render;render();
   }
-  return {show,apply,reset(){editor=null;WinnerLocal.cancelDraft?.();}};
+  return {show,apply,agendaButton,takeAgenda,reset(){pending=null;editor=null;WinnerLocal.cancelDraft?.();}};
 };

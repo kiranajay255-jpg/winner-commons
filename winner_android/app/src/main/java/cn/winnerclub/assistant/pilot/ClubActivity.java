@@ -765,7 +765,30 @@ public final class ClubActivity extends LocalActivity {
             return "favorite."+android.util.Base64.encodeToString(digest,android.util.Base64.NO_WRAP);
         }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
     }
+    private FocusPanel agendaPanel;
+    private void closeAgenda(){
+        if(agendaPanel!=null){agendaPanel.dismiss();agendaPanel=null;}
+    }
     private final class Bridge {
+        @JavascriptInterface public void agendaReady(){
+            runOnUiThread(()->{
+                if(!prepared||classic||web==null||isFinishing()||isDestroyed())return;
+                web.evaluateJavascript("window.mobileDesk.takeAgenda()",value->{
+                    if(!prepared||web==null||isFinishing()||isDestroyed())return;
+                    try{
+                        JSONObject agenda=new JSONObject(value);
+                        String user=agenda.getString("user");
+                        if(user.isEmpty())return;
+                        closeAgenda();
+                        String scope=DraftStore.hash(lastExportKey+"|"+vault.focusNamespace()+"|"+user);
+                        agendaPanel=new FocusPanel(ClubActivity.this,getIntent().getBooleanExtra("deskDark",false),
+                            scope,agenda.getJSONArray("rows"));
+                        agendaPanel.show();
+                        if(!agenda.optString("warning").isEmpty())Toast.makeText(ClubActivity.this,agenda.optString("warning"),Toast.LENGTH_LONG).show();
+                    }catch(Exception error){Toast.makeText(ClubActivity.this,"请重新打开日程",Toast.LENGTH_SHORT).show();}
+                });
+            });
+        }
         @JavascriptInterface public boolean isMarked(String ref){
             return ref!=null&&getPreferences(0).getBoolean(favoriteKey(ref),false);
         }
@@ -800,7 +823,7 @@ public final class ClubActivity extends LocalActivity {
                 if (web == null || dock == null) return;
                 dock.setVisibility(page.isEmpty() ? View.GONE : View.VISIBLE);
                 if(!classic){
-                    if(page.isEmpty()){dismissDraft();clearSheet();prepared=false;return;}
+                    if(page.isEmpty()){closeAgenda();dismissDraft();clearSheet();prepared=false;return;}
                     if(!prepared)prepareDesk();
                     int slot=page.startsWith("hub")?-1:3;
                     for(int i=0;i<4;i++){
@@ -936,7 +959,7 @@ public final class ClubActivity extends LocalActivity {
     }
 
     @Override protected void onDestroy() {
-        dismissDraft();clearSheet();
+        closeAgenda();dismissDraft();clearSheet();
         if (progress != null) progress.dismiss();
         if (web != null) { web.destroy(); web = null; }
         super.onDestroy();

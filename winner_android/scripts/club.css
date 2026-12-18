@@ -121,3 +121,7 @@ body:has(.flow-night){background:#102628!important}
 #mainApp.flow-night .page.active>h3,#mainApp.flow-night .page.active>div:not(.card)>h3{color:#d6f8ed}
 body:has(.flow-night) #dynamicModal :is(.modal-content,.modal-header,.modal-body,.modal-footer,input,textarea,select){background:#193737!important;color:#f2fcfa!important;border-color:#55716d}
 body:has(.flow-night) #dynamicModal :is(label,h3,.modal-close){color:#d8f5ef!important}
+
+#mainApp.hub-modern .hub-picker .agenda-launch{width:100%;padding:15px 14px;margin-bottom:12px;border-radius:18px;text-align:left;background:linear-gradient(110deg,#07493f,#137865);color:white;font-weight:600;line-height:1.6}
+#mainApp.hub-modern .hub-picker .agenda-launch:after{content:'›';float:right}
+.hub-modern .flow-grid .marked{font-weight:700}

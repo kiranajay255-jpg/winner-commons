@@ -6,6 +6,7 @@ import java.util.Locale;
 final class HomeIndex {
     static final String[] TABS={"今天","协作","资料","我的"};
     static final String[][] ITEMS={
+        {"focus","专注与成果","个人日程 · 番茄钟 · 本机记录","计时 专注空间 番茄钟 成果记录"},
         {"plan","全部待办","个人工作空间 · 日程和群任务","我的待办 个人计划"},
         {"add","新建计划","写下一件要做的事","添加个人计划"},
         {"week","七日看板","按天查看本周安排","周历"},

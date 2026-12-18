@@ -78,6 +78,34 @@ with sync_playwright() as pw:
     p.fill(".flow input","新建项目 外部")
     click("小 Win · 生成草稿")
     assert "没有对应" in p.inner_text(".flow")
+    # Exercise the actual handoff, including duplicates, invalid dates and logout.
+    p.evaluate("""()=>{
+        currentUser={username:'demo',role:'社长'};
+        WinnerLocal.agendaReady=()=>window.ready=true;
+        window.apiGet=async path=>{
+            if(path.endsWith('tasks'))return {tasks:[
+              {id:1,name:'排练',deadline:today},{id:1,name:'排练',deadline:today},
+              {id:2,name:'已结束',task_status:'已完成'}]};
+            if(path.endsWith('competitions'))return {data:[
+              {id:1,name:'校赛',internal_deadline:'2027-02-28',school_deadline:'2027-03-01',official_deadline:'2027-03-01'},
+              {id:2,name:'无日期',deadline:'2027-02-30'}]};
+            throw Error('unavailable');
+        };
+        mobileDesk.select(0);
+    }""")
+    click("联合日程 · 比赛倒计时与专注")
+    p.wait_for_function("window.ready")
+    data=p.evaluate("mobileDesk.takeAgenda()")
+    assert data["user"]=="demo" and len(data["rows"])==5
+    assert len({r["ref"] for r in data["rows"]})==5
+    assert data["rows"][-1]["due"]==""
+    assert "项目" in data["warning"]
+    assert p.evaluate("mobileDesk.takeAgenda()") is None
+    p.evaluate("window.ready=false")
+    click("联合日程 · 比赛倒计时与专注")
+    p.wait_for_function("window.ready")
+    p.evaluate("currentUser={username:'new',role:'成员'}")
+    assert p.evaluate("mobileDesk.takeAgenda()") is None
     assert not errors,errors
     browser.close()
     print("Workflow, calendar, scope, draft, stale edit and role checks passed")

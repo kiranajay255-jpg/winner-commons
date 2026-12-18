@@ -1,0 +1,288 @@
+package cn.winnerclub.assistant.pilot;
+
+import android.app.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.os.*;
+import android.provider.Settings;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+/** Local-only. Personal rows never enter WebView or travel to the team database. */
+final class FocusPanel {
+    private final Activity owner;
+    private final Dialog dialog;
+    private final DraftStore vault;
+    private final String scope;
+    private final int ink,muted,card,accent,base,boot;
+    private final boolean team;
+    private final LinearLayout body,nav;
+    private final ScrollView scroll;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final ArrayList<JSONObject> items=new ArrayList<>();
+    private JSONObject state;
+    private int page,minutes=25,filter;
+    private String selection="自由专注",reference="",warning="";
+    private boolean writing;
+    private final Runnable tick=this::refresh;
+    private TextView digits,caption;
+    private ProgressBar progress;
+    private Button pause;
+    private LocalDate date;
+
+    FocusPanel(Activity host,boolean dark,String key,JSONArray shared){
+        owner=host;team=shared!=null;scope="focus-v1:"+key;
+        vault=new DraftStore(host,"focus-v1");
+        boot=Settings.Global.getInt(host.getContentResolver(),Settings.Global.BOOT_COUNT,-1);
+        ink=dark?0xffecfaf5:0xff123934;muted=dark?0xffb1cbc7:0xff516c68;
+        card=dark?0xff1d3938:Color.WHITE;accent=dark?0xff85ead0:0xff006c58;base=dark?0xff102727:0xfff1f6f4;
+        dialog=new Dialog(host,dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+        Window win=dialog.getWindow();win.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        LinearLayout root=column();root.setBackgroundColor(base);
+        root.setOnApplyWindowInsetsListener((v,insets)->{
+            v.setPadding(dp(16),insets.getSystemWindowInsetTop()+dp(6),dp(16),insets.getSystemWindowInsetBottom()+dp(8));return insets;
+        });
+        LinearLayout head=new LinearLayout(host);head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(label(team?"联合日程":"个人日程",24,ink),new LinearLayout.LayoutParams(0,-2,1));
+        head.addView(button("关闭",this::requestClose,false));root.addView(head);
+        nav=new LinearLayout(host);root.addView(nav);
+        scroll=new ScrollView(host);body=column();scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        dialog.setContentView(root);
+        dialog.setOnKeyListener((d,k,e)->{
+            if(k!=KeyEvent.KEYCODE_BACK||!writing)return false;
+            if(e.getAction()==KeyEvent.ACTION_UP)requestClose();
+            return true;
+        });
+        dialog.setOnDismissListener(d->handler.removeCallbacksAndMessages(null));
+        if(shared!=null)for(int i=0;i<shared.length();i++)items.add(shared.optJSONObject(i));
+        try{
+            String local=new DraftStore(host,"personal-plan-v1").load("list");
+            JSONArray plans=new JSONArray(local.isEmpty()?"[]":local);
+            for(int i=0;i<plans.length();i++){
+                JSONObject p=plans.getJSONObject(i);if(p.optBoolean("done"))continue;
+                items.add(new JSONObject().put("title",p.optString("title")).put("kind","个人")
+                  .put("due",p.optString("due")).put("ref","local:"+p.optString("id",DraftStore.hash(p.toString()))));
+            }
+        }catch(Exception e){warning="个人计划读取失败，原数据已保留。";}
+    }
+    void show(){
+        try{
+            String raw=vault.load(scope);state=new JSONObject(raw.isEmpty()?"{}":raw);
+            if(!state.has("log"))state.put("log",new JSONArray());
+            if(!state.has("marks"))state.put("marks",new JSONObject());
+            JSONObject run=state.optJSONObject("run");
+            if(run!=null&&run.optLong("start")>=0&&run.optInt("boot")!=boot){
+                run.put("start",-1);warning="设备已重启，已暂停。仅保留上次确认的时长。";
+            }
+            dialog.show();dialog.getWindow().setLayout(-1,-1);render(run==null?0:1);
+        }catch(Exception e){dismiss();toast("专注记录暂时无法读取，已保留原文件");}
+    }
+    private void requestClose(){
+        if(writing)confirm("未保存的成果文字将丢失，计时仍会保留。确认离开？",this::dismiss);
+        else dismiss();
+    }
+    void dismiss(){dialog.dismiss();handler.removeCallbacksAndMessages(null);}
+    private int dp(int n){return Math.round(n*owner.getResources().getDisplayMetrics().density);}
+    private void toast(String s){Toast.makeText(owner,s,Toast.LENGTH_LONG).show();}
+    private LinearLayout column(){LinearLayout l=new LinearLayout(owner);l.setOrientation(1);return l;}
+    private GradientDrawable bg(int c,int r){GradientDrawable b=new GradientDrawable();b.setColor(c);b.setCornerRadius(dp(r));return b;}
+    private TextView label(String s,int size,int color){
+        TextView v=new TextView(owner);v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setPadding(dp(4),dp(7),dp(4),dp(7));
+        if(size>=18)v.setTypeface(Typeface.DEFAULT_BOLD);return v;
+    }
+    private Button button(String text,Runnable act,boolean main){
+        Button b=new Button(owner);b.setText(text);b.setTextSize(15);b.setAllCaps(false);
+        b.setTextColor(main?Color.WHITE:accent);b.setMinimumWidth(0);b.setMinWidth(0);b.setMinHeight(dp(48));
+        b.setBackground(bg(main?0xff086954:card,16));b.setPadding(dp(8),dp(8),dp(8),dp(8));
+        b.setOnClickListener(v->{if(v.isShown()&&dialog.isShowing())act.run();});return b;
+    }
+    private void fill(LinearLayout line,Button b){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(2),dp(4),dp(2),dp(4));line.addView(b,p);
+    }
+    private LinearLayout block(){
+        LinearLayout box=column();box.setPadding(dp(12),dp(10),dp(12),dp(12));box.setBackground(bg(card,21));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(12);body.addView(box,p);return box;
+    }
+    interface Change {void apply(JSONObject updated) throws Exception;}
+    private boolean save(Change edit){
+        try{
+            JSONObject updated=new JSONObject(state.toString());edit.apply(updated);
+            vault.save(scope,updated.toString());state=updated;return true;
+        }catch(Exception e){toast("未保存。请检查存储空间或清理旧记录。");return false;}
+    }
+    private void render(int target){
+        handler.removeCallbacks(tick);page=target;writing=false;body.removeAllViews();nav.removeAllViews();
+        scroll.scrollTo(0,0);
+        String[] names={"日程","专注","成果"};
+        for(int i=0;i<3;i++){int idx=i;fill(nav,button(names[i],()->render(idx),i==page));}
+        if(state.toString().length()>55000)body.addView(label("本机记录空间即将用完，请先整理旧成果。",14,muted));
+        if(!warning.isEmpty())body.addView(label(warning,14,muted));
+        if(page==0)agenda();else if(page==1)timer();else history();
+    }
+    private boolean marked(JSONObject item){return state.optJSONObject("marks").has(item.optString("ref"));}
+    private long days(JSONObject item){return FocusTime.days(item.optString("due"),date);}
+    private void agenda(){
+        date=LocalDate.now();
+        body.addView(label(team?"本机个人计划与当前账号可见的团队事项，仅在此处合并。":"进入管理库 → 今天 → 联合日程，可合看团队事项。",14,muted));
+        if(team){
+            LinearLayout filters=new LinearLayout(owner);body.addView(filters);
+            String[] names={"全部","个人","团队","比赛"};
+            for(int i=0;i<4;i++){int k=i;fill(filters,button(names[i],()->{filter=k;render(0);},filter==k));}
+        }
+        ArrayList<JSONObject> list=new ArrayList<>(items);
+        list.removeIf(r->filter>0&&!r.optString("kind").equals(new String[]{"","个人","团队","比赛"}[filter]));
+        list.sort(Comparator.comparing(this::marked).thenComparingLong(this::days));
+        int late=0,today=0,upcoming=0;
+        for(JSONObject x:list){
+            if(marked(x))continue;
+            long left=days(x);
+            if(left<0)late++;else if(left==0)today++;else if(left<=7)upcoming++;
+        }
+        LinearLayout summary=block();
+        GradientDrawable wash=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff083f40,0xff147960});
+        wash.setCornerRadius(dp(21));summary.setBackground(wash);
+        summary.addView(label(date.getMonthValue()+" 月 "+date.getDayOfMonth()+" 日    /    截止提醒",14,0xffc4f7e6));
+        summary.addView(label("今天 "+today+" 项   ·   未来七天 "+upcoming+" 项",20,Color.WHITE));
+        summary.addView(label(late>0?"还有 "+late+" 项已逾期，请核对处理状态":"目前没有逾期事项",15,0xffdbf8f3));
+        if(list.isEmpty())body.addView(button("暂无待办 · 去专注",()->render(1),true));
+        int index=0;
+        for(JSONObject row:list){
+            boolean done=marked(row);String kind=row.optString("kind"),ref=row.optString("ref");
+            LinearLayout box=block();String title=row.optString("title");
+            long delta=days(row);
+            String tag=done?"已标记完成":FocusTime.countdown(delta);
+            box.addView(label(kind+"  ·  "+tag+"  "+row.optString("due"),14,!done&&delta<=1?0xffca6533:accent));
+            box.addView(label(title,18,ink));
+            if(!row.optString("owner").isEmpty())box.addView(label("负责人  "+row.optString("owner"),14,muted));
+            LinearLayout actions=new LinearLayout(owner);box.addView(actions);
+            if(!done)fill(actions,button("开始专注",()->{
+                if(state.has("run"))toast("请先结束当前专注");
+                else {selection=title;reference=ref;}
+                render(1);
+            },index++==0));
+            if(kind.equals("比赛")&&!ref.isEmpty())fill(actions,button(done?"撤销完成":"本机已完成",()->{
+                if(save(data->{JSONObject marks=data.getJSONObject("marks");if(done)marks.remove(ref);else marks.put(ref,true);}))render(0);
+            },false));
+        }
+        if(team)body.addView(label("完成标记只影响本机本账号。延期后需重新核对。",13,muted));
+        handler.postDelayed(tick,30000);
+    }
+    private long used(JSONObject r){
+        return FocusTime.used(r.optLong("target"),r.optLong("bank"),r.optLong("start",-1),SystemClock.elapsedRealtime(),r.optInt("boot"),boot);
+    }
+    private void start(int mins,boolean rest){
+        if(boot<0){toast("无法读取设备启动次数，暂无法启动计时");return;}
+        if(state.has("run"))return;
+        if(state.toString().length()>60000){toast("记录空间不足，请先在成果中整理旧记录");return;}
+        if(save(d->d.put("run",new JSONObject().put("title",rest?"短休息":selection).put("ref",rest?"":reference)
+            .put("rest",rest).put("target",mins*60000L).put("start",SystemClock.elapsedRealtime()).put("boot",boot))))render(1);
+    }
+    private void timer(){
+        JSONObject r=state.optJSONObject("run");
+        LinearLayout hero=block();
+        GradientDrawable sky=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff083e42,0xff146d5a,0xff1b7965});
+        sky.setCornerRadius(dp(22));hero.setBackground(sky);
+        hero.addView(label(r==null?"准备专注":r.optBoolean("rest")?"休息中":"本轮专注",15,0xffadebd8));
+        hero.addView(label(r==null?selection:r.optString("title"),20,Color.WHITE));
+        digits=label(FocusTime.clock(minutes*60000L),48,Color.WHITE);digits.setGravity(Gravity.CENTER);hero.addView(digits);
+        progress=new ProgressBar(owner,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffa2f6d6));hero.addView(progress,-1,dp(22));
+        caption=label("选择时长 · 分钟",15,muted);body.addView(caption);
+        if(r==null){
+            LinearLayout options=new LinearLayout(owner);body.addView(options);
+            for(int n:new int[]{15,25,45})fill(options,button(n+" 分",()->{minutes=n;render(1);},minutes==n));
+            SeekBar custom=new SeekBar(owner);custom.setMax(119);custom.setProgress(minutes-1);
+            custom.setContentDescription("自定义时长，一至一百二十分钟");
+            custom.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar s,int p,boolean user){if(user){minutes=p+1;digits.setText(FocusTime.clock(minutes*60000L));}}
+                public void onStartTrackingTouch(SeekBar s){}
+                public void onStopTrackingTouch(SeekBar s){render(1);}
+            });
+            body.addView(custom,-1,dp(54));
+            body.addView(button("开始计时",()->start(minutes,false),true));
+            body.addView(button("休息 5 分钟",()->start(5,true),false));
+            body.addView(button("切换为自由专注",()->{selection="自由专注";reference="";render(1);},false));
+        }else{
+            pause=button("",()->{
+                if(save(d->{JSONObject a=d.getJSONObject("run");boolean running=a.getLong("start")>=0;
+                    a.put("bank",used(a)).put("start",running?-1:SystemClock.elapsedRealtime()).put("boot",boot);
+                }))render(1);
+            },true);body.addView(pause);
+            if(!r.optBoolean("rest"))body.addView(button("结束并记成果",this::finish,false));
+            body.addView(button(r.optBoolean("rest")?"结束休息":"放弃本轮",()->{
+                if(r.optBoolean("rest"))discard();
+                else confirm("放弃计时且不记录成果？",this::discard);
+            },false));
+            refresh();
+        }
+        body.addView(label("离开页面仍按实际经过时间计算。无后台响铃，重新打开可查看。设备重启后只保留已暂停结算的时长。",14,muted));
+    }
+    private void confirm(String message,Runnable ok){
+        new AlertDialog.Builder(dialog.getContext()).setMessage(message).setNegativeButton("取消",null)
+            .setPositiveButton("确认",(d,w)->ok.run()).show();
+    }
+    private void discard(){if(save(d->d.remove("run")))render(1);}
+    private void refresh(){
+        if(!dialog.isShowing()||writing)return;
+        if(page==0){if(!LocalDate.now().equals(date))render(0);else handler.postDelayed(tick,30000);return;}
+        JSONObject r=state.optJSONObject("run");if(r==null||page!=1)return;
+        long total=r.optLong("target"),elapsed=used(r),left=total-elapsed;
+        boolean active=r.optLong("start")>=0;
+        digits.setText(FocusTime.clock(left));progress.setProgress((int)(elapsed*1000/total));
+        caption.setText(left==0?"时间到 · 本轮已停止":active?"计时中":"已暂停");
+        pause.setVisibility(left==0?View.GONE:View.VISIBLE);pause.setText(active?"暂停":"继续");
+        if(left>0&&active)handler.postDelayed(tick,1+(left-1)%1000);
+    }
+    private EditText field(String hint){
+        EditText e=new EditText(dialog.getContext());e.setHint(hint);e.setTextColor(ink);e.setHintTextColor(muted);
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(240)});
+        e.setSaveEnabled(false);e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        body.addView(e);return e;
+    }
+    private void finish(){
+        if(!save(d->{JSONObject a=d.getJSONObject("run");a.put("bank",used(a)).put("start",-1);}))return;
+        writing=true;handler.removeCallbacks(tick);body.removeAllViews();nav.removeAllViews();
+        JSONObject r=state.optJSONObject("run");
+        body.addView(label("本轮成果",23,ink));body.addView(label(r.optString("title")+" · "+FocusTime.clock(used(r)),17,accent));
+        EditText result=field("完成了什么（必填）"),issue=field("遇到的阻碍"),next=field("下一步");
+        body.addView(label("仅保存在本机，不更新团队任务或积分。",14,muted));
+        body.addView(button("保存成果",()->{
+            String value=result.getText().toString().trim();
+            if(!state.has("run"))return;
+            if(value.isEmpty()){result.setError("请填写成果");return;}
+            if(save(d->{
+                JSONObject a=d.getJSONObject("run");
+                a.put("result",value).put("issue",issue.getText().toString().trim()).put("next",next.getText().toString().trim())
+                    .put("time",LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+                d.getJSONArray("log").put(a);d.remove("run");
+            }))render(2);
+        },true));
+        body.addView(button("返回暂停页",()->confirm("放弃本次填写，返回暂停页？",()->render(1)),false));scroll.scrollTo(0,0);
+    }
+    private void history(){
+        JSONArray log=state.optJSONArray("log");long sum=0;int count=0;
+        for(int i=0;i<log.length();i++){JSONObject r=log.optJSONObject(i);
+            if(r.optString("time").startsWith(LocalDate.now().toString())){sum+=r.optLong("bank");count++;}}
+        body.addView(label("今日保存 "+count+" 次 · "+sum/60000+" 分 "+(sum/1000%60)+" 秒",19,ink));
+        body.addView(label(team?"本机 · 当前管理账号的成果":"本机 · 个人空间的成果",14,muted));
+        body.addView(button("开始 5 分钟休息",()->{if(state.has("run"))toast("请先结束当前计时");else start(5,true);},false));
+        for(int i=log.length()-1;i>=0;i--){
+            int pos=i;JSONObject r=log.optJSONObject(i);LinearLayout box=block();
+            box.addView(label(r.optString("time")+"  ·  "+FocusTime.clock(r.optLong("bank")),14,accent));
+            box.addView(label(r.optString("title"),18,ink));
+            box.addView(label(r.optString("result"),16,ink));
+            if(!r.optString("issue").isEmpty())box.addView(label("阻碍  "+r.optString("issue"),15,muted));
+            if(!r.optString("next").isEmpty())box.addView(label("下一步  "+r.optString("next"),15,muted));
+            box.addView(button("删除这条记录",()->confirm("删除本机这条成果？",()->{
+                if(save(d->d.getJSONArray("log").remove(pos)))render(2);
+            }),false));
+        }
+    }
+}

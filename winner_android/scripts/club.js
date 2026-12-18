@@ -127,6 +127,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     back.textContent='返回';back.onclick=close;header.append(heading,back);pane.append(header);
     const input=document.createElement('input'),list=document.createElement('article');
     if(search){input.value=term;input.type='search';input.placeholder='搜索功能、旧名称或当前页记录';input.setAttribute('aria-label','搜索管理功能');pane.append(input);}
+    if(index===0)pane.append(flow.agendaButton());
     if(search||index===0)pane.append(command('工作流 · 跨模块搜索、日历与收藏',()=>flow.show(input.value)));
     pane.append(list);
     const draw=()=>{
@@ -274,6 +275,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   const flow=window.installFlow({main,pane,visible,key,open,close,command,creates});
   window.mobileDesk={
+    takeAgenda:flow.takeAgenda,
     applyDraft:flow.apply,
     read,
     init(route,term,dark){
