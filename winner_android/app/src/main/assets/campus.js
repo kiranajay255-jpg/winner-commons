@@ -29,6 +29,7 @@ function select(label,list,value){
 }
 const val=f=>f.controlEl.value.trim();
 function view(name,edit=false){
+ if(window.onNearby){window.onNearby=null;Campus.stopTransfer()}
  if(window.onTransfer){window.onTransfer=null;Campus.stopTransfer()}
  editing=edit;nav.hidden=edit;nav.replaceChildren();
  if(!edit)['课表','约时间','笔记','纪要','学习'].forEach((name,i)=>{
@@ -252,7 +253,7 @@ try{
  if(!book.me||!Array.isArray(book.events)||!Array.isArray(book.notes)||!book.votes)throw Error();
  studyState(book);brainState(book);book.maps??=[];
  for(const e of book.events)book.clocks[e.id]??={[book.me]:1};
- const initial=Campus.searchTerm?.();if(typeof initial==="string")workspace(initial);else render()
+ const initial=Campus.searchTerm?.(),desk=Campus.desk?.();if(desk==="sync")wireless();else if(desk==="backup")backupPage();else if(typeof initial==="string")workspace(initial);else render()
 }catch{
  main.replaceChildren(card(title('校园资料暂时无法打开'),p('已保留原文件，请返回后重试。')))
 }

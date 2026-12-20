@@ -216,6 +216,16 @@ public final class LocalHubActivity extends LocalActivity {
         TextView sub=text(detail,14,0xff52666d,false);sub.setPadding(0,dp(2),0,dp(13));body.addView(sub);
         if(tab==0){
             focusCard();
+            LinearLayout quick=new LinearLayout(this);
+            quick.setBackground(panel(dark?0xff173a42:0xffe4f2f4,18));
+            String[] shortcuts={"课表","小 Win","同步","备份"};
+            for(int i=0;i<shortcuts.length;i++){
+                final int index=i;
+                TextView item=link(shortcuts[i],()->startActivity(DeskWidget.open(this,index)));
+                item.setContentDescription("打开"+shortcuts[i]);
+                quick.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+            }
+            body.addView(quick);
             section(body,memberFirst?"今天的安排":"常用管理");
             if(memberFirst)rows("campus","study","focus","add","week");else rows("campus","study","focus","todos","projects");
             LinearLayout ask=line("ask","问小 Win","个人文档、群任务或管理库",()->route("ask"));

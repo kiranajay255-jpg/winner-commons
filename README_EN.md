@@ -1,5 +1,7 @@
 # Winner Commons
 
+[Android 0.32.0 pilot](docs/mobile-032.md) adds a launcher widget, opt-in follow-up context, paired sync and daily recovery points.
+
 [Android 0.31.1 pilot](docs/mobile-0311.md) adds recovery snapshots, safer sync acknowledgments and clearer model errors.
 
 [中文](README.md) · [Project history](docs/history.md) · [Contributing](CONTRIBUTING.md)

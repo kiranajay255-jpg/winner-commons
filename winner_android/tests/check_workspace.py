@@ -91,6 +91,39 @@ with sync_playwright() as pw:
     assert ev("stopped&&book.maps.length===1&&book.me!==JSON.parse(old).me")
     p.reload()
     assert ev("book.maps.length===1")
+    ev("""window.mem='';Win.conversation=()=>mem;Win.remember=(old,s)=>{
+       if(old!==mem)return false;mem=s;return true};
+       Win.ask=(q,id)=>{window.sent=q;window.req=id};workspace('原型')""")
+    click('预览模型请求')
+    ev("onAnswer('第一轮内容',req);workspace('继续解释')")
+    click('预览模型请求')
+    assert ev("!sent.includes('第一轮内容')")
+    p.get_by_text('附带最近 3 轮对话片段').click()
+    click('预览模型请求')
+    assert ev("sent.includes('第一轮内容')&&sent.includes('继续解释')")
+    ev("onAnswer('第二轮',req)")
+    assert ev("JSON.parse(mem).length===2")
+    p.locator('.thread summary').click()
+    click('清空本机对话')
+    click('确认')
+    assert ev("!mem")
+    ev("""Campus.slot=()=>JSON.stringify({paired:true,role:'join'});
+      Campus.locate=id=>window.lookup=id;Campus.transfer=(...args)=>window.exchange=args;
+      activeSlot=0;wireless()""")
+    click('一键同步 · 课表')
+    ev("onNearby('192.168.1.7','wrong')")
+    assert ev("!window.exchange")
+    ev("onNearby('192.168.1.7',lookup)")
+    assert ev("exchange[0]==='192.168.1.7'&&!exchange[1]&&exchange[3]==='schedule'")
+    ev("onTransfer('','0');Campus.slot=()=>JSON.stringify({paired:true,role:'wait'});wireless()")
+    click('一键同步 · 课表')
+    assert ev("exchange[1]===true")
+    ev("""onTransfer('','0');window.old=JSON.stringify(book);Campus.history=()=>'["0|2026-01-01"]';
+       Campus.historyItem=(n,d)=>n===0&&d==='2026-01-01'?old:'';backupPage()""")
+    click('预览 2026-01-01')
+    assert p.get_by_text('核对备份',exact=True).count()
+    click('取消')
+    assert ev("book.maps.length===1")
     for w in (320,390,430,840):
         p.set_viewport_size(dict(width=w,height=740))
         for mode in ("workspace('原型')","mapView(book.maps[0])","scanPage()","backupPage()","wireless()"):

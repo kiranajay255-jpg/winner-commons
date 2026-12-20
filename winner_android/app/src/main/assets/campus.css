@@ -70,3 +70,11 @@ summary{min-height:44px;line-height:1.6;padding:9px 0}
 button:focus-visible,summary:focus-visible{outline:3px solid #508ee4;outline-offset:2px}
 @media(max-width:360px){.workspaceTools button{padding:13px 10px}.orbit h1{font-size:1.25rem}}
 @media(min-width:760px){.workspaceTools{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.thread{margin:16px 0;padding:8px 16px;border-radius:18px;background:var(--paper)}
+.thread summary{font-weight:600;cursor:pointer}
+.thread pre{white-space:pre-wrap;line-height:1.65;font:inherit;border-left:3px solid #45ae99;padding-left:12px}
+.quickSync{border:1px solid #40999055;background:linear-gradient(125deg,#329e931c,#6b92de14)}
+.quickSync button{width:100%;min-height:52px}
+.quickSync button:disabled{opacity:.64}
+button:active{filter:brightness(.94)}
+@media(prefers-reduced-motion:no-preference){button{transition:filter .15s ease}}

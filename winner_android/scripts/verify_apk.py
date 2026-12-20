@@ -30,8 +30,8 @@ def verify(apk,sdk):
     assert 'cleartextTrafficPermitted=false' in network
     assert '"system"' in network and '"user"' in network
     components=re.split(r'\n\s+E: (?:activity|service|receiver|provider) \(line=\d+\)',manifest)[1:]
-    assert len(components)==18
-    for name in ('.CampusActivity','.FocusReminder','.PhotoGrant','.WorkspaceJob'):
+    assert len(components)==19
+    for name in ('.CampusActivity','.FocusReminder','.PhotoGrant','.WorkspaceJob','.DeskWidget'):
         assert sum(('"' + name + '"') in c for c in components)==1
     assert any('".WorkspaceJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
     assert any('".ReminderJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
@@ -39,7 +39,9 @@ def verify(apk,sdk):
     for component in components:
         launcher='".LocalHubActivity"' in component
         assert re.search(r':exported\([^\n]+\)='+('true' if launcher else 'false'),component)
-    assert ':grantUriPermissions(' in components[-1] and '=true' in components[-1]
+    grants=[c for c in components if re.search(r':grantUriPermissions\([^\n]+\)=true',c)]
+    assert len(grants)==2 and all(any('"'+name+'"' in c for c in grants) for name in ('.PhotoGrant','.LocalFileProvider'))
+    assert any('".DeskWidget"' in c and 'android.appwidget.action.APPWIDGET_UPDATE' in c for c in components)
     extraction=run(tools/'aapt2.exe','dump','xmltree',apk,'--file','res/xml/data_extraction_rules.xml')
     assert 'E: cloud-backup ' in extraction and 'E: device-transfer ' in extraction
     for domain in ('root','file','database','sharedpref','external'):

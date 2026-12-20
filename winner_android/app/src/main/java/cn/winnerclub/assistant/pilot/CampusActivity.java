@@ -24,7 +24,7 @@ public final class CampusActivity extends LocalActivity {
             try{
                 android.app.job.JobInfo job=getSystemService(android.app.job.JobScheduler.class).getPendingJob(WorkspaceJob.ID+n);
                 synchronized(WorkspaceArchive.class){
-                    return new JSONObject().put("alias",trust.load("alias"+n)).put("paired",!trust.load(WorkspaceJob.slot(n)).isEmpty())
+                    return new JSONObject().put("role",trust.load("role"+n)).put("alias",trust.load("alias"+n)).put("paired",!trust.load(WorkspaceJob.slot(n)).isEmpty())
                        .put("pending",!WorkspaceJob.inbox(CampusActivity.this).load(WorkspaceJob.slot(n)).isEmpty())
                        .put("scheduled",job==null?"":(job.isPeriodic()?"周期":"单次")+
                          (job.getExtras().getBoolean("host")?"等待":"连接")+
@@ -71,17 +71,21 @@ public final class CampusActivity extends LocalActivity {
                 }catch(Exception e){return "";}
             }
         }
-        @JavascriptInterface public void discover(String value){
+        @JavascriptInterface public void discover(String value){findPeer(value,"");}
+        @JavascriptInterface public void locate(String request){findPeer("",request);}
+        private void findPeer(String value,String request){
             int n=current;
             runOnUiThread(()->{
                 try{
                     if(scan!=null)scan.stop();
                     String saved=trust.load(WorkspaceJob.slot(n));String code=saved.isEmpty()?value:saved;
                     scan=new NearbyCircle(CampusActivity.this,true);
-                    scan.find(code.matches("[a-f0-9]{64}")?WorkspaceJob.tag(code):"",ip->reply("onNearby",ip==null?"":ip,""));
-                }catch(Exception e){reply("onNearby","","");}
+                    if(!request.isEmpty()&&saved.isEmpty()){reply("onNearby","",request);return;}
+                    scan.find(code.matches("[a-f0-9]{64}")?WorkspaceJob.tag(code):"",ip->reply("onNearby",ip==null?"":ip,request));
+                }catch(Exception e){reply("onNearby","",request);}
             });
         }
+        @JavascriptInterface public String desk(){return getIntent().getStringExtra("desk");}
         @JavascriptInterface public String searchTerm(){return getIntent().getStringExtra("personalSearch");}
         @JavascriptInterface public String personal(){
             try{
@@ -124,6 +128,7 @@ public final class CampusActivity extends LocalActivity {
                 synchronized(WorkspaceArchive.class){
                     if(!WorkspaceJob.inbox(CampusActivity.this).load(WorkspaceJob.slot(current)).isEmpty())return false;
                     trust.remove("alias"+current);
+                    trust.remove("role"+current);
                     trust.remove(WorkspaceJob.slot(current));
                     getSharedPreferences("sync-state",0).edit().remove(WorkspaceJob.slot(current)).apply();
                 }
@@ -133,7 +138,7 @@ public final class CampusActivity extends LocalActivity {
         @JavascriptInterface public void transfer(String ip,boolean host,String invitation,String kind,String inventory,String rows){
             runOnUiThread(()->{
                 cancelTransfer();
-                String selected=WorkspaceJob.slot(current);
+                int index=current;String selected=WorkspaceJob.slot(index);
                 StudyLink active=new StudyLink();transfer=active;
                 new Thread(()->{
                     try{
@@ -154,6 +159,7 @@ public final class CampusActivity extends LocalActivity {
                             stopAdvertising();transfer=null;
                             try{
                                 if(first)trust.save(selected,response[0]);
+                                trust.save("role"+index,host?"wait":"join");
                                 reply("onTransfer",response[1],response[2]);
                             }catch(Exception e){reply("onTransfer","","");}
                         });
@@ -164,6 +170,41 @@ public final class CampusActivity extends LocalActivity {
             });
         }
         private String revision;
+        private android.content.SharedPreferences historyIndex(){
+            return getSharedPreferences("study-history-v1",0);
+        }
+        private String stamp(int slot){return historyIndex().getString("day"+slot,"");}
+        private void snapshot(String raw){
+            try{
+                String today=java.time.LocalDate.now().toString();
+                int last=historyIndex().getInt("last",6);
+                int slot=today.equals(stamp(last))?last:(last+1)%7;
+                book.save("daily"+slot,raw);
+                historyIndex().edit().putString("day"+slot,today).putInt("last",slot).apply();
+            }catch(Exception e){
+                runOnUiThread(()->android.widget.Toast.makeText(CampusActivity.this,
+                    "已保存本机数据，自动备份失败，请手动导出",android.widget.Toast.LENGTH_LONG).show());
+            }
+        }
+        @JavascriptInterface public String history(){
+            synchronized(WorkspaceArchive.class){
+                JSONArray entries=new JSONArray();
+                int last=historyIndex().getInt("last",6);
+                for(int i=0;i<7;i++){
+                    int n=(last+7-i)%7;
+                    if(!stamp(n).isEmpty())entries.put(n+"|"+stamp(n));
+                }
+                return entries.toString();
+            }
+        }
+        @JavascriptInterface public String historyItem(int n,String day){
+            synchronized(WorkspaceArchive.class){
+                try{
+                    if(n<0||n>=7||day.isEmpty()||!day.equals(stamp(n)))return "";
+                    return book.load("daily"+n);
+                }catch(Exception e){return "";}
+            }
+        }
         @JavascriptInterface public String read(){
             synchronized(WorkspaceArchive.class){
                 try{String raw=book.load("book");revision=DraftStore.hash(raw);return raw;}
@@ -190,6 +231,7 @@ public final class CampusActivity extends LocalActivity {
                     String next=DraftStore.hash(value);
                     book.save("book",value);
                     revision=next;
+                    if(!restoring)snapshot(value);
                     return true;
                 }
             }

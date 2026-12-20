@@ -46,12 +46,13 @@ function wireless(){
   main.append(card(panel))
  }
  const kind=select('双方选择相同内容',['课表','记忆卡'],'课表');
- const mode=select('本机角色',['等待连接','连接对方'],'等待连接');
+ const mode=select('本机角色',['等待连接','连接对方'],state.role==='join'?'连接对方':'等待连接');
  const ip=field('等待端的局域网 IPv4',state.ips[0]||'');
  const code=field('首次配对码','','area',64),status=p(''),start=btn('开始同步',run,'primary');
  const discover=btn('自动发现等待端',()=>{
   status.textContent='正在查找局域网设备…';
-  window.onNearby=addr=>{
+  window.onNearby=(addr,id)=>{
+   if(id)return;
    if(!ip.isConnected||val(mode)!=='连接对方')return;
    if(addr)ip.controlEl.value=addr;
    status.textContent=addr?'已发现候选地址，请核对后再连接':'未发现设备，请手动填写地址或检查网络'
@@ -67,6 +68,35 @@ function wireless(){
   if(host)code.controlEl.onclick=()=>code.controlEl.select();else code.controlEl.onclick=null
  };
  mode.controlEl.onchange=setMode;setMode();
+ if(state.paired&&Campus.locate){
+  const hint=p('两端选相同内容后各点一次。首次沿用上次成功的角色，另一端需在线。');
+  const quick=btn('一键同步',()=>{
+   if(state.pending)return flash('请先核对收件箱');
+   if(val(mode)==='等待连接')return run();
+   const request=key();
+   const scope=val(kind);
+   quick.disabled=discover.disabled=start.disabled=true;hint.textContent='正在查找这台配对设备…';
+   window.onNearby=(addr,id)=>{
+    if(id!==request||!quick.isConnected)return;
+    window.onNearby=null;quick.disabled=discover.disabled=start.disabled=false;
+    if(val(mode)!=='连接对方'||val(kind)!==scope){hint.textContent='选项已更改，请重新同步';return}
+    if(!addr){hint.textContent='未发现配对设备。请让对方先等待，或在下方手动输入地址。';return}
+    ip.controlEl.value=addr;run()
+   };
+   Campus.locate(request)
+  },'primary');
+  const quickCard=card(title(state.alias||'设备 '+(activeSlot+1)),hint,quick);
+  quickCard.classList.add('quickSync');
+  function refresh(){
+   quick.disabled=discover.disabled=start.disabled=false;
+   quick.textContent='一键同步 · '+val(kind);
+   hint.textContent=state.pending?'有待处理的内容，请先查看收件箱。':val(mode)==='等待连接'?'本机等待 · 请让对端选择连接对方。':'自动发现已配对的等待端，找到后立即交换所选变化。';
+  }
+  const change=()=>{window.onNearby=null;Campus.stopTransfer();refresh()};
+  kind.controlEl.addEventListener('change',change);mode.controlEl.addEventListener('change',change);
+  refresh();main.append(quickCard);
+  if(!state.role)hint.textContent='旧配对首次使用请指定一端等待、一端连接。成功后自动记住角色。'
+ }
  main.append(card(title(state.paired?'已配对 · 个人设备':'首次配对'),p('两台手机连接同一可信 Wi-Fi。A 等待，B 输入 A 的地址和首次配对码。请私下传递配对码。首次成功后改用本机加密保存的凭据。'),
  kind,mode,ip,code,discover,p('开始即授权发送所选变化，接收端确认后才写入。记忆卡含问答及复习进度。原文、笔记和考试记录留在本机。'),start,status),
  btn('返回学习中心',study));
@@ -87,6 +117,7 @@ function wireless(){
   if(Campus.forget())wireless();else flash('请先处理收件箱，再解除配对')
  }),'danger'));
  function run(){
+  if(state.pending&&Campus.locate)return flash('请先核对收件箱');
   const host=val(mode)==='等待连接',cards=val(kind)==='记忆卡';
   if(!state.paired&&!/^[a-f0-9]{64}$/.test(val(code)))return flash('请核对 64 位配对码');
   const items=cards?packCards():packSchedule();

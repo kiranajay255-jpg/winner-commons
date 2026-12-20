@@ -62,6 +62,30 @@ final class AssistantTools {
         try{JSONObject c=config();return c.has("url")?ModelTransport.endpoint(c.getString("url")).getHost()+" · "+c.getString("name"):"";}
         catch(Exception e){return "";}
     }
+    private String threadKey()throws Exception{
+        JSONObject c=config();
+        return "thread-"+DraftStore.hash(c.getString("url")+"|"+c.getString("name"));
+    }
+    @JavascriptInterface public String conversation(){
+        synchronized(AssistantTools.class){
+            try{return settings.load(threadKey());}catch(Exception e){return "";}
+        }
+    }
+    @JavascriptInterface public boolean remember(String before,String value){
+        synchronized(AssistantTools.class){
+            try{
+                String k=threadKey();
+                if(!before.equals(settings.load(k)))return false;
+                if(value.isEmpty())settings.remove(k);
+                else{
+                    JSONArray rows=new JSONArray(value);
+                    if(rows.length()>6||value.length()>48000)return false;
+                    settings.save(k,value);
+                }
+                return true;
+            }catch(Exception e){return false;}
+        }
+    }
     @JavascriptInterface public void configure(){host.runOnUiThread(()->{
         try{
             JSONObject c=config();
@@ -72,7 +96,7 @@ final class AssistantTools {
             show(new AlertDialog.Builder(host).setTitle("小 Win · 模型连接").setView(scroll(form))
                 .setMessage("仅使用你信任的兼容接口。密钥仅加密保存在本机，调用可能计费。保存不发送请求。")
                 .setNegativeButton("取消",null).setNeutralButton("清除配置",(d,w)->{
-                    try{settings.remove("model");host.reply("onConfigured","","");}catch(Exception e){toast("清除失败");}
+                    try{if(c.has("url"))settings.remove(threadKey());settings.remove("model");host.reply("onConfigured","","");}catch(Exception e){toast("清除失败");}
                 }).setPositiveButton("保存",(d,w)->{
                     try{
                         String address=url.getText().toString().trim(),model=name.getText().toString().trim();
