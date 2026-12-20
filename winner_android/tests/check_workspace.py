@@ -35,6 +35,10 @@ with sync_playwright() as pw:
     p.locator("select").select_option(index=1)
     click('预览模型请求')
     assert ev("sent.includes('设计思维')&&!sent.includes('不公开段落')")
+    ev("onModelState('waiting','text');onAnswer('stale','expired')")
+    assert p.get_by_text('小 Win 正在回答…').count()
+    ev("onAnswer('示例 [9]')")
+    assert p.get_by_text('引用缺失',exact=False).count()
     ev("onAnswer('示例回答 [1] <img src=x>')")
     assert not p.locator('img').count()
     click('打开来源')
@@ -61,7 +65,21 @@ with sync_playwright() as pw:
     assert ev("job.join(',')==='schedule,false,true'")
     click("设备 2")
     assert not p.get_by_text('后台同步',exact=True).count()
+    ev("""window.batch=JSON.stringify([{id:'test007',clock:{phone001:1},event:null}]);
+     window.ackCount=0;Campus.ack=()=>{ackCount++;return true};
+     window.realSave=Campus.save;Campus.save=()=>false;preview(JSON.parse(batch),true,Campus.ack)""")
+    click("确认合并")
+    assert ev("ackCount===0&&!book.cardVersions.test007")
+    ev("Campus.save=realSave;preview(JSON.parse(batch),true,Campus.ack)")
+    click("确认合并")
+    assert ev("ackCount===1&&book.cardVersions.test007.phone001===1")
+    ev("preview(JSON.parse(batch),true,Campus.ack)")
+    click("确认已读")
+    assert ev("ackCount===2")
     ev("backupPage()")
+    assert ev("""['links','clocks','cardVersions','votes'].every(k=>{
+      try{checkArchive(JSON.stringify({...book,[k]:{bad:42}}));return false}catch{return true}
+    })""")
     click("选择备份恢复")
     assert ev("action===false")
     ev("onRestore('bad')")

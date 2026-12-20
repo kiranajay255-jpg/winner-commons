@@ -37,6 +37,14 @@ function wireless(){
   try{Object.assign(state,JSON.parse(Campus.slot(activeSlot)))}catch{return main.append(p('设备记录暂不可读'))}
   main.append(row(...[0,1,2].map(i=>btn('设备 '+(i+1),()=>{activeSlot=i;wireless()},i===activeSlot?'primary':'soft'))))
  }
+ if(Campus.rename&&state.paired){
+  const name=field('本机备注',state.alias||'','text',20);
+  const panel=el('details');
+  panel.append(el('summary',state.alias||'为这台设备添加备注'),name,btn('保存备注',()=>{
+   if(Campus.rename(val(name)))wireless();else flash('备注未保存，请检查长度')
+  }));
+  main.append(card(panel))
+ }
  const kind=select('双方选择相同内容',['课表','记忆卡'],'课表');
  const mode=select('本机角色',['等待连接','连接对方'],'等待连接');
  const ip=field('等待端的局域网 IPv4',state.ips[0]||'');
@@ -65,18 +73,18 @@ function wireless(){
  if(state.paired&&Campus.slot){
   const setup=repeat=>confirmAction('授权后台按所选范围向这台设备发送最新变化？接收内容需手动合并。',()=>{
    if(Campus.schedule(val(kind)==='记忆卡'?'cards':'schedule',val(mode)==='等待连接',repeat))wireless();
-   else flash('未能添加后台任务')
+   else flash('请先检查配对，同时只能有一台设备在后台等待连接')
   });
   main.append(card(title('后台同步'),info(state.scheduled||'未安排任务'),p(state.status||'使用已配对设备，建议一端等待、另一端连接。周期任务由系统调度，可能错过对端在线时段。'),
    row(btn('后台执行一次',()=>setup(false)),btn('周期同步',()=>setup(true))),btn('停止后台任务',()=>{Campus.unschedule();wireless()})));
-  if(state.pending)main.append(card(title('有待合并的内容'),p('待处理期间暂停本设备的新任务。确认合并后再清空收件箱。'),
+  if(state.pending)main.append(card(title('有待合并的内容'),p('待处理期间暂停本设备的新任务。合并成功后自动清除本批内容。'),
     btn('查看收件箱',()=>{
-     try{const data=JSON.parse(Campus.incoming(false));preview(data.rows.split('\n').map(x=>JSON.parse(x)),data.kind==='cards')}
+     try{const raw=Campus.incoming(false),slot=activeSlot,data=JSON.parse(raw);preview(data.rows.split('\n').map(x=>JSON.parse(x)),data.kind==='cards',()=>Campus.ack(slot,raw))}
      catch{flash('收件内容无效')}
     },'primary'),btn('清空收件箱',()=>confirmAction('清空待处理增量？',()=>{Campus.incoming(true);wireless()}),'danger')))
  }
  if(state.paired)main.append(btn('解除本机配对',()=>confirmAction('本机将拒绝原设备连接。换设备前请两端分别解除。',()=>{
-  if(Campus.forget())wireless();else flash('未能解除')
+  if(Campus.forget())wireless();else flash('请先处理收件箱，再解除配对')
  }),'danger'));
  function run(){
   const host=val(mode)==='等待连接',cards=val(kind)==='记忆卡';

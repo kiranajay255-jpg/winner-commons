@@ -1,5 +1,7 @@
 # Winner Commons
 
+[Android 0.31.1 pilot](docs/mobile-0311.md) adds recovery snapshots, safer sync acknowledgments and clearer model errors.
+
 [中文](README.md) · [Project history](docs/history.md) · [Contributing](CONTRIBUTING.md)
 
 A local workspace for student clubs, labs and small teams that need to keep projects moving as people rotate out. Connect a project to its owner, next deliverable, review criteria and competition deadline. Keep evidence for decisions and point adjustments. Retrieve approved knowledge before drafting an answer.

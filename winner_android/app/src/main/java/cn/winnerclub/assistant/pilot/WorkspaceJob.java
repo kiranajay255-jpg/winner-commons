@@ -24,8 +24,12 @@ public final class WorkspaceJob extends JobService {
         }
         return "";
     }
-    static boolean schedule(Context c,int n,String kind,boolean host,boolean repeat){
+    static synchronized boolean schedule(Context c,int n,String kind,boolean host,boolean repeat){
         if(n<0||n>2||(!kind.equals("cards")&&!kind.equals("schedule")))return false;
+        if(host)for(int i=0;i<3;i++){
+            JobInfo job=c.getSystemService(JobScheduler.class).getPendingJob(ID+i);
+            if(i!=n&&job!=null&&job.getExtras().getBoolean("host"))return false;
+        }
         JobInfo.Builder b=new JobInfo.Builder(ID+n,new ComponentName(c,WorkspaceJob.class))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY);
         android.os.PersistableBundle props=new android.os.PersistableBundle();
@@ -71,9 +75,9 @@ public final class WorkspaceJob extends JobService {
             try{
                 boolean host=params.getExtras().getBoolean("host");String kind=params.getExtras().getString("kind");
                 String key,raw,own=ip(WorkspaceJob.this);
-                if(own.isEmpty())throw new Exception();
+                if(own.isEmpty()){status="没有可用的局域网地址";return;}
                 synchronized(WorkspaceArchive.class){
-                    if(!inbox(WorkspaceJob.this).load(slot(n)).isEmpty())throw new Exception();
+                    if(!inbox(WorkspaceJob.this).load(slot(n)).isEmpty()){status="收件箱尚未处理";return;}
                     key=new DraftStore(WorkspaceJob.this,"study-peer-v1").load(slot(n));
                     raw=new DraftStore(WorkspaceJob.this,"campus-v1").load("book");
                 }
@@ -95,7 +99,8 @@ public final class WorkspaceJob extends JobService {
                 }
                 status="已发送 "+received[2]+" 项 · "+(received[1].isEmpty()?"没有新变化":"有变化待核对");
             }catch(Exception ignored){}finally{
-                final String message=status;
+                final String message=java.time.LocalDateTime.now().format(
+                    java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))+" · "+status;
                 getMainExecutorCompat().post(()->{
                     if(attempts.get(params.getJobId())!=this)return;
                     attempts.remove(params.getJobId());stop();

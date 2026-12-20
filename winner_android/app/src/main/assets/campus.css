@@ -59,3 +59,14 @@ svg g:focus rect{stroke:#f5ad53;stroke-width:3}
 .tree{margin:16px 0}.tree details{margin:10px 0;border-left:2px solid #66aa9a;padding-left:12px}
 .tree details summary{padding:12px 14px;border-radius:14px;background:var(--paper);font-weight:600}
 .tree details details summary{font-weight:400;background:var(--mint)}.tree details details{margin-left:8px;border-color:#799cc3}
+.workspaceTools{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.workspaceTools button{padding:17px 14px;border:1px solid #799cc334;line-height:1.45}
+.workspaceTools button:before{content:'';display:block;width:26px;height:5px;margin-bottom:13px;border-radius:4px;background:#379c87}
+.workspaceTools button:nth-child(2):before{background:#768de1}
+.workspaceTools button:nth-child(3):before{background:#df994f}
+.workspaceTools button:nth-child(4):before{background:#449acc}
+button,summary,.orbit,pre{overflow-wrap:anywhere}
+summary{min-height:44px;line-height:1.6;padding:9px 0}
+button:focus-visible,summary:focus-visible{outline:3px solid #508ee4;outline-offset:2px}
+@media(max-width:360px){.workspaceTools button{padding:13px 10px}.orbit h1{font-size:1.25rem}}
+@media(min-width:760px){.workspaceTools{grid-template-columns:repeat(4,minmax(0,1fr))}}

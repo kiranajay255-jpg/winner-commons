@@ -46,7 +46,7 @@ function changes(rows,cards=false){
  }
  return out
 }
-function mergeSchedule(list,cards=false){
+function mergeSchedule(list,cards=false,ack=null){
  if(list.some(x=>!x.choice))return flash('请逐条处理冲突');
  commit(b=>{
   for(const {remote:r,here,choice,conflict} of list){
@@ -68,9 +68,9 @@ function mergeSchedule(list,cards=false){
     if(r.event)b.events.push(r.event)
    }
   }
- },()=>{tab=cards?4:0;render();flash('已合并 '+list.length+' 条 · 可回传给另一端')},true)
+ },()=>{tab=cards?4:0;render();if(ack&&!ack())return flash('已保存，请重新核对收件箱');flash('已合并 '+list.length+' 条 · 可回传给另一端')},true)
 }
-function preview(rows,cards=false){
+function preview(rows,cards=false,ack=null){
  const list=changes(rows,cards);view(cards?'记忆卡差异':'课表差异',true);
  main.append(p('共 '+list.length+' 条变化 · '+list.filter(x=>x.conflict).length+' 条冲突。确认后会应用下列更新和删除。'));
  const describe=e=>e&&cards?[e.q,e.a,'下次 '+e.due,'复习 '+e.reps+' 次'].join(' · '):e?[e.name,e.kind,e.date,e.begin+'–'+e.finish,e.place,e.rule,'至 '+e.end,'跳过 '+e.skip.join(' ')].join(' · '):'已删除';
@@ -84,7 +84,8 @@ function preview(rows,cards=false){
   }
   main.append(box)
  }
- if(list.length)main.append(btn('确认合并',()=>mergeSchedule(list,cards),'primary'));
+ if(list.length)main.append(btn('确认合并',()=>mergeSchedule(list,cards,ack),'primary'));
+ else if(ack)main.append(btn('确认已读',()=>{if(ack())wireless();else flash('收件箱已变化，请重新核对')}));
  main.append(btn('取消并返回',render))
 }
 const encode=bytes=>{

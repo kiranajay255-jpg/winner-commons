@@ -44,7 +44,7 @@ window.goBack=()=>editing?confirmAction('放弃未保存的内容并返回？',r
 $('#back').onclick=window.goBack;
 function commit(change,after=render,sync=false){
  const next=copy(book);change(next);if(!sync){track(next,book);trackCards(next,book)}
- if(!Campus.save(JSON.stringify(next))){flash('未保存。请检查空间或精简内容');return false}
+ if(!Campus.save(JSON.stringify(next))){flash('未保存。请保留输入，检查空间或其他窗口是否已修改数据');return false}
  book=next;after();return true
 }
 function render(){[calendar,match,notes,notes,study][tab]()}

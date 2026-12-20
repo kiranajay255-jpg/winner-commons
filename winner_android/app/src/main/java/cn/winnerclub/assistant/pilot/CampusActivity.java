@@ -24,7 +24,7 @@ public final class CampusActivity extends LocalActivity {
             try{
                 android.app.job.JobInfo job=getSystemService(android.app.job.JobScheduler.class).getPendingJob(WorkspaceJob.ID+n);
                 synchronized(WorkspaceArchive.class){
-                    return new JSONObject().put("paired",!trust.load(WorkspaceJob.slot(n)).isEmpty())
+                    return new JSONObject().put("alias",trust.load("alias"+n)).put("paired",!trust.load(WorkspaceJob.slot(n)).isEmpty())
                        .put("pending",!WorkspaceJob.inbox(CampusActivity.this).load(WorkspaceJob.slot(n)).isEmpty())
                        .put("scheduled",job==null?"":(job.isPeriodic()?"周期":"单次")+
                          (job.getExtras().getBoolean("host")?"等待":"连接")+
@@ -40,6 +40,27 @@ public final class CampusActivity extends LocalActivity {
         }
         @JavascriptInterface public void unschedule(){
             getSystemService(android.app.job.JobScheduler.class).cancel(WorkspaceJob.ID+current);
+        }
+        @JavascriptInterface public boolean rename(String name){
+            synchronized(WorkspaceArchive.class){
+                try{
+                    if(name.length()>20||name.chars().anyMatch(Character::isISOControl))return false;
+                    if(name.trim().isEmpty())trust.remove("alias"+current);
+                    else trust.save("alias"+current,name.trim());
+                    return true;
+                }catch(Exception e){return false;}
+            }
+        }
+        @JavascriptInterface public boolean ack(int n,String expected){
+            synchronized(WorkspaceArchive.class){
+                try{
+                    if(n<0||n>2||expected.isEmpty())return false;
+                    DraftStore queue=WorkspaceJob.inbox(CampusActivity.this);
+                    if(!expected.equals(queue.load(WorkspaceJob.slot(n))))return false;
+                    queue.remove(WorkspaceJob.slot(n));
+                    return queue.load(WorkspaceJob.slot(n)).isEmpty();
+                }catch(Exception e){return false;}
+            }
         }
         @JavascriptInterface public String incoming(boolean remove){
             synchronized(WorkspaceArchive.class){
@@ -101,7 +122,9 @@ public final class CampusActivity extends LocalActivity {
             try{
                 unschedule();
                 synchronized(WorkspaceArchive.class){
-                    trust.remove(WorkspaceJob.slot(current));incoming(true);
+                    if(!WorkspaceJob.inbox(CampusActivity.this).load(WorkspaceJob.slot(current)).isEmpty())return false;
+                    trust.remove("alias"+current);
+                    trust.remove(WorkspaceJob.slot(current));
                     getSharedPreferences("sync-state",0).edit().remove(WorkspaceJob.slot(current)).apply();
                 }
                 return true;
@@ -140,11 +163,36 @@ public final class CampusActivity extends LocalActivity {
                 },"study-peer").start();
             });
         }
+        private String revision;
         @JavascriptInterface public String read(){
-            try{return book.load("book");}catch(Exception ex){return "!";}
+            synchronized(WorkspaceArchive.class){
+                try{String raw=book.load("book");revision=DraftStore.hash(raw);return raw;}
+                catch(Exception ex){revision=null;return "!";}
+            }
         }
-        @JavascriptInterface public boolean save(String value){
-            try{new JSONObject(value);synchronized(WorkspaceArchive.class){book.save("book",value);}return true;}
+        @JavascriptInterface public String previous(){
+            synchronized(WorkspaceArchive.class){
+                try{return book.load("before-restore");}catch(Exception e){return "";}
+            }
+        }
+        @JavascriptInterface public boolean save(String value){return persist(value,false);}
+        @JavascriptInterface public boolean restore(String value){return persist(value,true);}
+        private boolean persist(String value,boolean restoring){
+            try{
+                new JSONObject(value);
+                synchronized(WorkspaceArchive.class){
+                    String old=book.load("book");
+                    if(!DraftStore.hash(old).equals(revision))return false;
+                    if(restoring&&!old.isEmpty()){
+                        book.save("before-restore",old);
+                        if(!old.equals(book.load("before-restore")))return false;
+                    }
+                    String next=DraftStore.hash(value);
+                    book.save("book",value);
+                    revision=next;
+                    return true;
+                }
+            }
             catch(Exception ex){return false;}
         }
         @JavascriptInterface public String addPlan(String key,String title,String due,String project){

@@ -38,6 +38,9 @@ public class WorkspaceTest {
         check("模型响应".equals(ModelTransport.post(s,pass,msg)));
         check(s.getRequestMethod().equals("POST")&&!s.getInstanceFollowRedirects()&&msg.equals(s.bytes.toString("UTF-8")));
         check(("Bearer "+pass).equals(s.getRequestProperty("Authorization")));
+        check(ModelTransport.explain(new ModelTransport.Status(401)).contains("认证"));
+        check(ModelTransport.explain(new ModelTransport.Status(429)).contains("受限"));
+        check(!ModelTransport.explain(new IOException("sensitive-value")).contains("sensitive-value"));
         Stub redirect=new Stub();redirect.status=302;
         try{ModelTransport.post(redirect,pass,msg);throw new AssertionError();}catch(IOException expected){}
         System.out.println("Archive round trip, integrity checks and mock HTTPS transport passed");
