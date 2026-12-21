@@ -103,3 +103,22 @@ pre{white-space:pre-wrap}
 button.boarding{scroll-snap-align:start;flex:0 0 85%;white-space:pre-wrap;line-height:2;text-align:left;padding:16px;color:white;background:radial-gradient(circle at 84% 0,var(--paper) 7px,transparent 8px),radial-gradient(circle at 84% 100%,var(--paper) 7px,transparent 8px),linear-gradient(110deg,#154060,#0b716b);border:none}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 @media(prefers-reduced-motion:no-preference){button{transition:transform .14s ease}button:active{transform:scale(.975)}.folio,.ticketShelf{animation:arrive .28s ease-out}@keyframes arrive{from{opacity:.4;transform:translateY(7px)}}}
+
+:root{--ink:#132f40;--teal:#08665e;--bg:#f0f5f5;--line:#dce7e7}
+header{backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+button,input,textarea,select{border-radius:15px}
+.primary{background:linear-gradient(120deg,#105467,#08695e);color:white}
+.hero.mission,.hero.folio{background:linear-gradient(120deg,#142e50,#086a68);color:white}
+.hero.mission p,.hero.folio p,.hero.mission small,.hero.folio small{color:#dbf7ef}
+.folioFilters{display:flex;overflow:auto;gap:7px;padding:14px 0;scrollbar-width:thin}
+.folioFilters button{white-space:nowrap;flex:none;border-radius:24px}
+.folioFilters button[aria-pressed=true]{background:var(--mint)}
+.folioGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px;margin-top:14px}
+.folioGrid>*{margin:0;border-top:4px solid #2b9b91;min-width:0}
+.folioGrid>[data-type="项目"]{border-color:#5c81bf}
+.folioGrid>[data-type="竞赛"]{border-color:#c78432}
+.folioGrid>[data-type="证书"]{border-color:#876db8}
+.folioGrid>[hidden]{display:none}
+.folioGrid>:has(input:checked){outline:2px solid var(--teal);outline-offset:-2px}
+progress{width:100%;accent-color:var(--teal)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

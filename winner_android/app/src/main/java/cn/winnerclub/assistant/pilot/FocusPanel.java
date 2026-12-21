@@ -63,13 +63,14 @@ final class FocusPanel {
         sky.setSelection(state.optInt("weather",0));
         Switch pin=new Switch(dialog.getContext());pin.setText("将此目的地置顶");
         pin.setChecked(destination().equals(state.optString("favorite")));
-        form.addView(pin);form.addView(label("模拟天气",15,muted));form.addView(sky);form.addView(sun);form.addView(night);form.addView(screen);
+        Switch depth=new Switch(dialog.getContext());depth.setText("3D 追飞机位");depth.setChecked(state.optBoolean("depth",true));
+        form.addView(depth);form.addView(pin);form.addView(label("模拟天气",15,muted));form.addView(sky);form.addView(sun);form.addView(night);form.addView(screen);
         ScrollView view=new ScrollView(dialog.getContext());view.addView(form);
         new AlertDialog.Builder(dialog.getContext()).setTitle("航班偏好").setView(view).setNegativeButton("取消",null)
           .setPositiveButton("保存",(d,w)->{
             String g=cat.getText().toString().trim(),city=to.getText().toString().trim();
             if(g.isEmpty()||city.isEmpty()||g.length()>20||city.length()>20){toast("分组和目的地请填写 1–20 字");return;}
-            if(save(x->x.put("category",g).put("arrival",city).put("weather",sky.getSelectedItemPosition()).put("favorite",pin.isChecked()?city:destination().equals(state.optString("favorite"))?"":state.optString("favorite")).put("sun",sun.isChecked()).put("night",night.isChecked()).put("awake",screen.isChecked()).put("duration",minutes)))render(1);
+            if(save(x->x.put("category",g).put("arrival",city).put("depth",depth.isChecked()).put("weather",sky.getSelectedItemPosition()).put("favorite",pin.isChecked()?city:destination().equals(state.optString("favorite"))?"":state.optString("favorite")).put("sun",sun.isChecked()).put("night",night.isChecked()).put("awake",screen.isChecked()).put("duration",minutes)))render(1);
           }).show();
     }
     private void cabin(){
@@ -273,9 +274,17 @@ final class FocusPanel {
         hero.addView(label("WIN  /  "+group()+"     "+(r==null?"候机":r.optBoolean("rest")?"休息中":"飞行任务"),15,0xffadebd8));
         route=new FlightView(owner,isNight());
         route.auto=state.optBoolean("sun");
+        route.depth=state.optBoolean("depth",true);
+        route.setContentDescription(route.depth?"三维航班 · 轻触切换航线图":"航线图 · 轻触切换三维航班");
+        route.setOnClickListener(v->{
+            FlightView scene=(FlightView)v;
+            scene.depth=!scene.depth;
+            scene.setContentDescription(scene.depth?"三维航班 · 轻触切换航线图":"航线图 · 轻触切换三维航班");
+            scene.invalidate();
+        });
         route.weather=state.optInt("weather");
         if(route.weather==3)route.weather=LocalDate.now().getDayOfYear()%3;
-        hero.addView(route,new LinearLayout.LayoutParams(-1,dp(105)));
+        hero.addView(route,new LinearLayout.LayoutParams(-1,dp(146)));
         TextView gate=label("SHA   上海    →    "+destination(),18,Color.WHITE);
         hero.addView(gate);
         TextView ticket=label(r==null?"BOARDING PASS     /     登机牌预览":

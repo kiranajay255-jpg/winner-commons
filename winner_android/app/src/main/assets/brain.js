@@ -308,15 +308,40 @@ function portfolio(){
   ...(book.contributions||[]).map(x=>[x.date,'项目',x.project,x.work,()=>contributionForm(x)]),
   ...log.filter(x=>!x.rest&&x.result).map(x=>[x.time.slice(0,10),'专注',x.title,x.result])
  ].sort((x,y)=>y[0].localeCompare(x[0]));
- const refresh=()=>preview.textContent=choices.filter(x=>x[0].checked).map(x=>x[1]).join('\n\n');
+ const total=info('已选 0 项'),filters=el('div','','folioFilters'),grid=el('div','','folioGrid');
+ const selected=()=>choices.filter(x=>x[0].checked);
+ const refresh=()=>{
+  preview.textContent=selected().map(x=>x[1]).join('\n\n');
+  total.textContent='已选 '+selected().length+' 项 · 含其他分类'
+ };
+ const counts=new Map();
+ for(const [,type] of entries)counts.set(type,(counts.get(type)||0)+1);
+ for(const [type,n] of [['全部',entries.length],...counts]){
+  const button=btn(type+' '+n,()=>{
+   for(const other of filters.children)other.setAttribute('aria-pressed',String(other===button));
+   for(const tile of grid.children)tile.hidden=type!=='全部'&&tile.dataset.type!==type
+  });
+  button.setAttribute('aria-pressed',String(type==='全部'));filters.append(button)
+ }
+ const exportPage=()=>{
+  const rows=()=>JSON.stringify(selected().map(v=>v[2]));
+  const chosen=rows();
+  if(!selected().length)return flash('先勾选作品');
+  const sheet=card(title('精选作品 · 未加密'),...selected().map(v=>card(info(v[2][0]),title(v[2][1]),p(v[2][2]))),
+   row(btn('返回选择',()=>sheet.remove()),btn('保存离线网页',()=>{
+    if(chosen!==rows()){sheet.remove();return flash('选择已更改，请重新预览')}
+    Win.portfolio(chosen);sheet.remove()
+   },'primary')));
+  main.prepend(sheet);window.scrollTo(0,0)
+ };
  main.append(add(el('section','','hero folio'),info('PORTFOLIO   /   '+entries.length+' 项'),el('h1','我的作品与贡献'),p('仅选中内容会进入预览。请检查姓名、单位及团队授权。')),
- row(btn('添加作品',()=>credential(),'primary'),btn('返回档案',growth)));
+ row(btn('添加作品',()=>credential(),'primary'),btn('返回档案',growth)),filters,row(total,btn('预览网页版',exportPage)),grid);
  for(const [date,type,name,detail,edit] of entries){
   const box=el('input');box.type='checkbox';box.onchange=refresh;
-  choices.push([box,date+' · '+type+' / '+name+'\n'+detail]);
+  choices.push([box,date+' · '+type+' / '+name+'\n'+detail,[date+' · '+type,name,detail]]);
   const tile=card(add(el('label','','folioPick'),box,el('span',date+' · '+type)),title(name),p(detail));
   if(edit)tile.append(btn('编辑',edit));
-  main.append(tile)
+  tile.dataset.type=type;grid.append(tile)
  }
  main.append(card(title('导出预览'),preview,btn('保存作品集文本',()=>{
    const chosen=preview.textContent;

@@ -203,13 +203,29 @@ public final class CampusActivity extends LocalActivity {
             return getSharedPreferences("study-history-v1",0);
         }
         private String stamp(int slot){return historyIndex().getString("day"+slot,"");}
+        private String anchor(int slot,int bank){return (bank==0?"daily":"anchor")+slot;}
         private void snapshot(String raw){
             try{
                 String today=java.time.LocalDate.now().toString();
                 int last=historyIndex().getInt("last",6);
                 int slot=today.equals(stamp(last))?last:(last+1)%7;
-                book.save("daily"+slot,raw);
-                historyIndex().edit().putString("day"+slot,today).putInt("last",slot).apply();
+                int bank=historyIndex().getInt("bank"+slot,0);
+                String base="";
+                if(today.equals(stamp(slot))){
+                    try{base=book.load(anchor(slot,bank));}catch(Exception ignored){}
+                }
+                String patch=base.isEmpty()?"":DailyDelta.encode(base,raw);
+                boolean delta=!patch.isEmpty()&&patch.length()<raw.length();
+                int part=1-historyIndex().getInt("part"+slot,0);
+                if(delta){
+                    book.save("diff"+slot+"-"+part,patch);
+                }else{
+                    bank=1-bank;
+                    book.save(anchor(slot,bank),raw);
+                }
+                if(!historyIndex().edit().putString("day"+slot,today).putInt("last",slot)
+                    .putInt("bank"+slot,bank).putInt("part"+slot,part).putBoolean("delta"+slot,delta)
+                    .putString("digest"+slot,DraftStore.hash(raw)).commit())throw new java.io.IOException();
             }catch(Exception e){
                 runOnUiThread(()->android.widget.Toast.makeText(CampusActivity.this,
                     "已保存本机数据，自动备份失败，请手动导出",android.widget.Toast.LENGTH_LONG).show());
@@ -230,7 +246,13 @@ public final class CampusActivity extends LocalActivity {
             synchronized(WorkspaceArchive.class){
                 try{
                     if(n<0||n>=7||day.isEmpty()||!day.equals(stamp(n)))return "";
-                    return book.load("daily"+n);
+                    android.content.SharedPreferences index=historyIndex();
+                    String raw=book.load(anchor(n,index.getInt("bank"+n,0)));
+                    if(index.getBoolean("delta"+n,false)){
+                        raw=DailyDelta.apply(raw,book.load("diff"+n+"-"+index.getInt("part"+n,0)));
+                    }
+                    String expected=index.getString("digest"+n,"");
+                    return expected.isEmpty()||expected.equals(DraftStore.hash(raw))?raw:"";
                 }catch(Exception e){return "";}
             }
         }

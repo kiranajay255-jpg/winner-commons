@@ -33,7 +33,7 @@ public final class LocalHubActivity extends LocalActivity {
     private android.content.SharedPreferences style(){return getSharedPreferences("desk-style",0);}
     private int accent(){return dark?0xff86e6cb:0xff007560;}
     private GradientDrawable panel(int color,int radius){
-        GradientDrawable bg=new GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(radius));return bg;
+        GradientDrawable bg=new GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(radius));if(radius>=18)bg.setStroke(1,dark?0x385cd2ba:0x20075661);return bg;
     }
     private TextView type(String s,int size,boolean bold,int color){
         TextView v=text(s,size,color,bold);v.setTextColor(color);return v;
@@ -170,7 +170,7 @@ public final class LocalHubActivity extends LocalActivity {
     }
     private void focusCard(){
         FrameLayout tile=new FrameLayout(this);
-        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff074c45,0xff16836e});
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff142e50,0xff096f70,0xff138373});
         bg.setCornerRadius(dp(22));tile.setBackground(bg);tile.setClipToOutline(true);
         tile.addView(new DawnView(this),new FrameLayout.LayoutParams(-1,-1));
         LinearLayout copy=new LinearLayout(this);copy.setOrientation(1);copy.setPadding(dp(19),dp(18),dp(18),dp(17));
@@ -226,7 +226,7 @@ public final class LocalHubActivity extends LocalActivity {
     }
     private void dailyPanel(){
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(panel(dark?0xff192f43:0xffedf2fc,20));box.setPadding(dp(14),dp(10),dp(14),dp(10));
+        box.setBackground(panel(dark?0xff173444:0xffe3f3f1,20));box.setPadding(dp(14),dp(10),dp(14),dp(10));
         TextView quote=text(MOTTO[motto],15,0xff294669,false);
         quote.setOnClickListener(v->{motto=(motto+1)%MOTTO.length;quote.setText(MOTTO[motto]);});
         box.addView(quote);

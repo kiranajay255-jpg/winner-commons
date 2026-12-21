@@ -196,13 +196,28 @@ final class AssistantTools {
             }));
     });}
     private String report;
-    @JavascriptInterface public void report(String text){
+    @JavascriptInterface public void portfolio(String rows){
+        if(rows==null||rows.length()>100000){toast("请减少选中条目");return;}
+        try{
+            JSONArray entries=new JSONArray(rows);
+            StringBuilder page=new StringBuilder("<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta http-equiv=Content-Security-Policy content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>我的作品集</title><style>body{max-width:790px;margin:auto;background:#f1f6f5;padding:5vw;color:#163448;font:16px/1.7 system-ui;overflow-wrap:anywhere}header{padding:28px;color:white;background:linear-gradient(125deg,#142e50,#08776b);border-radius:22px}article{background:white;border-left:4px solid #11776d;margin:18px 0;padding:22px;border-radius:12px;break-inside:avoid}small{color:#07635e}p{white-space:pre-wrap}h2{margin:4px 0}@media print{header{color:#163448}body{padding:0}}</style><header>PORTFOLIO<h1>我的作品集</h1>"+entries.length()+" 项精选</header>");
+            for(int i=0;i<entries.length();i++){
+                JSONArray item=entries.getJSONArray(i);
+                page.append("<article><small>").append(android.text.TextUtils.htmlEncode(item.getString(0)))
+                    .append("</small><h2>").append(android.text.TextUtils.htmlEncode(item.getString(1)))
+                    .append("</h2><p>").append(android.text.TextUtils.htmlEncode(item.getString(2))).append("</p></article>");
+            }
+            saveReport(page.append("</html>").toString(),true);
+        }catch(Exception e){toast("请重新选择作品");}
+    }
+    @JavascriptInterface public void report(String text){saveReport(text,false);}
+    private void saveReport(String text,boolean html){
         if(text==null||text.isEmpty()||text.length()>100000){toast("请缩短导出内容");return;}
         host.runOnUiThread(()->{
             if(report!=null)return;
             report=text;
             try{host.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("text/plain").putExtra(Intent.EXTRA_TITLE,"Winner-"+java.time.LocalDate.now()+".txt"),315);}
+                .setType(html?"text/html":"text/plain").putExtra(Intent.EXTRA_TITLE,"Winner-"+java.time.LocalDate.now()+(html?".html":".txt")),315);}
             catch(Exception e){report=null;toast("文件选择器不可用");}
         });
     }
@@ -251,7 +266,7 @@ final class AssistantTools {
                         try(OutputStream out=host.getContentResolver().openOutputStream(target,"wt")){
                             out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                         }
-                        toast("已保存纯文本");
+                        toast("已保存文件");
                     }catch(Exception e){toast("写入失败，请另选位置");}
                 }).start();
             }

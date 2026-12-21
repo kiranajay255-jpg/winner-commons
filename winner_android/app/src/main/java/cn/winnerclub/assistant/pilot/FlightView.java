@@ -5,7 +5,82 @@ import android.view.View;
 final class FlightView extends View {
     float fraction;
     int weather;
-    boolean moving;
+    boolean moving,depth;
+    private long frame;
+    private float travel,altitude,bank;
+    private final Path face=new Path();
+    private void vertex(float x,float y,float z,boolean first){
+        float scale=108f/z;
+        x=160+x*scale;
+        y=37+(altitude-y)*scale;
+        if(first)face.moveTo(x,y);else face.lineTo(x,y);
+    }
+    private void terrain(Canvas c,int color,float left,float right,float near,float far){
+        face.rewind();
+        vertex(left,0,near,true);vertex(left,0,far,false);
+        vertex(right,0,far,false);vertex(right,0,near,false);
+        face.close();p.setColor(color);c.drawPath(face,p);
+    }
+    private void wing(Canvas c,int color,float... xyz){
+        face.rewind();
+        float cs=(float)Math.cos(bank),sn=(float)Math.sin(bank);
+        for(int i=0;i<xyz.length;i+=3){
+            float x=xyz[i],y=xyz[i+1],z=xyz[i+2];
+            vertex(x*cs-y*sn,altitude-3+y*cs+x*sn+z*.19f,16+z,i==0);
+        }
+        face.close();p.setColor(color);c.drawPath(face,p);
+    }
+    private void chase(Canvas c){
+        long now=android.os.SystemClock.uptimeMillis();
+        boolean animate=moving&&isShown()&&getWindowVisibility()==VISIBLE&&android.animation.ValueAnimator.areAnimatorsEnabled();
+        if(animate&&frame!=0)travel=(travel+Math.min(100,now-frame)*.012f)%360;
+        frame=animate?now:0;
+        float cruise=(float)Math.sin(Math.PI*fraction);
+        altitude=5+cruise*14;
+        bank=cruise*.23f*(float)Math.sin(travel*Math.PI/30);
+        c.save();
+        Path mask=new Path();mask.addRoundRect(0,0,320,108,12,12,Path.Direction.CW);c.clipPath(mask);
+        p.setColor(night?0xff192948:0xff438590);c.drawRect(0,37,320,108,p);
+        for(int i=0;i<18;i++){
+            int x=i*21;
+            face.rewind();face.moveTo(x-35,40);face.lineTo(x,15+(i*17)%21);face.lineTo(x+35,40);
+            p.setColor(night?0xff263a5b:0xff79a5b4);c.drawPath(face,p);
+            face.rewind();face.moveTo(x,15+(i*17)%21);face.lineTo(x+35,40);face.lineTo(x+8,40);
+            p.setColor(night?0xff304368:0xff98bfc4);c.drawPath(face,p);
+        }
+        terrain(c,night?0xff13233a:0xff32566b,-7,7,3,240);
+        for(int i=19;i>=0;i--){
+            float z=5+i*12-travel%12;
+            if(z<3)continue;
+            terrain(c,0xffcee8ef,-.16f,.16f,z,z+5);
+            for(int side:new int[]{-1,1}){
+                float edge=side*6.7f;
+                terrain(c,0xff87f2e4,edge-.13f,edge+.13f,z,z+8);
+                p.setColor(0xffffde90);c.drawCircle(160+edge*108/z,37+altitude*108/z,Math.max(.5f,13/z),p);
+                if(i%3==0){
+                    terrain(c,night?0xff264664:0xff609e98,side*10,side*36,z,z+9);
+                }
+            }
+        }
+        for(int s:new int[]{-1,1}){
+            wing(c,0xffb1c7de,0,0,2, s*8,.5f,-2, s*8,.5f,-3,0,0,-1);
+            wing(c,0xfff4fdff,0,.1f,2,s*8,.55f,-2,s*2,.2f,0);
+            wing(c,0xff61e1d5,s*8,.5f,-2,s*8,1.5f,-2,s*8,.5f,-3);
+            wing(c,0xffd6e7ed,0,0,-3,s*3,.25f,-5,0,0,-4);
+            wing(c,s<0?0xffabcadb:0xfff1f9ff,0,.8f,1,0,0,6,s*.84f,0,1,0,0,-5);
+            wing(c,0xff6b95af,s*.84f,0,1,0,-.7f,0,0,0,-5);
+        }
+        wing(c,0xff17b9ae,-.15f,.3f,-2,0,2.6f,-4.7f,.15f,0,-5);
+        if(weather!=0){
+            p.setColor(0x99f0fcff);p.setStrokeWidth(.8f);
+            for(int i=0;i<65;i++){
+                float x=(i*67+travel)%320,y=(i*31+travel*(weather==1?4.5f:1.5f))%108;
+                if(weather==1)c.drawLine(x,y,x-1,y+4,p);else c.drawCircle(x,y,i%2+.6f,p);
+            }
+        }
+        c.restore();
+        if(animate)postInvalidateDelayed(50);
+    }
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     boolean night,auto;
     FlightView(android.content.Context c,boolean dark){super(c);night=dark;}
@@ -21,6 +96,7 @@ final class FlightView extends View {
         if(night){p.setColor(0xff1f2850);c.drawCircle(256,20,12,p);}
         p.setColor(night?0x99effbff:0x357aceef);
         for(int i=0;i<35;i++)c.drawCircle((i*71)%320,(i*43)%99,i%3+0.6f,p);
+        if(depth){chase(c);c.restore();return;}
         for(int i=0;i<8;i++){p.setColor(i%2==0?0x305c91be:0x3073dbcc);
             c.drawOval(48*i-47,92-i%3*9,48*i+88,151,p);}
         for(int i=0;i<7;i++){

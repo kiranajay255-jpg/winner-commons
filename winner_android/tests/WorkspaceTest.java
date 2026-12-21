@@ -25,6 +25,15 @@ public class WorkspaceTest {
     }
     public static void main(String[] args)throws Exception{
         String pass=java.util.UUID.randomUUID().toString(),text="示例课程、复习记录";
+        String anchor="前缀😀|首日"+new String(new char[1000]).replace('\0','星');
+        for(String changed:new String[]{anchor,"",anchor+"|",anchor.replace("😀","😅"),"更改|"+anchor.substring(2)}){
+            String patch=DailyDelta.encode(anchor,changed);
+            check(changed.equals(DailyDelta.apply(anchor,patch)));
+            try{DailyDelta.apply("错版",patch);throw new AssertionError();}catch(java.io.IOException ok){}
+            try{DailyDelta.apply(anchor,patch+"!");throw new AssertionError();}catch(java.io.IOException ok){}
+            try{DailyDelta.apply(anchor,"");throw new AssertionError();}catch(java.io.IOException ok){}
+        }
+        check(DailyDelta.encode(anchor,anchor+"!").length()<anchor.length()/4);
         byte[] a=WorkspaceArchive.seal(text,pass);
         check(!Arrays.equals(a,WorkspaceArchive.seal(text,pass)));
         check(text.equals(WorkspaceArchive.open(a,pass)));
