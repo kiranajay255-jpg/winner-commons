@@ -253,7 +253,7 @@ try{
  if(!book.me||!Array.isArray(book.events)||!Array.isArray(book.notes)||!book.votes)throw Error();
  studyState(book);brainState(book);book.maps??=[];
  for(const e of book.events)book.clocks[e.id]??={[book.me]:1};
- const initial=Campus.searchTerm?.(),desk=Campus.desk?.();if(desk==="sync")wireless();else if(desk==="backup")backupPage();else if(typeof initial==="string")workspace(initial);else render()
+ const initial=Campus.searchTerm?.(),desk=Campus.desk?.();if(desk==="brief")briefPage();else if(desk==="sync")wireless();else if(desk==="backup")backupPage();else if(typeof initial==="string")workspace(initial);else render()
 }catch{
  main.replaceChildren(card(title('校园资料暂时无法打开'),p('已保留原文件，请返回后重试。')))
 }

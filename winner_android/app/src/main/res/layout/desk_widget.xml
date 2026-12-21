@@ -1,7 +1,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
  android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/desk_panel"
  android:gravity="center_vertical" android:orientation="vertical" android:padding="8dp">
- <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="  Winner   /   个人空间" android:textColor="#A7EFDC" android:textStyle="bold" android:textSize="13sp"/>
+ <TextView android:id="@+id/pulse" android:maxLines="2" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="  Winner   /   个人空间" android:textColor="#A7EFDC" android:textStyle="bold" android:textSize="13sp"/>
  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
   <TextView android:id="@+id/agenda" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="14sp" android:text="课表" />
   <TextView android:id="@+id/assistant" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="14sp" android:text="小 Win" />

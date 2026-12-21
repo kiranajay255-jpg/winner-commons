@@ -92,7 +92,7 @@ function workspace(initial='',scope=''){
     if(!ask.isConnected||q!==val(f))return;
     if(id)window.onAnswer=null;
     if(Win.remember)saveTurns([...turns,{q,a:text.slice(0,2000)}].slice(-6));
-    answer.replaceChildren(card(title('小 Win · 模型回答'),el('pre',text),info(warn?'引用缺失或与所选资料不符，请查阅原文。':'请打开原文核对答案。')))
+    answer.replaceChildren(card(title('小 Win · 模型回答'),el('pre',text),info(warn?'引用缺失或与所选资料不符，请查阅原文。':'请打开原文核对答案。'),btn('提取行动',()=>actionDraft(text))))
    };
    Win.ask(prompt,request)
   },'primary');
@@ -110,6 +110,7 @@ function workspace(initial='',scope=''){
  window.onConfigured=()=>{if(f.isConnected)workspace(val(f),val(filter))};
  main.append(heading,card(f,filter,row(btn('本机搜索',run,'primary'),btn('模型设置',()=>window.Win?.configure()))),
    add(el('div','','toolGrid workspaceTools'),btn('拍照制卡',scanPage),btn('思维导图',mapList),btn('备份与恢复',backupPage),btn('设备同步',wireless)),
+   row(btn('今日简报',briefPage),btn('转为行动',()=>actionDraft(val(f)))),
    answer,results,...(provider&&Win.remember?[thread]:[]),btn('返回学习中心',study));
  if(initial)run()
 }
@@ -199,6 +200,11 @@ function backupPage(){
   if(raw)window.onRestore(raw);else flash('暂无可用的恢复前副本')
  }));
  main.append(guide);
+ if(window.Win?.vault){
+  window.onVault=raw=>{if(guide.isConnected)inspectVault(raw)};
+  main.append(card(title('个人保险箱'),p('个人计划和个人专注成果独立加密。可回看和另存待办，不含模型密钥或对话。'),
+    row(btn('封存计划和成果',()=>Win.vault(true)),btn('解锁查看',()=>Win.vault(false)))))
+ }
  if(Campus.history){
   const snapshots=card(title('自动备份 · 本机'),p('每个有保存操作的日期保留最后一次学习数据，最多 7 天。卸载后会丢失，请另行导出。'));
   const days=JSON.parse(Campus.history());
@@ -226,4 +232,39 @@ function backupPage(){
     }),'danger'),btn('取消',backupPage)))
   }catch{flash('内容校验失败，未写入')}
  }
+}
+
+function briefPage(){
+ view('今日简报');
+ const day=today(),events=occurrences(day),tasks=JSON.parse(Campus.personal?.()||'[]').filter(t=>!t.done&&t.due&&t.due<=day).sort((a,b)=>a.due.localeCompare(b.due));
+ const due=book.cards.filter(c=>c.due<=day).length;
+ const now=new Date(),clock=pad(now.getHours())+':'+pad(now.getMinutes());
+ const next=events.find(e=>e.finish>clock);
+ main.append(add(el('section','','hero orbit'),info(day+'  /  小 Win'),el('h1',tasks[0]?.title||next?.name||(due?'复习到期记忆卡':'今天可以留一点空白')),p('今日安排 '+events.length+' · 到期计划 '+tasks.length+' · 待复习 '+due)));
+ if(next)main.append(card(title(next.begin+'  '+next.name),p(next.place||'未填写地点'),btn('查看安排',()=>eventForm(next))));
+ for(const x of tasks.slice(0,5))main.append(card(info(x.due<day?'已逾期 · '+x.due:'今天到期'),title(x.title),btn('拆成下一步',()=>actionDraft(x.title))));
+ main.append(row(btn('开始学习',study),btn('交给小 Win',()=>workspace())),btn('新建行动',()=>actionDraft(''),'primary'))
+}
+function actionDraft(text){
+ view('核对行动',true);
+ const match=text.match(/\d{4}-\d\d-\d\d/),d=match&&valid(match[0])?match[0]:shift(today(),text.includes('后天')?2:text.includes('明天')?1:0);
+ const t=field('要做什么',text.replace(/^(请|帮我|创建|新建|安排|提醒我|今天|明天|后天|\s)+/,'').slice(0,120),'text',120);
+ const when=field('计划日期',d,'date');
+ const id='win:'+key();
+ const insert=()=>{if(!val(t)||!valid(val(when)))return flash('请填写行动和日期');
+  confirmAction('确认写入个人计划？',()=>{const msg=Campus.addPlan(id,val(t),val(when),'小 Win');briefPage();flash(msg)})};
+ main.append(card(info('本机草稿 · 只在确认后写入'),t,when,btn('加入计划',insert,'primary'),
+  btn('编辑成日程',()=>{if(!val(t)||!valid(val(when)))return flash('请核对名称与日期');
+   const m=text.match(/([01]?\d|2[0-2])[:：点]([0-5]\d)?/),hour=m?Number(m[1]):9,h=hour<12&&/下午|晚/.test(text)?hour+12:hour;
+   eventForm(null,false,{name:val(t).slice(0,56),kind:'个人',date:val(when),end:val(when),begin:pad(Math.min(h,22))+':'+(m?.[2]||'00'),finish:pad(Math.min(h+1,23))+':'+(m?.[2]||'00'),rule:'单次',place:''})
+  }),btn('取消',()=>workspace())))
+}
+function inspectVault(raw){
+ try{
+  const b=JSON.parse(raw);
+  if(b.vault!==33||![b.log,b.plans].every(a=>Array.isArray(a)&&a.length<=1500&&a.every(x=>typeof x?.title==='string')))throw Error();
+  view('保险箱预览',true);
+  main.append(p(b.plans.length+' 项计划 · '+b.log.length+' 条成果。可逐项另存为待办，原记录保持不变。'),btn('关闭',backupPage));
+  for(const x of [...b.plans,...b.log])main.append(card(title(x.title),info(x.time||x.due||'未排期'),p(x.result||x.project||''),p(x.next||''),btn('另存待办',()=>actionDraft(x.next||x.title))))
+ }catch{flash('不是有效的个人保险箱文件')}
 }

@@ -24,6 +24,25 @@ public final class WorkspaceJob extends JobService {
         }
         return "";
     }
+    static void wake(Context c){
+        android.content.SharedPreferences prefs=c.getSharedPreferences("sync-auto",0);
+        if(prefs.getAll().isEmpty())return;
+        try{if(ip(c).isEmpty())return;}catch(RuntimeException unavailable){return;}
+        for(int i=0;i<3;i++){
+            String kind=prefs.getString(slot(i),"");
+            if(kind.isEmpty()||c.getSystemService(JobScheduler.class).getPendingJob(ID+i)!=null)continue;
+            try{
+                synchronized(WorkspaceArchive.class){
+                    DraftStore peers=new DraftStore(c,"study-peer-v1");
+                    String role=peers.load("role"+i);
+                    if(!prefs.contains(slot(i))||role.isEmpty()||peers.load(slot(i)).isEmpty()||!inbox(c).load(slot(i)).isEmpty())continue;
+                    if(System.currentTimeMillis()-prefs.getLong("last"+i,0)<60000)continue;
+                    if(schedule(c,i,kind,role.equals("wait"),false))
+                        prefs.edit().putLong("last"+i,System.currentTimeMillis()).apply();
+                }
+            }catch(Exception ignored){}
+        }
+    }
     static synchronized boolean schedule(Context c,int n,String kind,boolean host,boolean repeat){
         if(n<0||n>2||(!kind.equals("cards")&&!kind.equals("schedule")))return false;
         if(host)for(int i=0;i<3;i++){
@@ -105,7 +124,7 @@ public final class WorkspaceJob extends JobService {
                     if(attempts.get(params.getJobId())!=this)return;
                     attempts.remove(params.getJobId());stop();
                     getSharedPreferences("sync-state",0).edit().putString(slot(n),message).apply();
-                    jobFinished(params,false);
+                    jobFinished(params,false);DeskWidget.refresh(WorkspaceJob.this);
                 });
             }
         }

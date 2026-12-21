@@ -33,6 +33,59 @@ final class FocusPanel {
     private TextView digits,caption;
     private ProgressBar progress;
     private Button pause;
+    private FlightView route;
+    private String group(){return state.optString("category","学习");}
+    private String destination(){return state.optString("arrival","东京");}
+    private void flightSettings(){
+        LinearLayout form=column();
+        EditText cat=new EditText(dialog.getContext());cat.setText(group());cat.setHint("分组");
+        EditText to=new EditText(dialog.getContext());to.setText(destination());to.setHint("目的地");
+        Switch night=new Switch(dialog.getContext());night.setText("夜航配色");night.setChecked(state.optBoolean("night"));
+        Switch screen=new Switch(dialog.getContext());screen.setText("飞行时保持亮屏");screen.setChecked(state.optBoolean("awake"));
+        form.addView(label("分类 / 分组",15,muted));form.addView(cat);form.addView(label("目的地",15,muted));form.addView(to);form.addView(night);form.addView(screen);
+        ScrollView view=new ScrollView(dialog.getContext());view.addView(form);
+        new AlertDialog.Builder(dialog.getContext()).setTitle("航班偏好").setView(view).setNegativeButton("取消",null)
+          .setPositiveButton("保存",(d,w)->{
+            String g=cat.getText().toString().trim(),city=to.getText().toString().trim();
+            if(g.isEmpty()||city.isEmpty()||g.length()>20||city.length()>20){toast("分组和目的地请填写 1–20 字");return;}
+            if(save(x->x.put("category",g).put("arrival",city).put("night",night.isChecked()).put("awake",screen.isChecked()).put("duration",minutes)))render(1);
+          }).show();
+    }
+    private void cabin(){
+        android.content.pm.PackageManager pm=owner.getPackageManager();
+        android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+        TreeMap<String,String> apps=new TreeMap<>();
+        for(android.content.pm.ResolveInfo info:pm.queryIntentActivities(i,0)){
+            String pkg=info.activityInfo.packageName;
+            if(!pkg.equals(owner.getPackageName()))apps.put(info.loadLabel(pm)+" · "+pkg,pkg);
+        }
+        String[] labels=apps.keySet().toArray(new String[0]);
+        boolean[] choices=new boolean[labels.length];JSONObject allowed=state.optJSONObject("allow");
+        for(int n=0;n<labels.length;n++)choices[n]=allowed!=null&&allowed.optBoolean(apps.get(labels[n]));
+        new AlertDialog.Builder(dialog.getContext()).setTitle("舱内快捷白名单 · 不拦截系统应用")
+          .setMultiChoiceItems(labels,choices,(d,n,on)->choices[n]=on).setNegativeButton("取消",null)
+          .setPositiveButton("保存",(d,w)->{
+            if(save(x->{JSONObject list=new JSONObject();
+                for(int n=0;n<labels.length;n++)if(choices[n])list.put(apps.get(labels[n]),true);
+                x.put("allow",list);
+            }))render(1);
+          }).show();
+    }
+    private void cabinLinks(){
+        JSONObject allowed=state.optJSONObject("allow");
+        if(allowed==null)return;
+        for(Iterator<String> keys=allowed.keys();keys.hasNext();){
+            String pkg=keys.next();
+            try{
+                android.content.pm.PackageManager pm=owner.getPackageManager();
+                String name=pm.getApplicationLabel(pm.getApplicationInfo(pkg,0)).toString();
+                body.addView(button("打开 "+name,()->{
+                    try{owner.startActivity(owner.getPackageManager().getLaunchIntentForPackage(pkg));}
+                    catch(Exception e){toast("应用不可用");}
+                },false));
+            }catch(Exception ignored){}
+        }
+    }
     private LocalDate date;
 
     FocusPanel(Activity host,boolean dark,String key,JSONArray shared){
@@ -81,7 +134,7 @@ final class FocusPanel {
                 run.put("start",-1);warning="设备已重启，已暂停。仅保留上次确认的时长。";
             }
             if(!team)FocusReminder.watch(this);
-            dialog.show();dialog.getWindow().setLayout(-1,-1);render(run==null?0:1);
+            minutes=state.optInt("duration",25);dialog.show();dialog.getWindow().setLayout(-1,-1);render(run==null&&team?0:1);
         }catch(Exception e){dismiss();toast("专注记录暂时无法读取，已保留原文件");}
     }
     private void requestClose(){
@@ -122,7 +175,7 @@ final class FocusPanel {
     private void render(int target){
         handler.removeCallbacks(tick);page=target;writing=false;body.removeAllViews();nav.removeAllViews();
         scroll.scrollTo(0,0);
-        String[] names={"日程","专注","成果"};
+        String[] names={"日程","航班","成果"};
         for(int i=0;i<3;i++){int idx=i;fill(nav,button(names[i],()->render(idx),i==page));}
         if(state.toString().length()>55000)body.addView(label("本机记录空间即将用完，请先整理旧成果。",14,muted));
         if(!warning.isEmpty())body.addView(label(warning,14,muted));
@@ -183,7 +236,7 @@ final class FocusPanel {
         if(boot<0){toast("无法读取设备启动次数，暂无法启动计时");return;}
         if(state.has("run"))return;
         if(state.toString().length()>60000){toast("记录空间不足，请先在成果中整理旧记录");return;}
-        if(save(d->d.put("run",new JSONObject().put("title",rest?"短休息":selection).put("ref",rest?"":reference)
+        if(save(d->d.put("duration",minutes).put("run",new JSONObject().put("category",group()).put("arrival",destination()).put("title",rest?"短休息":selection).put("ref",rest?"":reference)
             .put("session",UUID.randomUUID().toString()).put("rest",rest).put("target",mins*60000L).put("start",SystemClock.elapsedRealtime()).put("boot",boot))))render(1);
     }
     void syncTimer(JSONObject fresh){
@@ -194,9 +247,12 @@ final class FocusPanel {
     private void timer(){
         JSONObject r=state.optJSONObject("run");
         LinearLayout hero=block();
-        GradientDrawable sky=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff083e42,0xff146d5a,0xff1b7965});
+        GradientDrawable sky=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff102540,0xff254b72,state.optBoolean("night")?0xff383558:0xff167579});
         sky.setCornerRadius(dp(22));hero.setBackground(sky);
-        hero.addView(label(r==null?"准备专注":r.optBoolean("rest")?"休息中":"本轮专注",15,0xffadebd8));
+        hero.addView(label("WIN  /  "+group()+"     "+(r==null?"候机":r.optBoolean("rest")?"休息中":"飞行任务"),15,0xffadebd8));
+        route=new FlightView(owner,state.optBoolean("night"));
+        hero.addView(route,new LinearLayout.LayoutParams(-1,dp(105)));
+        hero.addView(label("上海   SHA      →      "+destination(),16,Color.WHITE));
         hero.addView(label(r==null?selection:r.optString("title"),20,Color.WHITE));
         digits=label(FocusTime.clock(minutes*60000L),48,Color.WHITE);digits.setGravity(Gravity.CENTER);hero.addView(digits);
         progress=new ProgressBar(owner,null,android.R.attr.progressBarStyleHorizontal);
@@ -213,10 +269,13 @@ final class FocusPanel {
                 public void onStopTrackingTouch(SeekBar s){render(1);}
             });
             body.addView(custom,-1,dp(54));
-            body.addView(button("开始计时",()->start(minutes,false),true));
+            LinearLayout prefs=new LinearLayout(owner);body.addView(prefs);
+            fill(prefs,button("航班偏好",this::flightSettings,false));fill(prefs,button("快捷白名单",this::cabin,false));
+            body.addView(button("确认起飞",()->start(minutes,false),true));
             body.addView(button("休息 5 分钟",()->start(5,true),false));
             body.addView(button("切换为自由专注",()->{selection="自由专注";reference="";render(1);},false));
         }else{
+            cabinLinks();
             pause=button("",()->{
                 if(save(d->{JSONObject a=d.getJSONObject("run");boolean running=a.getLong("start")>=0;
                     a.put("bank",used(a)).put("start",running?-1:SystemClock.elapsedRealtime()).put("boot",boot);
@@ -245,8 +304,10 @@ final class FocusPanel {
         JSONObject r=state.optJSONObject("run");if(r==null||page!=1)return;
         long total=r.optLong("target"),elapsed=used(r),left=total-elapsed;
         boolean active=r.optLong("start")>=0;
+        route.fraction=Math.min(1f,elapsed/(float)Math.max(1,total));route.invalidate();
+        route.setKeepScreenOn(active&&left>0&&state.optBoolean("awake"));
         digits.setText(FocusTime.clock(left));progress.setProgress((int)(elapsed*1000/total));
-        caption.setText(left==0?"时间到 · 本轮已停止":active?"计时中":"已暂停");
+        caption.setText(left==0?"已抵达 · 请记录成果":active?"巡航中 · "+progress.getProgress()/10+"%":"已暂停");
         pause.setVisibility(left==0?View.GONE:View.VISIBLE);pause.setText(active?"暂停":"继续");
         if(left>0&&active)handler.postDelayed(tick,1+(left-1)%1000);
     }
@@ -306,12 +367,18 @@ final class FocusPanel {
             bar.addView(label(FocusTime.elapsed(totals[i]),13,ink));week.addView(bar);
         }
         week.addView(label("保存次数  ·  上午 "+parts[0]+"   下午 "+parts[1]+"   晚间 "+parts[2],14,muted));
+        Map<String,Long> groups=new TreeMap<>();
+        for(int i=0;i<log.length();i++){
+            JSONObject item=log.optJSONObject(i);String g=item.optString("category","未分组");
+            groups.put(g,groups.getOrDefault(g,0L)+item.optLong("bank"));
+        }
+        for(String g:groups.keySet())body.addView(label(g+"  ·  "+FocusTime.elapsed(groups.get(g)),15,accent));
         body.addView(label(team?"本机 · 当前管理账号的成果":"本机 · 个人空间的成果",14,muted));
         body.addView(button("开始 5 分钟休息",()->{if(state.has("run"))toast("请先结束当前计时");else start(5,true);},false));
         for(int i=log.length()-1;i>=0;i--){
             int pos=i;JSONObject r=log.optJSONObject(i);LinearLayout box=block();
             box.addView(label(r.optString("time")+"  ·  "+FocusTime.elapsed(r.optLong("bank")),14,accent));
-            box.addView(label(r.optString("title"),18,ink));
+            box.addView(label(r.optString("category","未分组")+" · "+r.optString("arrival","本地")+"  /  "+r.optString("title"),18,ink));
             box.addView(label(r.optString("result"),16,ink));
             if(!r.optString("issue").isEmpty())box.addView(label("阻碍  "+r.optString("issue"),15,muted));
             if(!r.optString("next").isEmpty())box.addView(label("下一步  "+r.optString("next"),15,muted));

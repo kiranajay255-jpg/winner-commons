@@ -101,6 +101,12 @@ function wireless(){
  kind,mode,ip,code,discover,p('开始即授权发送所选变化，接收端确认后才写入。记忆卡含问答及复习进度。原文、笔记和考试记录留在本机。'),start,status),
  btn('返回学习中心',study));
  if(state.paired&&Campus.slot){
+  if(Campus.autoSync&&state.role){
+   main.append(card(title('回到首页时同步'),p(state.auto?'已开启 · '+(state.auto==='cards'?'记忆卡':'课表'):'仅在已配对的设备都在线时尝试。对端收到后仍需核对。'),
+    btn(state.auto?'关闭自动同步':'授权自动同步',()=>confirmAction(state.auto?'停止此设备自动同步？':'替换此位置的后台任务，允许返回首页时自动交换所选内容？',()=>{
+     if(Campus.autoSync(state.auto?'':val(kind)==='记忆卡'?'cards':'schedule'))wireless();else flash('请先完成一次前台配对同步')
+    }),'soft')))
+  }
   const setup=repeat=>confirmAction('授权后台按所选范围向这台设备发送最新变化？接收内容需手动合并。',()=>{
    if(Campus.schedule(val(kind)==='记忆卡'?'cards':'schedule',val(mode)==='等待连接',repeat))wireless();
    else flash('请先检查配对，同时只能有一台设备在后台等待连接')

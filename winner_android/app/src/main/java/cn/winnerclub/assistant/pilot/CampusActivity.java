@@ -24,7 +24,7 @@ public final class CampusActivity extends LocalActivity {
             try{
                 android.app.job.JobInfo job=getSystemService(android.app.job.JobScheduler.class).getPendingJob(WorkspaceJob.ID+n);
                 synchronized(WorkspaceArchive.class){
-                    return new JSONObject().put("role",trust.load("role"+n)).put("alias",trust.load("alias"+n)).put("paired",!trust.load(WorkspaceJob.slot(n)).isEmpty())
+                    return new JSONObject().put("auto",getSharedPreferences("sync-auto",0).getString(WorkspaceJob.slot(n),"")).put("role",trust.load("role"+n)).put("alias",trust.load("alias"+n)).put("paired",!trust.load(WorkspaceJob.slot(n)).isEmpty())
                        .put("pending",!WorkspaceJob.inbox(CampusActivity.this).load(WorkspaceJob.slot(n)).isEmpty())
                        .put("scheduled",job==null?"":(job.isPeriodic()?"周期":"单次")+
                          (job.getExtras().getBoolean("host")?"等待":"连接")+
@@ -38,7 +38,19 @@ public final class CampusActivity extends LocalActivity {
                 return !trust.load(WorkspaceJob.slot(current)).isEmpty()&&WorkspaceJob.schedule(CampusActivity.this,current,kind,host,repeat);
             }catch(Exception e){return false;}
         }
+        @JavascriptInterface public boolean autoSync(String kind){
+            synchronized(WorkspaceArchive.class){
+                try{
+                    if(!kind.isEmpty()&&!kind.equals("cards")&&!kind.equals("schedule"))return false;
+                    if(!kind.isEmpty()&&(trust.load("role"+current).isEmpty()||trust.load(WorkspaceJob.slot(current)).isEmpty()))return false;
+                    unschedule();
+                    if(!kind.isEmpty())getSharedPreferences("sync-auto",0).edit().putString(WorkspaceJob.slot(current),kind).apply();
+                    return true;
+                }catch(Exception e){return false;}
+            }
+        }
         @JavascriptInterface public void unschedule(){
+            getSharedPreferences("sync-auto",0).edit().remove(WorkspaceJob.slot(current)).apply();
             getSystemService(android.app.job.JobScheduler.class).cancel(WorkspaceJob.ID+current);
         }
         @JavascriptInterface public boolean rename(String name){
@@ -94,6 +106,7 @@ public final class CampusActivity extends LocalActivity {
             }catch(Exception e){return "[]";}
         }
         @JavascriptInterface public void stopJobs(){
+            getSharedPreferences("sync-auto",0).edit().clear().apply();
             for(int i=0;i<3;i++)getSystemService(android.app.job.JobScheduler.class).cancel(WorkspaceJob.ID+i);
         }
 
@@ -246,7 +259,7 @@ public final class CampusActivity extends LocalActivity {
                 for(int i=0;i<rows.length();i++)if(key.equals(rows.getJSONObject(i).optString("campusKey")))return "已在个人计划中";
                 rows.put(new JSONObject().put("id","campus:"+key).put("campusKey",key).put("title",title)
                     .put("project",project).put("due",due).put("start","").put("done",false));
-                plans.save("list",rows.toString());return "已加入个人计划";
+                plans.save("list",rows.toString());DeskWidget.refresh(CampusActivity.this);return "已加入个人计划";
             }catch(Exception ex){return "未写入，请核对日期或检查存储空间";}
         }
         @JavascriptInterface public void exit(){runOnUiThread(CampusActivity.this::finish);}

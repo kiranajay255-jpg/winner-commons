@@ -176,24 +176,27 @@ final class AssistantTools {
         shot.delete();shot=null;
     }
     void destroy(){destroyed=true;pass=null;clearShot();}
-    @JavascriptInterface public void archive(boolean save){host.runOnUiThread(()->{
+    private volatile boolean personalFile;
+    @JavascriptInterface public void archive(boolean save){file(save,false);}
+    @JavascriptInterface public void vault(boolean save){file(save,true);}
+    private void file(boolean save,boolean personal){host.runOnUiThread(()->{
         LinearLayout form=new LinearLayout(host);form.setOrientation(1);form.setPadding(32,0,32,0);
         EditText a=field("备份口令 · 12 至 160 个字符","",true),b=field("重复口令","",true);
         form.addView(a);if(save)form.addView(b);
-        show(new AlertDialog.Builder(host).setTitle(save?"创建加密备份":"读取加密备份").setView(scroll(form))
+        show(new AlertDialog.Builder(host).setTitle(personal?"个人保险箱 · 计划和专注成果":save?"创建加密备份":"读取加密备份").setView(scroll(form))
             .setMessage("口令不会保存，遗失后无法恢复。请选择自己控制的存储位置。").setNegativeButton("取消",null)
             .setPositiveButton("选择文件",(d,w)->{
                 String input=a.getText().toString();
                 if(input.trim().length()<12||input.length()>160||(save&&!input.equals(b.getText().toString()))){toast("请核对口令长度或两次输入");return;}
-                pass=input;
+                personalFile=personal;pass=input;
                 Intent i=new Intent(save?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(save?"application/octet-stream":"*/*");
-                if(save)i.putExtra(Intent.EXTRA_TITLE,"Winner-"+java.time.LocalDate.now()+".wspace");
+                if(save)i.putExtra(Intent.EXTRA_TITLE,(personal?"Vault-":"Winner-")+java.time.LocalDate.now()+".wspace");
                 try{host.startActivityForResult(i,save?EXPORT:IMPORT);}catch(Exception e){pass=null;toast("文件选择器不可用");}
             }));
     });}
     void result(int request,int result,Intent data){
-        final String password=pass;pass=null;
+        final boolean personal=personalFile;personalFile=false;final String password=pass;pass=null;
         if(result!=Activity.RESULT_OK){if(request==CAMERA)clearShot();return;}
         final Uri uri=data==null?null:data.getData();
         final File captured=shot;
@@ -205,7 +208,15 @@ final class AssistantTools {
                     DraftStore store=new DraftStore(host,"campus-v1");
                     if(request==EXPORT){
                         String value;
-                        synchronized(WorkspaceArchive.class){value=store.load("book");}
+                        synchronized(WorkspaceArchive.class){
+                            if(personal){
+                                String plans=new DraftStore(host,"personal-plan-v1").load("list");
+                                String focus=new DraftStore(host,"focus-v1").load("focus-v1:personal");
+                                value=new JSONObject().put("vault",33)
+                                    .put("plans",new JSONArray(plans.isEmpty()?"[]":plans))
+                                    .put("log",focus.isEmpty()?new JSONArray():new JSONObject(focus).getJSONArray("log")).toString();
+                            }else value=store.load("book");
+                        }
                         if(value.isEmpty())throw new IOException();
                         byte[] bytes=WorkspaceArchive.seal(value,password);
                         try(OutputStream out=host.getContentResolver().openOutputStream(uri,"wt")){out.write(bytes);}
@@ -219,7 +230,7 @@ final class AssistantTools {
                         try(InputStream in=host.getContentResolver().openInputStream(uri)){
                             String plain=WorkspaceArchive.open(PublicLibrary.read(in,WorkspaceArchive.LIMIT),password);
                             if(plain.length()>2000000)throw new IOException();
-                            host.reply("onRestore",plain,"");
+                            host.reply(personal?"onVault":"onRestore",plain,"");
                         }
                     }
                     return;

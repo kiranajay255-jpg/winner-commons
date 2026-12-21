@@ -124,9 +124,29 @@ with sync_playwright() as pw:
     assert p.get_by_text('核对备份',exact=True).count()
     click('取消')
     assert ev("book.maps.length===1")
+    ev("""window.actions=[];Campus.addPlan=(...row)=>{actions.push(row);return '已加入个人计划'};
+        actionDraft('明天下午3点开会')""")
+    click('加入计划')
+    assert ev('actions.length===0')
+    click('确认')
+    assert ev('actions.length===1&&actions[0][2]===shift(today(),1)')
+    ev("actionDraft('明天下午3点开会')")
+    click('编辑成日程')
+    assert ev("document.querySelector('input[type=time]').value==='15:00'")
+    ev("""Win.vault=()=>{};backupPage();onVault(JSON.stringify({vault:33,plans:[{title:'示例计划'}],log:[]}))""")
+    assert p.get_by_text('示例计划',exact=True).count()
+    click('另存待办')
+    assert ev("actions.length===1")
+    ev("""Campus.autoSync=k=>{window.chosenKind=k;return true};wireless()""")
+    click('授权自动同步')
+    assert ev("!window.chosenKind")
+    click('确认')
+    assert ev("chosenKind==='schedule'")
+    ev("briefPage()")
+    shot('brief')
     for w in (320,390,430,840):
         p.set_viewport_size(dict(width=w,height=740))
-        for mode in ("workspace('原型')","mapView(book.maps[0])","scanPage()","backupPage()","wireless()"):
+        for mode in ("workspace('原型')","mapView(book.maps[0])","scanPage()","backupPage()","wireless()","briefPage()","actionDraft('会议')"):
             ev(mode)
             assert ev("document.documentElement.scrollWidth<=innerWidth"),(w,mode)
     assert not errors,errors

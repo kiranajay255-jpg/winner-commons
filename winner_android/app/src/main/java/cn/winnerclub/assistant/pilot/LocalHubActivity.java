@@ -204,6 +204,43 @@ public final class LocalHubActivity extends LocalActivity {
             });
         }
     }
+    private static final String[] MOTTO={
+        "Well done is better than well said.  — Franklin",
+        "He that can have patience, can have what he will.  — Franklin",
+        "The masterpiece of man is to live to the purpose.  — Franklin",
+        "千里之行，始于足下。  ·  老子","学而时习之，不亦说乎？  ·  论语",
+        "锲而不舍，金石可镂。  ·  荀子","知之为知之，不知为不知，是知也。  ·  论语",
+        "不积跬步，无以至千里。  ·  荀子","把今天能验证的那一步，做完。",
+        "There must be a beginning of every great matter, but the continuing into the end until it be thoroughly finished yields the true glory."
+    };
+    private int motto=new java.util.Random().nextInt(MOTTO.length);
+    private TextView pulse;
+    @Override protected void onResume(){
+        super.onResume();
+        if(!pool.isShutdown())pool.execute(()->{
+            DeskWidget.refresh(this);
+            String b=DeskWidget.brief(this);
+            runOnUiThread(()->{if(pulse!=null)pulse.setText("小 Win  /  "+b);});
+            WorkspaceJob.wake(getApplicationContext());
+        });
+    }
+    private void dailyPanel(){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(panel(dark?0xff192f43:0xffedf2fc,20));box.setPadding(dp(14),dp(10),dp(14),dp(10));
+        TextView quote=text(MOTTO[motto],15,0xff294669,false);
+        quote.setOnClickListener(v->{motto=(motto+1)%MOTTO.length;quote.setText(MOTTO[motto]);});
+        box.addView(quote);
+        pulse=link("打开今日简报",()->startActivity(new Intent(this,CampusActivity.class).putExtra("desk","brief")));
+        box.addView(pulse);
+        TextView toggle=link(style().getBoolean("counts",false)?"隐藏桌面统计":"在桌面显示统计",()->{
+            boolean next=!style().getBoolean("counts",false);
+            style().edit().putBoolean("counts",next).apply();
+            pool.execute(()->DeskWidget.refresh(this));page(0);
+        });
+        box.addView(toggle);body.addView(box);
+        TextView target=pulse;
+        pool.execute(()->{String b=DeskWidget.brief(this);runOnUiThread(()->target.setText("小 Win  /  "+b));});
+    }
     private void modernPage(){
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
         TextView identity=link(memberFirst?"个人优先  ⌄":"管理优先  ⌄",()->choose("首页偏好与空间",false,"layout","plan","club"));
@@ -225,7 +262,7 @@ public final class LocalHubActivity extends LocalActivity {
                 item.setContentDescription("打开"+shortcuts[i]);
                 quick.addView(item,new LinearLayout.LayoutParams(0,-2,1));
             }
-            body.addView(quick);
+            body.addView(quick);dailyPanel();
             section(body,memberFirst?"今天的安排":"常用管理");
             if(memberFirst)rows("campus","study","focus","add","week");else rows("campus","study","focus","todos","projects");
             LinearLayout ask=line("ask","问小 Win","个人文档、群任务或管理库",()->route("ask"));
