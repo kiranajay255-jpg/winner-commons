@@ -144,9 +144,32 @@ with sync_playwright() as pw:
     assert ev("chosenKind==='schedule'")
     ev("briefPage()")
     shot('brief')
+    ev("""Campus.focusLog=()=>JSON.stringify(['东京','纽约','伦敦','悉尼','开罗'].map((arrival,i)=>({
+       time:today().slice(0,4)+'-0'+(i+1)+'-15 15:00',arrival,category:i%2?'项目':'学习',bank:i===4?60000:1500000,target:1500000
+    })));growth()""")
+    assert ev("flightStats(JSON.parse(Campus.focusLog()),today().slice(0,4)).miles===1212")
+    assert ev("document.querySelectorAll('.passport svg path[fill=none]').length===4")
+    ev("document.querySelector('aside').hidden=true")
+    shot('passport')
+    click('记录贡献')
+    for label,value in [('项目名称','读书会'),('本人交付','讲义'),('证明材料或位置','资料夹'),('其他成员承担的工作','组织')]:
+        p.get_by_label(label).fill(value)
+    click('保存贡献')
+    assert ev("checkArchive(JSON.stringify(book)).contributions[0].work==='讲义'")
+    ev("""window.row34={id:'new034',clock:{peer:1},event:{id:'new034',q:'新增',a:'答案',course:'',days:0,due:today(),reps:0,misses:0}};
+       Campus.slot=n=>JSON.stringify({paired:n===1,pending:n===1,merge:'cards',role:'join'});
+       Campus.incoming=()=>JSON.stringify({kind:'cards',rows:JSON.stringify(row34)});
+       window.receipts=0;Campus.ack=()=>{receipts++;return true};
+       Campus.receive=()=>false;acceptNewBatches()""")
+    assert ev("receipts===0&&!book.cardVersions.new034")
+    ev("Campus.receive=(n,k,r,v)=>n===1&&k==='cards'&&Campus.save(v);acceptNewBatches()")
+    assert ev("receipts===1&&book.cards.some(c=>c.id==='new034')")
+    ev("row34.clock.peer=2;row34.event.q='更新';acceptNewBatches();row34.event=null;acceptNewBatches();inboxHub()")
+    assert ev("receipts===1&&book.cards.find(c=>c.id==='new034').q==='新增'")
+    assert p.get_by_text('1 项删除',exact=False).count()
     for w in (320,390,430,840):
         p.set_viewport_size(dict(width=w,height=740))
-        for mode in ("workspace('原型')","mapView(book.maps[0])","scanPage()","backupPage()","wireless()","briefPage()","actionDraft('会议')"):
+        for mode in ("workspace('原型')","mapView(book.maps[0])","scanPage()","backupPage()","wireless()","briefPage()","actionDraft('会议')","growth()","inboxHub()"):
             ev(mode)
             assert ev("document.documentElement.scrollWidth<=innerWidth"),(w,mode)
     assert not errors,errors

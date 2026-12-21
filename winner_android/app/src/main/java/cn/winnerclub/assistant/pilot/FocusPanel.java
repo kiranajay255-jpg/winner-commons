@@ -36,19 +36,30 @@ final class FocusPanel {
     private FlightView route;
     private String group(){return state.optString("category","学习");}
     private String destination(){return state.optString("arrival","东京");}
+    private boolean isNight(){
+        int hour=java.time.LocalTime.now().getHour();
+        return state.optBoolean("sun",false)?hour<6||hour>=18:state.optBoolean("night");
+    }
+    private void choosePort(){
+        String[] cities={"东京","北京","香港","新加坡","悉尼","巴黎","伦敦","开罗","纽约","旧金山","迪拜","里约"};
+        new AlertDialog.Builder(dialog.getContext()).setTitle("从上海出发 · 选择目的地")
+          .setItems(cities,(d,n)->{if(save(x->x.put("arrival",cities[n])))render(1);})
+          .setNegativeButton("取消",null).show();
+    }
     private void flightSettings(){
         LinearLayout form=column();
         EditText cat=new EditText(dialog.getContext());cat.setText(group());cat.setHint("分组");
         EditText to=new EditText(dialog.getContext());to.setText(destination());to.setHint("目的地");
         Switch night=new Switch(dialog.getContext());night.setText("夜航配色");night.setChecked(state.optBoolean("night"));
+        Switch sun=new Switch(dialog.getContext());sun.setText("自动昼夜 · 本地 18 点至次晨 6 点");sun.setChecked(state.optBoolean("sun"));
         Switch screen=new Switch(dialog.getContext());screen.setText("飞行时保持亮屏");screen.setChecked(state.optBoolean("awake"));
-        form.addView(label("分类 / 分组",15,muted));form.addView(cat);form.addView(label("目的地",15,muted));form.addView(to);form.addView(night);form.addView(screen);
+        form.addView(label("分类 / 分组",15,muted));form.addView(cat);form.addView(label("目的地",15,muted));form.addView(to);form.addView(sun);form.addView(night);form.addView(screen);
         ScrollView view=new ScrollView(dialog.getContext());view.addView(form);
         new AlertDialog.Builder(dialog.getContext()).setTitle("航班偏好").setView(view).setNegativeButton("取消",null)
           .setPositiveButton("保存",(d,w)->{
             String g=cat.getText().toString().trim(),city=to.getText().toString().trim();
             if(g.isEmpty()||city.isEmpty()||g.length()>20||city.length()>20){toast("分组和目的地请填写 1–20 字");return;}
-            if(save(x->x.put("category",g).put("arrival",city).put("night",night.isChecked()).put("awake",screen.isChecked()).put("duration",minutes)))render(1);
+            if(save(x->x.put("category",g).put("arrival",city).put("sun",sun.isChecked()).put("night",night.isChecked()).put("awake",screen.isChecked()).put("duration",minutes)))render(1);
           }).show();
     }
     private void cabin(){
@@ -247,12 +258,18 @@ final class FocusPanel {
     private void timer(){
         JSONObject r=state.optJSONObject("run");
         LinearLayout hero=block();
-        GradientDrawable sky=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff102540,0xff254b72,state.optBoolean("night")?0xff383558:0xff167579});
+        GradientDrawable sky=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff102540,0xff254b72,isNight()?0xff383558:0xff167579});
         sky.setCornerRadius(dp(22));hero.setBackground(sky);
         hero.addView(label("WIN  /  "+group()+"     "+(r==null?"候机":r.optBoolean("rest")?"休息中":"飞行任务"),15,0xffadebd8));
-        route=new FlightView(owner,state.optBoolean("night"));
+        route=new FlightView(owner,isNight());
+        route.auto=state.optBoolean("sun");
         hero.addView(route,new LinearLayout.LayoutParams(-1,dp(105)));
-        hero.addView(label("上海   SHA      →      "+destination(),16,Color.WHITE));
+        TextView gate=label("SHA   上海    →    "+destination(),18,Color.WHITE);
+        hero.addView(gate);
+        TextView ticket=label(r==null?"BOARDING PASS     /     登机牌预览":
+            "WIN "+r.optString("session","").replace("-","").substring(0,Math.min(6,r.optString("session","").replace("-","").length())).toUpperCase(Locale.ROOT)
+              +"     /     "+r.optLong("target")/60000+" MIN",13,0xffaff8e4);
+        ticket.setLetterSpacing(.08f);hero.addView(ticket);
         hero.addView(label(r==null?selection:r.optString("title"),20,Color.WHITE));
         digits=label(FocusTime.clock(minutes*60000L),48,Color.WHITE);digits.setGravity(Gravity.CENTER);hero.addView(digits);
         progress=new ProgressBar(owner,null,android.R.attr.progressBarStyleHorizontal);
@@ -269,6 +286,7 @@ final class FocusPanel {
                 public void onStopTrackingTouch(SeekBar s){render(1);}
             });
             body.addView(custom,-1,dp(54));
+            body.addView(button("切换航线 · "+destination(),this::choosePort,false));
             LinearLayout prefs=new LinearLayout(owner);body.addView(prefs);
             fill(prefs,button("航班偏好",this::flightSettings,false));fill(prefs,button("快捷白名单",this::cabin,false));
             body.addView(button("确认起飞",()->start(minutes,false),true));
@@ -342,6 +360,9 @@ final class FocusPanel {
         JSONArray log=state.optJSONArray("log");long sum=0;int count=0;
         for(int i=0;i<log.length();i++){JSONObject r=log.optJSONObject(i);
             if(r.optString("time").startsWith(LocalDate.now().toString())){sum+=FocusTime.wholeMillis(r.optLong("bank"));count++;}}
+        if(!team)body.addView(button("飞行护照 · 年度成长档案",()->{
+            dismiss();owner.startActivity(new android.content.Intent(owner,CampusActivity.class).putExtra("desk","growth"));
+        },true));
         body.addView(label("今日保存 "+count+" 次 · "+sum/60000+" 分 "+(sum/1000%60)+" 秒",19,ink));
         LinearLayout week=block();
         long[] totals=new long[7];int[] parts=new int[3];

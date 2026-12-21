@@ -24,7 +24,7 @@ public final class CampusActivity extends LocalActivity {
             try{
                 android.app.job.JobInfo job=getSystemService(android.app.job.JobScheduler.class).getPendingJob(WorkspaceJob.ID+n);
                 synchronized(WorkspaceArchive.class){
-                    return new JSONObject().put("auto",getSharedPreferences("sync-auto",0).getString(WorkspaceJob.slot(n),"")).put("role",trust.load("role"+n)).put("alias",trust.load("alias"+n)).put("paired",!trust.load(WorkspaceJob.slot(n)).isEmpty())
+                    return new JSONObject().put("merge",getSharedPreferences("sync-auto",0).getString("merge"+n,"")).put("auto",getSharedPreferences("sync-auto",0).getString(WorkspaceJob.slot(n),"")).put("role",trust.load("role"+n)).put("alias",trust.load("alias"+n)).put("paired",!trust.load(WorkspaceJob.slot(n)).isEmpty())
                        .put("pending",!WorkspaceJob.inbox(CampusActivity.this).load(WorkspaceJob.slot(n)).isEmpty())
                        .put("scheduled",job==null?"":(job.isPeriodic()?"周期":"单次")+
                          (job.getExtras().getBoolean("host")?"等待":"连接")+
@@ -37,6 +37,22 @@ public final class CampusActivity extends LocalActivity {
             try{
                 return !trust.load(WorkspaceJob.slot(current)).isEmpty()&&WorkspaceJob.schedule(CampusActivity.this,current,kind,host,repeat);
             }catch(Exception e){return false;}
+        }
+        @JavascriptInterface public boolean additions(int n,String kind){
+            if(n<0||n>2)return false;
+            synchronized(WorkspaceArchive.class){
+                try{
+                    if(!kind.isEmpty()&&(!kind.equals("cards")&&!kind.equals("schedule")||trust.load(WorkspaceJob.slot(n)).isEmpty()))return false;
+                    getSharedPreferences("sync-auto",0).edit().putString("merge"+n,kind).apply();
+                    return true;
+                }catch(Exception e){return false;}
+            }
+        }
+        @JavascriptInterface public String focusLog(){
+            try{
+                String raw=new DraftStore(CampusActivity.this,"focus-v1").load("focus-v1:personal");
+                return raw.isEmpty()?"[]":new JSONObject(raw).getJSONArray("log").toString();
+            }catch(Exception e){return "[]";}
         }
         @JavascriptInterface public boolean autoSync(String kind){
             synchronized(WorkspaceArchive.class){
@@ -141,7 +157,7 @@ public final class CampusActivity extends LocalActivity {
                 synchronized(WorkspaceArchive.class){
                     if(!WorkspaceJob.inbox(CampusActivity.this).load(WorkspaceJob.slot(current)).isEmpty())return false;
                     trust.remove("alias"+current);
-                    trust.remove("role"+current);
+                    trust.remove("role"+current);additions(current,"");
                     trust.remove(WorkspaceJob.slot(current));
                     getSharedPreferences("sync-state",0).edit().remove(WorkspaceJob.slot(current)).apply();
                 }
@@ -227,6 +243,15 @@ public final class CampusActivity extends LocalActivity {
         @JavascriptInterface public String previous(){
             synchronized(WorkspaceArchive.class){
                 try{return book.load("before-restore");}catch(Exception e){return "";}
+            }
+        }
+        @JavascriptInterface public boolean receive(int n,String kind,String raw,String value){
+            synchronized(WorkspaceArchive.class){
+                try{
+                    if(n<0||n>2||kind.isEmpty()||!kind.equals(getSharedPreferences("sync-auto",0).getString("merge"+n,"")))return false;
+                    if(!raw.equals(WorkspaceJob.inbox(CampusActivity.this).load(WorkspaceJob.slot(n))))return false;
+                    return persist(value,false);
+                }catch(Exception e){return false;}
             }
         }
         @JavascriptInterface public boolean save(String value){return persist(value,false);}

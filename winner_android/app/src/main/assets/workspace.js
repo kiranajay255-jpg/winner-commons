@@ -110,7 +110,7 @@ function workspace(initial='',scope=''){
  window.onConfigured=()=>{if(f.isConnected)workspace(val(f),val(filter))};
  main.append(heading,card(f,filter,row(btn('本机搜索',run,'primary'),btn('模型设置',()=>window.Win?.configure()))),
    add(el('div','','toolGrid workspaceTools'),btn('拍照制卡',scanPage),btn('思维导图',mapList),btn('备份与恢复',backupPage),btn('设备同步',wireless)),
-   row(btn('今日简报',briefPage),btn('转为行动',()=>actionDraft(val(f)))),
+   row(btn('成长档案',growth),btn('今日简报',briefPage),btn('转为行动',()=>actionDraft(val(f)))),
    answer,results,...(provider&&Win.remember?[thread]:[]),btn('返回学习中心',study));
  if(initial)run()
 }
@@ -168,6 +168,7 @@ function checkArchive(raw){
  const b=JSON.parse(raw);
  const safeId=x=>typeof x==='string'&&/^[a-z0-9]{3,24}$/.test(x)&&!(x in Object.prototype);
  if(!safeId(b.me)||!b.votes||typeof b.votes!=='object'||!Array.isArray(b.notes)||!Array.isArray(b.events))throw Error();
+ if(b.contributions!==undefined&&(!Array.isArray(b.contributions)||b.contributions.some(x=>!x||!safeId(x.id)||!valid(x.date)||![x.project,x.work,x.proof,x.team].every(v=>typeof v==='string'))))throw Error();
  const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>!(k in Object.prototype));
  if(!record(b)||!record(b.votes))throw Error();
  for(const [date,row] of Object.entries(b.votes)){
@@ -192,7 +193,7 @@ function checkArchive(raw){
 }
 function backupPage(){
  view('备份与恢复');
- const guide=card(title('学习与校园空间'),p('备份课程、投票、笔记、资料、卡片、测验、导图和学习记录。不含个人计划、专注、账号、管理库、模型密钥或设备配对。'),
+ const guide=card(title('学习与校园空间'),p('备份项目贡献、课程、投票、笔记、资料、卡片、测验、导图和学习记录。不含个人计划、专注、账号、管理库、模型密钥或设备配对。'),
   p('保存到你选择的位置。恢复将替换上述内容并暂停后台任务。请先备份当前数据。'),
   row(btn('导出加密文件',()=>window.Win?.archive(true),'primary'),btn('选择备份恢复',()=>window.Win?.archive(false))));
  if(Campus.previous)guide.append(p('替换前会在本机加密保留最近一份已有数据。再次恢复会更新该副本。'),btn('查看上次恢复前的数据',()=>{

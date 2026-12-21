@@ -173,7 +173,7 @@ function mistakes(){
  main.append(btn('返回学习中心',study))
 }
 function growth(){
- view('个人成长档案');
+ view('个人成长档案');annualReport();
  const days=Object.keys(book.practice).filter(x=>book.practice[x]>0),last=book.tests.slice(-7);
  const n=last.reduce((a,t)=>a+t.total,0),ok=last.reduce((a,t)=>a+t.correct,0);
  let streak=0;while(book.practice[shift(today(),-streak)])streak++;
@@ -204,4 +204,74 @@ function diagram(x,nodes){
   box.onclick=()=>center?v.open():graph(v.id);box.onkeydown=e=>{if(e.key==='Enter')box.onclick()}
  }
  node(x,170,145,true);ids.forEach((id,i)=>node(nodes.get(id),...points[i],false));return svg
+}
+
+const airports=[
+ ['东京','HND',140,36],['北京','PEK',116,40],['香港','HKG',114,22],['新加坡','SIN',104,1],
+ ['悉尼','SYD',151,-34],['巴黎','CDG',2,49],['伦敦','LHR',0,51],['开罗','CAI',31,30],
+ ['纽约','JFK',-74,41],['旧金山','SFO',-122,38],['迪拜','DXB',55,25],['里约','GIG',-43,-23]
+];
+function flightStats(log,year){
+ const rows=log.filter(r=>!r.rest&&r.time?.startsWith(year+'-')&&r.bank>0),minutes=Array(12).fill(0),groups=new Map(),ports=new Set();
+ let ms=0;
+ for(const r of rows){
+  const t=Math.max(0,Math.min(Number(r.bank)||0,r.target||7200000,7200000)),month=Number(r.time.slice(5,7))-1;
+  if(!(month>=0&&month<12))continue;
+  minutes[month]+=t/60000;ms+=t;
+  const g=r.category||'未分组';groups.set(g,(groups.get(g)||0)+t);
+  if(r.arrival&&r.target>0&&t>=r.target)ports.add(r.arrival)
+ }
+ return {rows,minutes,groups,ports,total:Math.floor(ms/60000),miles:Math.floor(ms/60000)*12}
+}
+function airportMap(ports){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ const draw=(type,attrs)=>{
+  const v=document.createElementNS(svg.namespaceURI,type);
+  for(const [k,val] of Object.entries(attrs))v.setAttribute(k,val);svg.append(v);return v
+ };
+ svg.setAttribute('viewBox','0 0 360 160');svg.setAttribute('aria-label','从上海出发的航线示意图');
+ for(let i=20;i<360;i+=40)draw('path',{d:'M'+i+' 0v160',stroke:'#30566c','stroke-width':.6});
+ for(let i=20;i<160;i+=30)draw('path',{d:'M0 '+i+'h360',stroke:'#30566c','stroke-width':.6});
+ for(const d of ['M12 18L52 7 124 14 92 44 81 65 101 77 70 63 43 32Z','M99 74L143 91 109 142 102 104Z','M169 42L205 9 334 14 362 23 320 51 301 62 283 77 262 54 250 73 222 43 202 49Z','M163 50L207 48 226 74 200 121 184 86 160 76Z','M293 101L323 91 338 117 305 122Z'])
+  draw('path',{d,fill:'#365c70'});
+ for(const [city,code,lon,lat] of airports){
+  const x=180+lon,y=80-lat,hit=ports.has(city);
+  if(hit)draw('path',{d:'M301 49 Q'+((301+x)/2)+' '+Math.max(3,Math.min(y,49)-30)+' '+x+' '+y,stroke:'#63f2ca',fill:'none','stroke-width':1.7});
+  draw('circle',{cx:x,cy:y,r:hit?3.6:2.1,fill:hit?'#ffe69c':'#aac6ce'})
+ }
+ draw('circle',{cx:301,cy:49,r:4,fill:'white'});
+ return svg
+}
+function annualReport(){
+ const log=JSON.parse(Campus.focusLog?.()||'[]'),panel=el('section'),year=today().slice(0,4);
+ const years=[...new Set([year,...log.map(r=>r.time.slice(0,4)),...Object.keys(book.practice).map(d=>d.slice(0,4)),...(book.contributions||[]).map(x=>x.date.slice(0,4))])].sort().reverse();
+ const filter=select('报告年度',years,year);
+ function update(){
+  const y=val(filter),s=flightStats(log,y),active=Object.keys(book.practice).filter(k=>k.startsWith(y+'-')&&book.practice[k]>0).length;
+  const peak=Math.max(1,...s.minutes),bars=el('div','','months');
+  s.minutes.forEach((v,i)=>{
+   const b=el('progress');b.max=peak;b.value=v;b.setAttribute('aria-label',(i+1)+' 月 '+Math.floor(v)+' 分钟');
+   bars.append(add(el('div'),b,info(String(i+1))))
+  });
+  const ports=[...s.ports].map(x=>x+' '+(airports.find(p=>p[0]===x)?.[1]||'')).join(' · ');
+  const contributions=card(title('我的项目贡献'),info('只记录本人完成的部分，注明证据和团队分工。'),btn('记录贡献',()=>contributionForm(),'soft'));
+  for(const x of (book.contributions||[]).filter(x=>x.date.startsWith(y+'-')).slice().reverse()){
+   contributions.append(title(x.project),info(x.date),p(x.work),p('依据 · '+x.proof),p('团队分工 · '+x.team),btn('编辑记录',()=>contributionForm(x)))
+  }
+  const passport=add(el('section','','passport'),info('WIN  /  '+y+'   飞行护照'),el('h1',s.miles.toLocaleString()+' 里程'),airportMap(s.ports),p(ports||'完成整段计时并保存成果后，点亮目的地。'),info('每满 1 分钟积 12 虚拟里程 · 航线为示意'));
+  const months=card(title('全年专注 '+s.total+' 分钟'),info(s.rows.length+' 次成果 · '+active+' 个复习日'),bars);
+  for(const [k,v] of [...s.groups].sort((a,b)=>b[1]-a[1]))months.append(p(k+'   '+Math.floor(v/60000)+' 分钟'));
+  panel.replaceChildren(passport,months,contributions)
+ }
+ main.append(filter,panel);filter.controlEl.onchange=update;update()
+}
+function contributionForm(x){
+ view('项目贡献',true);
+ const name=field('项目名称',x?.project||''),date=field('完成日期',x?.date||today(),'date'),work=field('本人交付',x?.work||'','area',600),proof=field('证明材料或位置',x?.proof||'','text',240),team=field('其他成员承担的工作',x?.team||'','text',240);
+ main.append(card(name,date,work,proof,team,btn('保存贡献',()=>{
+  if(!valid(val(date))||![name,work,proof,team].every(f=>val(f)))return flash('请补齐交付、依据和分工');
+  const item={id:x?.id||key(),project:val(name),date:val(date),work:val(work),proof:val(proof),team:val(team)};
+  commit(b=>b.contributions=[...(b.contributions||[]).filter(r=>r.id!==item.id),item],growth)
+ },'primary'),btn('取消',growth)));
+ if(x)main.append(btn('删除本条贡献',()=>confirmAction('删除本条贡献？',()=>commit(b=>b.contributions=b.contributions.filter(r=>r.id!==x.id),growth)),'danger'))
 }

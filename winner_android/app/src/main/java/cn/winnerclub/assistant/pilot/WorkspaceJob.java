@@ -37,13 +37,16 @@ public final class WorkspaceJob extends JobService {
                     String role=peers.load("role"+i);
                     if(!prefs.contains(slot(i))||role.isEmpty()||peers.load(slot(i)).isEmpty()||!inbox(c).load(slot(i)).isEmpty())continue;
                     if(System.currentTimeMillis()-prefs.getLong("last"+i,0)<60000)continue;
-                    if(schedule(c,i,kind,role.equals("wait"),false))
+                    if(schedule(c,i,kind,role.equals("wait"),false,true))
                         prefs.edit().putLong("last"+i,System.currentTimeMillis()).apply();
                 }
             }catch(Exception ignored){}
         }
     }
-    static synchronized boolean schedule(Context c,int n,String kind,boolean host,boolean repeat){
+    static boolean schedule(Context c,int n,String kind,boolean host,boolean repeat){
+        return schedule(c,n,kind,host,repeat,false);
+    }
+    static synchronized boolean schedule(Context c,int n,String kind,boolean host,boolean repeat,boolean auto){
         if(n<0||n>2||(!kind.equals("cards")&&!kind.equals("schedule")))return false;
         if(host)for(int i=0;i<3;i++){
             JobInfo job=c.getSystemService(JobScheduler.class).getPendingJob(ID+i);
@@ -52,7 +55,7 @@ public final class WorkspaceJob extends JobService {
         JobInfo.Builder b=new JobInfo.Builder(ID+n,new ComponentName(c,WorkspaceJob.class))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY);
         android.os.PersistableBundle props=new android.os.PersistableBundle();
-        props.putString("kind",kind);props.putBoolean("host",host);b.setExtras(props);
+        props.putBoolean("auto",auto);props.putString("kind",kind);props.putBoolean("host",host);b.setExtras(props);
         if(repeat)b.setPeriodic(15*60*1000L);else b.setMinimumLatency(1);
         return c.getSystemService(JobScheduler.class).schedule(b.build())==JobScheduler.RESULT_SUCCESS;
     }
@@ -90,7 +93,7 @@ public final class WorkspaceJob extends JobService {
         Attempt(JobParameters p){params=p;n=p.getJobId()-ID;}
         void stop(){stopped=true;address.complete(null);link.close();nsd.stop();}
         void run(){
-            String status="未连接，请核对配对、同步范围及两端网络";
+            boolean success=false;String status="未连接，请核对配对、同步范围及两端网络";
             try{
                 boolean host=params.getExtras().getBoolean("host");String kind=params.getExtras().getString("kind");
                 String key,raw,own=ip(WorkspaceJob.this);
@@ -116,15 +119,19 @@ public final class WorkspaceJob extends JobService {
                     if(!received[1].isEmpty())inbox(WorkspaceJob.this).save(slot(n),
                         new JSONObject().put("kind",kind).put("rows",received[1]).toString());
                 }
-                status="已发送 "+received[2]+" 项 · "+(received[1].isEmpty()?"没有新变化":"有变化待核对");
+                success=true;status="已发送 "+received[2]+" 项 · "+(received[1].isEmpty()?"没有新变化":"有变化待核对");
             }catch(Exception ignored){}finally{
+                final boolean retry=!success&&params.getExtras().getBoolean("auto")&&params.getJobId()>=ID
+                    &&getSharedPreferences("sync-auto",0).getString(slot(n),"").equals(params.getExtras().getString("kind"))
+                    &&System.currentTimeMillis()-getSharedPreferences("sync-auto",0).getLong("last"+n,0)<180000
+                    &&status.startsWith("未连接");
                 final String message=java.time.LocalDateTime.now().format(
                     java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))+" · "+status;
                 getMainExecutorCompat().post(()->{
                     if(attempts.get(params.getJobId())!=this)return;
                     attempts.remove(params.getJobId());stop();
                     getSharedPreferences("sync-state",0).edit().putString(slot(n),message).apply();
-                    jobFinished(params,false);DeskWidget.refresh(WorkspaceJob.this);
+                    jobFinished(params,retry);DeskWidget.refresh(WorkspaceJob.this);
                 });
             }
         }

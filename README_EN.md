@@ -1,5 +1,7 @@
 # Winner Commons
 
+[Android 0.34.0 pilot](docs/mobile-034.md) adds focus journeys, yearly reports, contribution records and opt-in imports of new items.
+
 [Android 0.33.0 pilot](docs/mobile-033.md) adds a daily briefing, flight timer, optional dashboard counts, personal archives and reviewed actions.
 
 [Android 0.32.0 pilot](docs/mobile-032.md) adds a launcher widget, opt-in follow-up context, paired sync and daily recovery points.

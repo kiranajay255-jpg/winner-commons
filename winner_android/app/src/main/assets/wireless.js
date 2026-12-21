@@ -33,6 +33,7 @@ function wireless(){
  if(!window.Campus?.network)return main.append(p('请在安卓应用内使用此功能'));
  let state;
  try{state=JSON.parse(Campus.network())}catch{return main.append(p('配对记录暂不可用，请重新打开'))}
+ if(Campus.additions)main.append(btn('收件与冲突中心',inboxHub,'launch'));
  if(Campus.slot){
   try{Object.assign(state,JSON.parse(Campus.slot(activeSlot)))}catch{return main.append(p('设备记录暂不可读'))}
   main.append(row(...[0,1,2].map(i=>btn('设备 '+(i+1),()=>{activeSlot=i;wireless()},i===activeSlot?'primary':'soft'))))
@@ -101,6 +102,10 @@ function wireless(){
  kind,mode,ip,code,discover,p('开始即授权发送所选变化，接收端确认后才写入。记忆卡含问答及复习进度。原文、笔记和考试记录留在本机。'),start,status),
  btn('返回学习中心',study));
  if(state.paired&&Campus.slot){
+  if(Campus.additions)main.append(card(title('仅自动合并全新记录'),p(state.merge?'已授权 · '+(state.merge==='cards'?'记忆卡':'课表'):'默认关闭。更新、删除与冲突仍须手动核对。'),
+    btn(state.merge?'撤销新增授权':'允许自动合并新增',()=>confirmAction(state.merge?'关闭此设备自动合并？':'进入校园或学习空间时，自动保存该设备所选范围的纯新增批次？',()=>{
+      if(Campus.additions(activeSlot,state.merge?'':val(kind)==='记忆卡'?'cards':'schedule'))wireless();else flash('设置未保存')
+    }))));
   if(Campus.autoSync&&state.role){
    main.append(card(title('回到首页时同步'),p(state.auto?'已开启 · '+(state.auto==='cards'?'记忆卡':'课表'):'仅在已配对的设备都在线时尝试。对端收到后仍需核对。'),
     btn(state.auto?'关闭自动同步':'授权自动同步',()=>confirmAction(state.auto?'停止此设备自动同步？':'替换此位置的后台任务，允许返回首页时自动交换所选内容？',()=>{
@@ -146,4 +151,54 @@ function wireless(){
   };
   Campus.transfer(addr,host,ticket,cards?'cards':'schedule',index,rows)
  }
+}
+
+function decodeBatch(raw){
+ const d=JSON.parse(raw);
+ if(!['schedule','cards'].includes(d.kind))throw Error();
+ const cards=d.kind==='cards',rows=d.rows.split('\n').map(x=>JSON.parse(x));
+ return {cards,kind:d.kind,rows,list:changes(rows,cards)}
+}
+function acceptNewBatches(){
+ if(!Campus.receive)return '';
+ let saved=0,held=0;
+ const original=activeSlot;
+ try{
+  for(let n=0;n<3;n++){
+   try{
+    const s=JSON.parse(Campus.slot(n));
+    if(!s.paired||!s.pending||!s.merge)continue;
+    const raw=Campus.incoming(false),{cards,kind,rows,list}=decodeBatch(raw);
+    if(kind!==s.merge||!list.length||list.length!==rows.length||list.some(x=>x.here||x.conflict||!x.remote.event)){held++;continue}
+    const next=copy(book);
+    for(const {remote:r} of list){
+     (cards?next.cards:next.events).push(r.event);
+     (cards?next.cardVersions:next.clocks)[r.id]=r.clock
+    }
+    if(Object.keys(cards?next.cardVersions:next.clocks).length>3000||!Campus.receive(n,kind,raw,JSON.stringify(next))){held++;continue}
+    book=next;saved+=list.length;
+    if(!Campus.ack(n,raw))held++
+   }catch{held++}
+  }
+ }finally{Campus.slot(original)}
+ return saved||held?'自动合并 '+saved+' 项 · 待核对 '+held+' 批':''
+}
+function inboxHub(){
+ view('收件与冲突中心');
+ try{
+  for(let n=0;n<3;n++){
+   try{
+    const s=JSON.parse(Campus.slot(n));
+    if(!s.paired)continue;
+    const box=card(title(s.alias||'设备 '+(n+1)),info(s.status||'暂无交换记录'));
+    if(s.pending){
+     const raw=Campus.incoming(false),{cards,list,rows}=decodeBatch(raw);
+     box.append(p((cards?'记忆卡':'课表')+' · '+list.length+' 项变化 · '+list.filter(x=>x.conflict).length+' 项冲突 · '+list.filter(x=>!x.remote.event).length+' 项删除'),
+      btn('逐项核对',()=>{activeSlot=n;Campus.slot(n);preview(rows,cards,()=>Campus.ack(n,raw))},'primary'))
+    }else box.append(p('收件箱为空'));
+    main.append(box)
+   }catch{main.append(p('设备 '+(n+1)+' 内容不可读，已保留原件'))}
+  }
+ }finally{Campus.slot(activeSlot)}
+ main.append(btn('返回同步',wireless))
 }

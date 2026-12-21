@@ -263,6 +263,8 @@ public final class LocalHubActivity extends LocalActivity {
                 quick.addView(item,new LinearLayout.LayoutParams(0,-2,1));
             }
             body.addView(quick);dailyPanel();
+            body.addView(line("study","成长档案","年度足迹 · 飞行护照 · 项目贡献",
+                ()->startActivity(new Intent(this,CampusActivity.class).putExtra("desk","growth"))));
             section(body,memberFirst?"今天的安排":"常用管理");
             if(memberFirst)rows("campus","study","focus","add","week");else rows("campus","study","focus","todos","projects");
             LinearLayout ask=line("ask","问小 Win","个人文档、群任务或管理库",()->route("ask"));
