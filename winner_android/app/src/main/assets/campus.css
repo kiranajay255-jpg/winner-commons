@@ -122,3 +122,18 @@ button,input,textarea,select{border-radius:15px}
 .folioGrid>:has(input:checked){outline:2px solid var(--teal);outline-offset:-2px}
 progress{width:100%;accent-color:var(--teal)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.versions37{display:grid;gap:7px;margin:8px 0;grid-template-columns:minmax(0,1fr)}
+.versions37 .row>:first-child{flex:1 1 50%;min-width:0;overflow-wrap:anywhere}
+.recipe37{padding:8px 0 14px}
+.recipe37 summary{padding:13px 10px;font-weight:650;color:var(--teal);background:var(--mint);border-radius:14px;cursor:pointer}
+.recipe37 textarea{min-height:88px}
+.hero.folio.look1,.folioPreview.look1,.folioGrid.look1>*,.folioPreview.look1>article{font-family:serif;background:#faf5e9;color:#422d21;border-radius:6px;border-color:#b38755}
+.hero.folio.look2,.folioPreview.look2,.folioGrid.look2>*,.folioPreview.look2>article{background:radial-gradient(ellipse at top right,#59438f,#182844 78%);color:#f3f7ff;border-color:#a698ff}
+:is(.hero.folio,.folioGrid,.folioPreview).look1 :is(p,small,span,h2){color:#63331c}
+:is(.hero.folio,.folioGrid,.folioPreview).look2 :is(p,small,span,h2){color:#e2eaff}
+button:disabled{cursor:default}
+main :is(input,textarea,select,summary,button){scroll-margin-block:88px 110px}
+nav{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+@media(max-width:360px){main{padding-inline:12px}.row button{white-space:normal}nav button{font-size:14px}}
+@media(prefers-reduced-motion:no-preference){input,textarea,select{transition:border-color .15s,box-shadow .15s}details[open]>summary{animation:arrive .25s ease-out}}

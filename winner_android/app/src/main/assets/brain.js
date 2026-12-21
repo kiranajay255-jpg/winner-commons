@@ -323,18 +323,24 @@ function portfolio(){
   });
   button.setAttribute('aria-pressed',String(type==='全部'));filters.append(button)
  }
+ const theme=select('作品集风格',['海湾 · 经典','纸墨 · 年鉴','星夜 · 展厅'],'海湾 · 经典');
+ const cover=add(el('section','','hero folio'),info('PORTFOLIO   /   '+entries.length+' 项'),el('h1','我的作品与贡献'),p('仅选中内容会进入预览。请检查姓名、单位及团队授权。'));
+ theme.controlEl.onchange=()=>{
+  const mode='look'+theme.controlEl.selectedIndex;
+  cover.className='hero folio '+mode;grid.className='folioGrid '+mode
+ };
  const exportPage=()=>{
   const rows=()=>JSON.stringify(selected().map(v=>v[2]));
-  const chosen=rows();
+  const chosen=rows(),look=theme.controlEl.selectedIndex;
   if(!selected().length)return flash('先勾选作品');
   const sheet=card(title('精选作品 · 未加密'),...selected().map(v=>card(info(v[2][0]),title(v[2][1]),p(v[2][2]))),
    row(btn('返回选择',()=>sheet.remove()),btn('保存离线网页',()=>{
-    if(chosen!==rows()){sheet.remove();return flash('选择已更改，请重新预览')}
-    Win.portfolio(chosen);sheet.remove()
+    if(look!==theme.controlEl.selectedIndex||chosen!==rows()){sheet.remove();return flash('选择已更改，请重新预览')}
+    if(Win.styledPortfolio)Win.styledPortfolio(chosen,look);else Win.portfolio(chosen);sheet.remove()
    },'primary')));
-  main.prepend(sheet);window.scrollTo(0,0)
+  sheet.classList.add('folioPreview','look'+look);sheet.prepend(info(val(theme)));main.prepend(sheet);window.scrollTo(0,0)
  };
- main.append(add(el('section','','hero folio'),info('PORTFOLIO   /   '+entries.length+' 项'),el('h1','我的作品与贡献'),p('仅选中内容会进入预览。请检查姓名、单位及团队授权。')),
+ main.append(cover,theme,
  row(btn('添加作品',()=>credential(),'primary'),btn('返回档案',growth)),filters,row(total,btn('预览网页版',exportPage)),grid);
  for(const [date,type,name,detail,edit] of entries){
   const box=el('input');box.type='checkbox';box.onchange=refresh;

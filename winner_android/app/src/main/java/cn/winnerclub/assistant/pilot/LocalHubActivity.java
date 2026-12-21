@@ -217,6 +217,7 @@ public final class LocalHubActivity extends LocalActivity {
     private TextView pulse;
     @Override protected void onResume(){
         super.onResume();
+        PersonalSnapshots.schedule(this);
         if(!pool.isShutdown())pool.execute(()->{
             DeskWidget.refresh(this);
             String b=DeskWidget.brief(this);

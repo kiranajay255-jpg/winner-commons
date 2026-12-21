@@ -4,7 +4,7 @@ import android.view.View;
 
 final class FlightView extends View {
     float fraction;
-    int weather;
+    int weather,scene;
     boolean moving,depth;
     private long frame;
     private float travel,altitude,bank;
@@ -30,6 +30,29 @@ final class FlightView extends View {
         }
         face.close();p.setColor(color);c.drawPath(face,p);
     }
+    private void tower(Canvas c,float x,float z,float w,float h,boolean beacon){
+        float far=z+w;
+        float side=x>0?x-w:x+w;
+        face.rewind();
+        vertex(side,0,z,true);vertex(side,0,far,false);
+        vertex(side,h,far,false);vertex(side,h,z,false);
+        p.setColor(beacon?0xffb1cbda:night?0xff26314c:0xff427494);c.drawPath(face,p);
+        face.rewind();vertex(x-w,h,z,true);vertex(x-w,h,far,false);
+        vertex(x+w,h,far,false);vertex(x+w,h,z,false);
+        p.setColor(beacon?0xffcd5938:night?0xff46618b:0xffb7dfed);c.drawPath(face,p);
+        float scale=108/z,center=160+x*scale,top=37+(altitude-h)*scale;
+        p.setColor(beacon?0xfff8eee3:night?0xff16223d:0xff638da3);
+        c.drawRect(center-w*scale,top,center+w*scale,37+altitude*scale,p);
+        if(beacon){
+            p.setColor(0xffbd4834);
+            c.drawRect(center-w*scale,top+2*scale,center+w*scale,top+3*scale,p);
+            p.setColor(0x55fff5b5);c.drawCircle(center,top,scale*2,p);
+            p.setColor(0xffffe4a3);c.drawCircle(center,top,scale*.8f,p);
+        }else{
+            p.setColor(night?0xffffd488:0xffabd1e2);
+            for(int i=1;i<h;i+=2)c.drawRect(center-w*scale*.7f,top+i*scale,center+w*scale*.7f,top+(i+.36f)*scale,p);
+        }
+    }
     private void chase(Canvas c){
         long now=android.os.SystemClock.uptimeMillis();
         boolean animate=moving&&isShown()&&getWindowVisibility()==VISIBLE&&android.animation.ValueAnimator.areAnimatorsEnabled();
@@ -40,13 +63,34 @@ final class FlightView extends View {
         bank=cruise*.23f*(float)Math.sin(travel*Math.PI/30);
         c.save();
         Path mask=new Path();mask.addRoundRect(0,0,320,108,12,12,Path.Direction.CW);c.clipPath(mask);
-        p.setColor(night?0xff192948:0xff438590);c.drawRect(0,37,320,108,p);
-        for(int i=0;i<18;i++){
+        p.setColor(scene==1?(night?0xff0d3051:0xff087f9d):night?0xff192948:0xff438590);c.drawRect(0,37,320,108,p);
+        for(int i=0;scene==0&&i<18;i++){
             int x=i*21;
             face.rewind();face.moveTo(x-35,40);face.lineTo(x,15+(i*17)%21);face.lineTo(x+35,40);
             p.setColor(night?0xff263a5b:0xff79a5b4);c.drawPath(face,p);
             face.rewind();face.moveTo(x,15+(i*17)%21);face.lineTo(x+35,40);face.lineTo(x+8,40);
             p.setColor(night?0xff304368:0xff98bfc4);c.drawPath(face,p);
+        }
+        if(scene==1){
+            p.setColor(0x68bbf6ff);p.setStrokeWidth(.6f);
+            for(int i=0;i<70;i++){
+                float z=10+(i*13+210-travel%210)%210;
+                float x=160+((i*53)%180-90)*108/z,y=37+altitude*108/z;
+                c.drawLine(x,y,x+135/z,y,p);
+            }
+        }
+        if(scene!=0){
+            for(int n=29;n>=0;n--){
+                int i=(n+(int)(travel/12))%30;
+                float z=6+n*12-travel%12;
+                if(z<8)continue;
+                if(scene==1){
+                    if(i%4==0)tower(c,i%8==0?14:-14,z,1,7,true);
+                }else{
+                    tower(c,15,z,2.5f,5+i%5*2,false);
+                    tower(c,-17,z,3,6+(i*3)%7,false);
+                }
+            }
         }
         terrain(c,night?0xff13233a:0xff32566b,-7,7,3,240);
         for(int i=19;i>=0;i--){
@@ -57,7 +101,7 @@ final class FlightView extends View {
                 float edge=side*6.7f;
                 terrain(c,0xff87f2e4,edge-.13f,edge+.13f,z,z+8);
                 p.setColor(0xffffde90);c.drawCircle(160+edge*108/z,37+altitude*108/z,Math.max(.5f,13/z),p);
-                if(i%3==0){
+                if(scene==0&&i%3==0){
                     terrain(c,night?0xff264664:0xff609e98,side*10,side*36,z,z+9);
                 }
             }
@@ -89,7 +133,7 @@ final class FlightView extends View {
         c.save();c.scale(w/320,h/108);
         if(auto){int hour=java.time.LocalTime.now().getHour();night=hour<6||hour>=18;}
         p.setStyle(Paint.Style.FILL);
-        p.setShader(new LinearGradient(0,0,0,108,night?0xff111d40:0xff265683,night?0xff464274:0xff5b96a1,Shader.TileMode.CLAMP));
+        p.setShader(new LinearGradient(0,0,0,108,night?0xff111d40:scene==2?0xff774a74:0xff265683,night?0xff464274:scene==2?0xffffb879:0xff85cdce,Shader.TileMode.CLAMP));
         c.drawRoundRect(0,0,320,108,12,12,p);p.setShader(null);
         p.setColor(night?0xffdbe9ff:0xffffce86);
         c.drawCircle(251,24,14,p);

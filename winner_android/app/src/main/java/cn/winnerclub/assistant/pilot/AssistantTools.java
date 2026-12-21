@@ -176,6 +176,12 @@ final class AssistantTools {
         shot.delete();shot=null;
     }
     void destroy(){destroyed=true;pass=null;clearShot();}
+    @JavascriptInterface public String snapshots(){
+        return PersonalSnapshots.list(host);
+    }
+    @JavascriptInterface public String snapshot(String token){
+        return PersonalSnapshots.read(host,token);
+    }
     private volatile boolean personalFile;
     @JavascriptInterface public void archive(boolean save){file(save,false);}
     @JavascriptInterface public void vault(boolean save){file(save,true);}
@@ -196,11 +202,15 @@ final class AssistantTools {
             }));
     });}
     private String report;
-    @JavascriptInterface public void portfolio(String rows){
+    @JavascriptInterface public void portfolio(String rows){styledPortfolio(rows,0);}
+    @JavascriptInterface public void styledPortfolio(String rows,int theme){
         if(rows==null||rows.length()>100000){toast("请减少选中条目");return;}
         try{
             JSONArray entries=new JSONArray(rows);
-            StringBuilder page=new StringBuilder("<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta http-equiv=Content-Security-Policy content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>我的作品集</title><style>body{max-width:790px;margin:auto;background:#f1f6f5;padding:5vw;color:#163448;font:16px/1.7 system-ui;overflow-wrap:anywhere}header{padding:28px;color:white;background:linear-gradient(125deg,#142e50,#08776b);border-radius:22px}article{background:white;border-left:4px solid #11776d;margin:18px 0;padding:22px;border-radius:12px;break-inside:avoid}small{color:#07635e}p{white-space:pre-wrap}h2{margin:4px 0}@media print{header{color:#163448}body{padding:0}}</style><header>PORTFOLIO<h1>我的作品集</h1>"+entries.length()+" 项精选</header>");
+            String css=theme==1?
+                "body{font-family:serif;background:#faf5e9;color:#322d27}header{background:none;color:#63331c;border-block:3px double #a87047;border-radius:0;padding-left:0}article{background:none;border:0;border-bottom:1px solid #dbbb95;border-radius:0;padding:15px 0}small{color:#875126}":
+                theme==2?"body{background:#101931;color:#f2f6ff}header{background:radial-gradient(circle at top right,#704dac,#1d3157)}article{background:#1d2c49;border-color:#9b83ff}small{color:#b5dcff}@media(min-width:700px){body{display:grid;grid-template-columns:1fr 1fr;gap:16px}header{grid-column:1/-1}article{margin:0}}":"";
+            StringBuilder page=new StringBuilder("<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta http-equiv=Content-Security-Policy content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>我的作品集</title><style>body{max-width:790px;margin:auto;background:#f1f6f5;padding:5vw;color:#163448;font:16px/1.7 system-ui;overflow-wrap:anywhere}header{padding:28px;color:white;background:linear-gradient(125deg,#142e50,#08776b);border-radius:22px}article{background:white;border-left:4px solid #11776d;margin:18px 0;padding:22px;border-radius:12px;break-inside:avoid}small{color:#07635e}p{white-space:pre-wrap}h2{margin:4px 0}"+css+"@media print{body,header,article,small{color:#163448;background:white}body{padding:0;display:block}}</style><header>PORTFOLIO<h1>我的作品集</h1>"+entries.length()+" 项精选</header>");
             for(int i=0;i<entries.length();i++){
                 JSONArray item=entries.getJSONArray(i);
                 page.append("<article><small>").append(android.text.TextUtils.htmlEncode(item.getString(0)))
@@ -286,14 +296,7 @@ final class AssistantTools {
                         String value;
                         synchronized(WorkspaceArchive.class){
                             if(personal){
-                                String plans=new DraftStore(host,"personal-plan-v1").load("list");
-                                String focus=new DraftStore(host,"focus-v1").load("focus-v1:personal");
-                                String rawBook=store.load("book");
-                                JSONObject bundle=new JSONObject().put("vault",35);
-                                if(!rawBook.isEmpty())bundle.put("space",new JSONObject(rawBook));
-                                value=bundle
-                                    .put("plans",new JSONArray(plans.isEmpty()?"[]":plans))
-                                    .put("log",focus.isEmpty()?new JSONArray():new JSONObject(focus).getJSONArray("log")).toString();
+                                value=PersonalSnapshots.collect(host);
                             }else value=store.load("book");
                         }
                         if(value.isEmpty())throw new IOException();
