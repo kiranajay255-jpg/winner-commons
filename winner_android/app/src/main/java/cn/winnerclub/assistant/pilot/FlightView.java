@@ -4,6 +4,8 @@ import android.view.View;
 
 final class FlightView extends View {
     float fraction;
+    int weather;
+    boolean moving;
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     boolean night,auto;
     FlightView(android.content.Context c,boolean dark){super(c);night=dark;}
@@ -25,6 +27,24 @@ final class FlightView extends View {
             float left=((i*59+fraction*140)%385)-40,y=39+i%3*18;
             p.setColor(night?0x156cbedb:0x44ffffff);
             c.drawOval(left-20,y,left+21,y+7,p);c.drawOval(left-9,y-5,left+12,y+6,p);
+        }
+        // A miniature terminal, control tower and edge lights below the flight path.
+        p.setColor(night?0xff192946:0xff326078);
+        c.drawRoundRect(52,84,146,100,3,3,p);c.drawRect(155,69,161,98,p);
+        c.drawRoundRect(149,66,167,74,2,2,p);c.drawRect(157,58,159,68,p);
+        c.drawRect(8,97,312,105,p);
+        p.setColor(night?0xffffd597:0xfface2ea);
+        for(int i=0;i<14;i++)c.drawRect(57+i*6,87,61+i*6,92,p);
+        c.drawRect(151,68,165,71,p);c.drawCircle(158,58,1.6f,p);
+        for(int i=0;i<24;i++)c.drawRect(14+i*12,100,20+i*12,101,p);
+        if(weather!=0){
+            p.setColor(0x99e5f5ff);p.setStrokeWidth(.75f);
+            float phase=moving?(android.os.SystemClock.uptimeMillis()%10000)/10000f:fraction;
+            for(int i=0;i<66;i++){
+                float x=5+(i*47+310*phase)%310,y=5+(i*23+94*phase*(weather==1?6:2))%94;
+                if(weather==1)c.drawLine(x,y,x-2,y+5,p);else c.drawCircle(x,y,.65f+i%3*.35f,p);
+            }
+            if(moving&&isShown()&&android.animation.ValueAnimator.areAnimatorsEnabled())postInvalidateDelayed(80);
         }
         Path curve=new Path();curve.moveTo(18,79);curve.quadTo(160,-39,302,79);
         p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.8f);p.setColor(0x99ffffff);

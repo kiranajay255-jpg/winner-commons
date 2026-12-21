@@ -262,9 +262,18 @@ public final class LocalHubActivity extends LocalActivity {
                 item.setContentDescription("打开"+shortcuts[i]);
                 quick.addView(item,new LinearLayout.LayoutParams(0,-2,1));
             }
-            body.addView(quick);dailyPanel();
+            int layout=style().getInt("deck",0);
+            body.addView(quick);
+            if(layout==0)dailyPanel();
             body.addView(line("study","成长档案","年度足迹 · 飞行护照 · 项目贡献",
                 ()->startActivity(new Intent(this,CampusActivity.class).putExtra("desk","growth"))));
+            if(layout==1)dailyPanel();
+            body.addView(link("自定义首页 · "+new String[]{"今日优先","成长优先","精简卡片"}[layout],()->{
+                new android.app.AlertDialog.Builder(this).setTitle("首页卡片")
+                  .setSingleChoiceItems(new String[]{"今日优先","成长优先","精简 · 隐藏今日卡"},layout,(dialog,index)->{
+                      style().edit().putInt("deck",index).apply();dialog.dismiss();show();
+                  }).setNegativeButton("取消",null).show();
+            }));
             section(body,memberFirst?"今天的安排":"常用管理");
             if(memberFirst)rows("campus","study","focus","add","week");else rows("campus","study","focus","todos","projects");
             LinearLayout ask=line("ask","问小 Win","个人文档、群任务或管理库",()->route("ask"));

@@ -173,7 +173,8 @@ function mistakes(){
  main.append(btn('返回学习中心',study))
 }
 function growth(){
- view('个人成长档案');annualReport();
+ view('个人成长档案');
+ main.append(btn('我的数字作品集',()=>portfolio(),'primary'));annualReport();
  const days=Object.keys(book.practice).filter(x=>book.practice[x]>0),last=book.tests.slice(-7);
  const n=last.reduce((a,t)=>a+t.total,0),ok=last.reduce((a,t)=>a+t.correct,0);
  let streak=0;while(book.practice[shift(today(),-streak)])streak++;
@@ -261,7 +262,18 @@ function annualReport(){
   const passport=add(el('section','','passport'),info('WIN  /  '+y+'   飞行护照'),el('h1',s.miles.toLocaleString()+' 里程'),airportMap(s.ports),p(ports||'完成整段计时并保存成果后，点亮目的地。'),info('每满 1 分钟积 12 虚拟里程 · 航线为示意'));
   const months=card(title('全年专注 '+s.total+' 分钟'),info(s.rows.length+' 次成果 · '+active+' 个复习日'),bars);
   for(const [k,v] of [...s.groups].sort((a,b)=>b[1]-a[1]))months.append(p(k+'   '+Math.floor(v/60000)+' 分钟'));
-  panel.replaceChildren(passport,months,contributions)
+  const stamps=card(title('航班纪念册'),info('完成目标时长后获得纪念票 · 里程为虚拟值'));
+  const tickets=s.rows.filter(r=>r.target>0&&r.bank>=r.target).reverse();
+  const shelf=el('div','','ticketShelf');
+  for(const [i,r] of tickets.entries()){
+   const ticket=btn('SHA   →   '+(r.arrival||'目的地')+'\n'+r.time.slice(0,10)+'   ·   '+Math.floor(r.target/60000)+' min',()=>{
+    const text=['WINNER   /   FLIGHT  '+y+' · '+(tickets.length-i),'上海  →  '+(r.arrival||'目的地'),r.time,Math.floor(r.target/60000)+' 分钟 · 已抵达'].join('\n');
+    confirmAction(text+'\n保存纯文本纪念票？',()=>Win.report(text))
+   },'boarding');
+   shelf.append(ticket)
+  }
+  stamps.append(tickets.length?shelf:p('完成第一趟航班，点亮你的第一站。'));
+  panel.replaceChildren(passport,months,stamps,contributions)
  }
  main.append(filter,panel);filter.controlEl.onchange=update;update()
 }
@@ -274,4 +286,44 @@ function contributionForm(x){
   commit(b=>b.contributions=[...(b.contributions||[]).filter(r=>r.id!==item.id),item],growth)
  },'primary'),btn('取消',growth)));
  if(x)main.append(btn('删除本条贡献',()=>confirmAction('删除本条贡献？',()=>commit(b=>b.contributions=b.contributions.filter(r=>r.id!==x.id),growth)),'danger'))
+}
+
+function credential(x){
+ view(x?'编辑作品':'添加作品',true);
+ const type=select('作品类型',['证书','竞赛','作品'],x?.type||'作品'),
+ name=field('名称',x?.name),date=field('获得日期',x?.date||today(),'date'),
+ detail=field('本人贡献或获奖说明',x?.detail,'area',400);
+ main.append(card(type,name,date,detail,btn('保存作品',()=>{
+  if(!val(name)||!valid(val(date))||!val(detail))return flash('请检查名称、日期和说明');
+  const item={id:x?.id||key(),name:val(name),type:val(type),detail:val(detail),date:val(date)};
+  commit(b=>b.credentials=[...(b.credentials||[]).filter(v=>v.id!==item.id),item],portfolio)
+ },'primary')),btn('取消',()=>portfolio()));
+ if(x)main.append(btn('删除作品',()=>confirmAction('删除这条作品？',()=>commit(b=>b.credentials=b.credentials.filter(v=>v.id!==x.id),portfolio)),'danger'))
+}
+function portfolio(){
+ view('数字作品集');
+ const choices=[],preview=el('pre','','folioText'),log=JSON.parse(Campus.focusLog?.()||'[]');
+ const entries=[
+  ...(book.credentials||[]).map(x=>[x.date,x.type,x.name,x.detail,()=>credential(x)]),
+  ...(book.contributions||[]).map(x=>[x.date,'项目',x.project,x.work,()=>contributionForm(x)]),
+  ...log.filter(x=>!x.rest&&x.result).map(x=>[x.time.slice(0,10),'专注',x.title,x.result])
+ ].sort((x,y)=>y[0].localeCompare(x[0]));
+ const refresh=()=>preview.textContent=choices.filter(x=>x[0].checked).map(x=>x[1]).join('\n\n');
+ main.append(add(el('section','','hero folio'),info('PORTFOLIO   /   '+entries.length+' 项'),el('h1','我的作品与贡献'),p('仅选中内容会进入预览。请检查姓名、单位及团队授权。')),
+ row(btn('添加作品',()=>credential(),'primary'),btn('返回档案',growth)));
+ for(const [date,type,name,detail,edit] of entries){
+  const box=el('input');box.type='checkbox';box.onchange=refresh;
+  choices.push([box,date+' · '+type+' / '+name+'\n'+detail]);
+  const tile=card(add(el('label','','folioPick'),box,el('span',date+' · '+type)),title(name),p(detail));
+  if(edit)tile.append(btn('编辑',edit));
+  main.append(tile)
+ }
+ main.append(card(title('导出预览'),preview,btn('保存作品集文本',()=>{
+   const chosen=preview.textContent;
+   if(!chosen)return flash('先勾选作品');
+   confirmAction('将所选内容另存为未加密的纯文本？',()=>{
+    if(chosen!==preview.textContent)return flash('所选内容已变化，请重新确认');
+    Win.report('我的作品集\n\n'+chosen)
+   })
+  },'primary')))
 }

@@ -183,7 +183,7 @@ final class AssistantTools {
         LinearLayout form=new LinearLayout(host);form.setOrientation(1);form.setPadding(32,0,32,0);
         EditText a=field("备份口令 · 12 至 160 个字符","",true),b=field("重复口令","",true);
         form.addView(a);if(save)form.addView(b);
-        show(new AlertDialog.Builder(host).setTitle(personal?"个人保险箱 · 计划和专注成果":save?"创建加密备份":"读取加密备份").setView(scroll(form))
+        show(new AlertDialog.Builder(host).setTitle(personal?"个人全量保险箱 · 学习与成长":save?"创建加密备份":"读取加密备份").setView(scroll(form))
             .setMessage("口令不会保存，遗失后无法恢复。请选择自己控制的存储位置。").setNegativeButton("取消",null)
             .setPositiveButton("选择文件",(d,w)->{
                 String input=a.getText().toString();
@@ -195,7 +195,68 @@ final class AssistantTools {
                 try{host.startActivityForResult(i,save?EXPORT:IMPORT);}catch(Exception e){pass=null;toast("文件选择器不可用");}
             }));
     });}
+    private String report;
+    @JavascriptInterface public void report(String text){
+        if(text==null||text.isEmpty()||text.length()>100000){toast("请缩短导出内容");return;}
+        host.runOnUiThread(()->{
+            if(report!=null)return;
+            report=text;
+            try{host.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain").putExtra(Intent.EXTRA_TITLE,"Winner-"+java.time.LocalDate.now()+".txt"),315);}
+            catch(Exception e){report=null;toast("文件选择器不可用");}
+        });
+    }
+    private static String identity(JSONObject x,boolean plans)throws Exception{
+        if(!(x.get("title") instanceof String)||x.getString("title").trim().isEmpty())throw new IOException();
+        if(plans){
+            String due=x.optString("due");
+            if(!due.isEmpty())java.time.LocalDate.parse(due);
+            return new JSONArray().put(x.getString("title")).put(x.optString("project")).put(due).put(x.optString("start")).toString();
+        }
+        if(!x.optString("time").matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}")||x.getLong("bank")<0)throw new IOException();
+        return x.optString("session").isEmpty()?x.getString("time")+"|"+x.getString("title"):x.getString("session");
+    }
+    @JavascriptInterface public String mergeRows(boolean plans,String raw){
+        synchronized(WorkspaceArchive.class){
+            try{
+                DraftStore store=new DraftStore(host,plans?"personal-plan-v1":"focus-v1");
+                String key=plans?"list":"focus-v1:personal",prior=store.load(key);
+                JSONObject state=plans||prior.isEmpty()?new JSONObject():new JSONObject(prior);
+                if(state.has("run"))return "请先结束正在进行的航班";
+                JSONArray rows=plans?new JSONArray(prior.isEmpty()?"[]":prior):state.optJSONArray("log");
+                if(rows==null)rows=new JSONArray();
+                java.util.HashSet<String> seen=new java.util.HashSet<>();
+                for(int i=0;i<rows.length();i++)seen.add(identity(rows.getJSONObject(i),plans));
+                JSONArray incoming=new JSONArray(raw);int count=0;
+                for(int i=0;i<incoming.length();i++){
+                    JSONObject x=incoming.getJSONObject(i);
+                    if(seen.add(identity(x,plans))){rows.put(x);count++;}
+                }
+                if(count==0)return "没有新增记录";
+                String value=plans?rows.toString():state.put("log",rows).toString();
+                if((plans&&rows.length()>100)||value.length()>64000)return "本机空间不足，未合并";
+                if(!prior.equals(store.load(key)))return "数据已变化，请重新打开";
+                store.save(key,value);
+                return "新增 "+count+" 条，跳过重复 "+(incoming.length()-count)+" 条";
+            }catch(Exception e){return "校验或写入失败，请检查原记录";}
+        }
+    }
     void result(int request,int result,Intent data){
+        if(request==315){
+            String text=report;report=null;
+            Uri target=data==null?null:data.getData();
+            if(result==Activity.RESULT_OK&&text!=null&&target!=null&&"content".equals(target.getScheme())){
+                new Thread(()->{
+                    try{
+                        try(OutputStream out=host.getContentResolver().openOutputStream(target,"wt")){
+                            out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        }
+                        toast("已保存纯文本");
+                    }catch(Exception e){toast("写入失败，请另选位置");}
+                }).start();
+            }
+            return;
+        }
         final boolean personal=personalFile;personalFile=false;final String password=pass;pass=null;
         if(result!=Activity.RESULT_OK){if(request==CAMERA)clearShot();return;}
         final Uri uri=data==null?null:data.getData();
@@ -212,7 +273,10 @@ final class AssistantTools {
                             if(personal){
                                 String plans=new DraftStore(host,"personal-plan-v1").load("list");
                                 String focus=new DraftStore(host,"focus-v1").load("focus-v1:personal");
-                                value=new JSONObject().put("vault",33)
+                                String rawBook=store.load("book");
+                                JSONObject bundle=new JSONObject().put("vault",35);
+                                if(!rawBook.isEmpty())bundle.put("space",new JSONObject(rawBook));
+                                value=bundle
                                     .put("plans",new JSONArray(plans.isEmpty()?"[]":plans))
                                     .put("log",focus.isEmpty()?new JSONArray():new JSONObject(focus).getJSONArray("log")).toString();
                             }else value=store.load("book");
@@ -229,7 +293,7 @@ final class AssistantTools {
                     }else{
                         try(InputStream in=host.getContentResolver().openInputStream(uri)){
                             String plain=WorkspaceArchive.open(PublicLibrary.read(in,WorkspaceArchive.LIMIT),password);
-                            if(plain.length()>2000000)throw new IOException();
+                            if(plain.length()>(personal?2250000:2000000))throw new IOException();
                             host.reply(personal?"onVault":"onRestore",plain,"");
                         }
                     }

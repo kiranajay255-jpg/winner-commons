@@ -168,6 +168,7 @@ function checkArchive(raw){
  const b=JSON.parse(raw);
  const safeId=x=>typeof x==='string'&&/^[a-z0-9]{3,24}$/.test(x)&&!(x in Object.prototype);
  if(!safeId(b.me)||!b.votes||typeof b.votes!=='object'||!Array.isArray(b.notes)||!Array.isArray(b.events))throw Error();
+ if(b.credentials!==undefined&&(!Array.isArray(b.credentials)||b.credentials.some(x=>!x||!safeId(x.id)||!valid(x.date)||!['证书','竞赛','作品'].includes(x.type)||![x.name,x.detail].every(v=>typeof v==='string'))))throw Error();
  if(b.contributions!==undefined&&(!Array.isArray(b.contributions)||b.contributions.some(x=>!x||!safeId(x.id)||!valid(x.date)||![x.project,x.work,x.proof,x.team].every(v=>typeof v==='string'))))throw Error();
  const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).every(k=>!(k in Object.prototype));
  if(!record(b)||!record(b.votes))throw Error();
@@ -203,8 +204,8 @@ function backupPage(){
  main.append(guide);
  if(window.Win?.vault){
   window.onVault=raw=>{if(guide.isConnected)inspectVault(raw)};
-  main.append(card(title('个人保险箱'),p('个人计划和个人专注成果独立加密。可回看和另存待办，不含模型密钥或对话。'),
-    row(btn('封存计划和成果',()=>Win.vault(true)),btn('解锁查看',()=>Win.vault(false)))))
+  main.append(card(title('个人全量保险箱'),p('学习空间、作品集、个人计划与专注成果。按类恢复，不含密钥和对话。'),
+    row(btn('创建全量保险箱',()=>Win.vault(true)),btn('解锁查看',()=>Win.vault(false)))))
  }
  if(Campus.history){
   const snapshots=card(title('自动备份 · 本机'),p('每个有保存操作的日期保留最后一次学习数据，最多 7 天。卸载后会丢失，请另行导出。'));
@@ -263,7 +264,25 @@ function actionDraft(text){
 function inspectVault(raw){
  try{
   const b=JSON.parse(raw);
-  if(b.vault!==33||![b.log,b.plans].every(a=>Array.isArray(a)&&a.length<=1500&&a.every(x=>typeof x?.title==='string')))throw Error();
+  if(![33,35].includes(b.vault)||![b.log,b.plans].every(a=>Array.isArray(a)&&a.length<=1500&&a.every(x=>typeof x?.title==='string')))throw Error();
+  if(b.vault===35){
+   const space=b.space?checkArchive(JSON.stringify(b.space)):null;
+   const extras=window.vaultExtensions?.(b);
+   view('个人全量保险箱',true);
+   main.append(card(title('逐类恢复'),info('计划按标题、项目与日期时间去重，航班按会话去重。相同记录以本机为准。'),
+    ...[true,false].map(plan=>{
+     const list=plan?b.plans:b.log;
+     return btn((plan?'合并个人计划':'合并专注成果')+' · '+list.length,()=>confirmAction('只追加缺少的记录？',()=>flash(Win.mergeRows(plan,JSON.stringify(list)))))
+    })));
+   if(extras)main.append(extras);
+   if(space)main.append(card(title('学习与成长空间'),p(space.notes.length+' 篇笔记 · '+space.cards.length+' 张卡 · '+(space.credentials||[]).length+' 项作品 · '+(space.contributions||[]).length+' 条贡献'),
+    btn('替换学习与成长空间',()=>confirmAction('将停止同步并覆盖本机学习、日程与作品集，继续吗？',()=>{
+     Campus.stopJobs();
+     if(!Campus.restore(JSON.stringify(space)))return flash('恢复失败，请检查本机版本');
+     book=space;growth()
+    }),'danger')));
+   main.append(btn('关闭',backupPage));return
+  }
   view('保险箱预览',true);
   main.append(p(b.plans.length+' 项计划 · '+b.log.length+' 条成果。可逐项另存为待办，原记录保持不变。'),btn('关闭',backupPage));
   for(const x of [...b.plans,...b.log])main.append(card(title(x.title),info(x.time||x.due||'未排期'),p(x.result||x.project||''),p(x.next||''),btn('另存待办',()=>actionDraft(x.next||x.title))))

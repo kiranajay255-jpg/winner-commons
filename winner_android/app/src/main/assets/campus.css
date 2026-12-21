@@ -94,3 +94,12 @@ pre{white-space:pre-wrap}
 .months progress{appearance:none;border:none;border-radius:7px;background:var(--mint);overflow:hidden}
 .months progress::-webkit-progress-bar{background:var(--mint)}
 .months progress::-webkit-progress-value{background:linear-gradient(#54cabc,#117565);border-radius:6px}
+
+.folio{background:radial-gradient(ellipse at 95% 110%,#258f87,transparent 63%),linear-gradient(125deg,#152e53,#26476e);color:white}
+.folioPick{display:flex;align-items:center;gap:12px;min-height:44px;color:var(--teal)}
+.folioPick input{margin:0;width:23px;height:23px;min-height:0;accent-color:#158473}
+.folioText{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.65}
+.ticketShelf{display:flex;gap:12px;overflow:auto;scroll-snap-type:x mandatory;padding:8px 0}
+button.boarding{scroll-snap-align:start;flex:0 0 85%;white-space:pre-wrap;line-height:2;text-align:left;padding:16px;color:white;background:radial-gradient(circle at 84% 0,var(--paper) 7px,transparent 8px),radial-gradient(circle at 84% 100%,var(--paper) 7px,transparent 8px),linear-gradient(110deg,#154060,#0b716b);border:none}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){button{transition:transform .14s ease}button:active{transform:scale(.975)}.folio,.ticketShelf{animation:arrive .28s ease-out}@keyframes arrive{from{opacity:.4;transform:translateY(7px)}}}

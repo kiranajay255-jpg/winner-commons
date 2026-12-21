@@ -300,7 +300,7 @@ public final class CampusActivity extends LocalActivity {
     }
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){
         super.onActivityResult(request,result,data);
-        if(request>=311&&request<=314){assistant.result(request,result,data);return;}
+        if(request>=311&&request<=315){assistant.result(request,result,data);return;}
         if(request!=301||result!=RESULT_OK||data==null||data.getData()==null)return;
         android.net.Uri uri=data.getData();
         if(!"content".equals(uri.getScheme()))return;

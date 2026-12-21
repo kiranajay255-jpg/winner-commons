@@ -41,7 +41,11 @@ final class FocusPanel {
         return state.optBoolean("sun",false)?hour<6||hour>=18:state.optBoolean("night");
     }
     private void choosePort(){
-        String[] cities={"东京","北京","香港","新加坡","悉尼","巴黎","伦敦","开罗","纽约","旧金山","迪拜","里约"};
+        String[] base={"东京","北京","香港","新加坡","悉尼","巴黎","伦敦","开罗","纽约","旧金山","迪拜","里约"};
+        LinkedHashSet<String> ports=new LinkedHashSet<>();
+        if(!state.optString("favorite").isEmpty())ports.add(state.optString("favorite"));
+        ports.addAll(Arrays.asList(base));
+        String[] cities=ports.toArray(new String[0]);
         new AlertDialog.Builder(dialog.getContext()).setTitle("从上海出发 · 选择目的地")
           .setItems(cities,(d,n)->{if(save(x->x.put("arrival",cities[n])))render(1);})
           .setNegativeButton("取消",null).show();
@@ -53,13 +57,19 @@ final class FocusPanel {
         Switch night=new Switch(dialog.getContext());night.setText("夜航配色");night.setChecked(state.optBoolean("night"));
         Switch sun=new Switch(dialog.getContext());sun.setText("自动昼夜 · 本地 18 点至次晨 6 点");sun.setChecked(state.optBoolean("sun"));
         Switch screen=new Switch(dialog.getContext());screen.setText("飞行时保持亮屏");screen.setChecked(state.optBoolean("awake"));
-        form.addView(label("分类 / 分组",15,muted));form.addView(cat);form.addView(label("目的地",15,muted));form.addView(to);form.addView(sun);form.addView(night);form.addView(screen);
+        form.addView(label("分类 / 分组",15,muted));form.addView(cat);form.addView(label("目的地",15,muted));form.addView(to);Spinner sky=new Spinner(dialog.getContext());
+        sky.setAdapter(new ArrayAdapter<String>(dialog.getContext(),android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"晴空","细雨","初雪","每日轮换"}));
+        sky.setSelection(state.optInt("weather",0));
+        Switch pin=new Switch(dialog.getContext());pin.setText("将此目的地置顶");
+        pin.setChecked(destination().equals(state.optString("favorite")));
+        form.addView(pin);form.addView(label("模拟天气",15,muted));form.addView(sky);form.addView(sun);form.addView(night);form.addView(screen);
         ScrollView view=new ScrollView(dialog.getContext());view.addView(form);
         new AlertDialog.Builder(dialog.getContext()).setTitle("航班偏好").setView(view).setNegativeButton("取消",null)
           .setPositiveButton("保存",(d,w)->{
             String g=cat.getText().toString().trim(),city=to.getText().toString().trim();
             if(g.isEmpty()||city.isEmpty()||g.length()>20||city.length()>20){toast("分组和目的地请填写 1–20 字");return;}
-            if(save(x->x.put("category",g).put("arrival",city).put("sun",sun.isChecked()).put("night",night.isChecked()).put("awake",screen.isChecked()).put("duration",minutes)))render(1);
+            if(save(x->x.put("category",g).put("arrival",city).put("weather",sky.getSelectedItemPosition()).put("favorite",pin.isChecked()?city:destination().equals(state.optString("favorite"))?"":state.optString("favorite")).put("sun",sun.isChecked()).put("night",night.isChecked()).put("awake",screen.isChecked()).put("duration",minutes)))render(1);
           }).show();
     }
     private void cabin(){
@@ -263,6 +273,8 @@ final class FocusPanel {
         hero.addView(label("WIN  /  "+group()+"     "+(r==null?"候机":r.optBoolean("rest")?"休息中":"飞行任务"),15,0xffadebd8));
         route=new FlightView(owner,isNight());
         route.auto=state.optBoolean("sun");
+        route.weather=state.optInt("weather");
+        if(route.weather==3)route.weather=LocalDate.now().getDayOfYear()%3;
         hero.addView(route,new LinearLayout.LayoutParams(-1,dp(105)));
         TextView gate=label("SHA   上海    →    "+destination(),18,Color.WHITE);
         hero.addView(gate);
@@ -322,7 +334,7 @@ final class FocusPanel {
         JSONObject r=state.optJSONObject("run");if(r==null||page!=1)return;
         long total=r.optLong("target"),elapsed=used(r),left=total-elapsed;
         boolean active=r.optLong("start")>=0;
-        route.fraction=Math.min(1f,elapsed/(float)Math.max(1,total));route.invalidate();
+        route.moving=active&&left>0;route.fraction=Math.min(1f,elapsed/(float)Math.max(1,total));route.invalidate();
         route.setKeepScreenOn(active&&left>0&&state.optBoolean("awake"));
         digits.setText(FocusTime.clock(left));progress.setProgress((int)(elapsed*1000/total));
         caption.setText(left==0?"已抵达 · 请记录成果":active?"巡航中 · "+progress.getProgress()/10+"%":"已暂停");
