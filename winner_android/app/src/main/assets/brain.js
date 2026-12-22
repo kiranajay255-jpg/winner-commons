@@ -243,7 +243,18 @@ function airportMap(ports){
  draw('circle',{cx:301,cy:49,r:4,fill:'white'});
  return svg
 }
-function routeGlobe(ports){
+function travelAwards(s){
+ const complete=s.rows.filter(x=>x.target>0&&x.bank>=x.target);
+ const stops=airports.filter(([city])=>s.ports.has(city));
+ const regions=new Set(stops.map(([,code])=>{
+  if(['JFK','SFO'].includes(code))return '北美';
+  if(['LHR','CDG'].includes(code))return '欧洲';
+  return ({GIG:'南美',CAI:'非洲',SYD:'大洋洲'})[code]||'亚洲'
+ }));
+ const days=new Set(complete.map(x=>x.time.slice(0,10)));
+ return [['首航',complete.length,1],['四城漫游',stops.length,4],['跨越三洲',regions.size,3],['七日足迹',days.size,7],['环球收藏',stops.length,airports.length]]
+}
+function routeGlobe(ports,stats){
  const canvas=el('canvas','','world38'),ctx=canvas.getContext('2d'),label=info(''),rad=Math.PI/180;
  canvas.width=720;canvas.height=580;
  canvas.setAttribute('aria-label','上海出发 · 拖动旋转航线球');
@@ -316,6 +327,16 @@ function routeGlobe(ports){
   frame=requestAnimationFrame(animate)
  };
  const section=card(title('环球航线'),menu,canvas,label,row(btn('播放航程',play),btn('居中',center)),info('拖动旋转 · 仅作示意，未完成的航线不计入里程'));
+ const awards=travelAwards(stats);
+ const badges=el('div','','badges39');
+ for(const [name,n,total] of awards){
+  const tile=el('div','',n>=total?'earned':'');
+  const bar=el('progress');bar.max=total;bar.value=Math.min(total,n);
+  bar.setAttribute('aria-label',name+' '+Math.min(total,n)+' / '+total);
+  tile.append(el('strong',(n>=total?'✓  ':'')+name),bar,info(Math.min(total,n)+' / '+total));badges.append(tile)
+ }
+ section.append(title('年度旅行成就 · '+awards.filter(([,n,t])=>n>=t).length+' / '+awards.length),badges,
+  info('仅统计本年完成目标的航班。城市与洲按内置航点去重，七日足迹为不同日期。'));
  center();return section
 }
 function annualReport(){
@@ -348,7 +369,7 @@ function annualReport(){
    shelf.append(ticket)
   }
   stamps.append(tickets.length?shelf:p('完成第一趟航班，点亮你的第一站。'));
-  panel.replaceChildren(passport,routeGlobe(s.ports),months,stamps,contributions)
+  panel.replaceChildren(passport,routeGlobe(s.ports,s),months,stamps,contributions)
  }
  main.append(filter,panel);filter.controlEl.onchange=update;update()
 }
@@ -424,7 +445,7 @@ function portfolio(){
    },'primary')));
   sheet.classList.add('folioPreview','look'+look);sheet.prepend(info(val(theme)));main.prepend(sheet);window.scrollTo(0,0)
  };
- main.append(cover,theme,personalize,
+ main.append(cover,btn('我的数字名片',()=>identityCard(),'soft'),theme,personalize,
  row(btn('添加作品',()=>credential(),'primary'),btn('返回档案',growth)),filters,row(total,btn('预览网页版',exportPage)),grid);
  for(const [date,type,name,detail,edit] of entries){
   const box=el('input');box.type='checkbox';box.onchange=refresh;
@@ -441,4 +462,42 @@ function portfolio(){
     Win.report('我的作品集\n\n'+chosen)
    })
   },'primary')))
+}
+
+function identityCard(){
+ view('个人数字名片',true);
+ const current=book.identity||{};
+ const name=field('展示名称',current.name||'','text',48),role=field('身份或方向',current.role||'','text',48),
+ intro=field('个人介绍',current.intro||'','area',180),skills=field('技能与兴趣',current.skills||'','text',120),
+ contact=field('联系方式（可选）',current.contact||'','text',100);
+ const styles=['海湾','纸墨','星夜'],theme=select('名片风格',styles,styles[current.theme||0]);
+ const reveal=el('input');reveal.type='checkbox';
+ const hero=el('section'),avatar=el('span','','monogram39');
+ const data=()=>({name:val(name),role:val(role),intro:val(intro),skills:val(skills),contact:val(contact),theme:theme.controlEl.selectedIndex});
+ const render=()=>{
+  const v=data();
+  hero.className='hero folio look'+v.theme;
+  avatar.textContent=Array.from(v.name)[0]||'W';
+  hero.replaceChildren(avatar,info('PROFILE   /   '+styles[v.theme]),el('h1',v.name||'你的名字'),p(v.role),p(v.intro),info(v.skills));
+  if(reveal.checked&&v.contact)hero.append(p(v.contact))
+ };
+ const editor=card(name,role,intro,skills,contact,theme,add(el('label','','folioPick'),reveal,el('span','本次导出包含联系方式')));
+ editor.oninput=editor.onchange=render;render();
+ const page=()=>{
+  const v=data(),rows=[];
+  if(v.skills)rows.push(['SKILLS','技能与兴趣',v.skills]);
+  if(reveal.checked&&v.contact)rows.push(['CONTACT','联系方式',v.contact]);
+  return [JSON.stringify(rows),v.theme,v.name,v.role,v.intro]
+ };
+ main.append(hero,info('仅使用手填字段。保存后纳入个人备份，导出网页未加密。联系方式默认不导出。'),editor,
+  row(btn('保存到本机',()=>val(name)?commit(b=>b.identity=data(),()=>flash('名片已保存')):flash('请填写展示名称')),
+   btn('导出名片网页',()=>{
+    if(!val(name))return flash('请填写展示名称');
+    const chosen=page();
+    confirmAction('确认导出当前名片？'+(reveal.checked&&val(contact)?'将公开联系方式。':'不含联系方式。'),()=>{
+     if(JSON.stringify(page())!==JSON.stringify(chosen))return flash('内容已变化，请重新确认');
+     Win.identityPage(...chosen)
+    })
+   },'primary')),btn('返回作品集',portfolio));
+ main.append(btn('删除本机名片',()=>confirmAction('删除本机名片？已有备份和网页仍需另行管理。',()=>commit(b=>delete b.identity,portfolio)),'danger'))
 }

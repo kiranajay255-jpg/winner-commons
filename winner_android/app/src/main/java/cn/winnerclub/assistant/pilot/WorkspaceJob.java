@@ -24,19 +24,56 @@ public final class WorkspaceJob extends JobService {
         }
         return "";
     }
-    static void wake(Context c){
+    /** Foreground rendezvous plus network-constrained jobs after changes. */
+    static final class Watch {
+        final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+        final Context app;
+        Watch(Context owner){app=owner.getApplicationContext();}
+        final Runnable pulse=new Runnable(){
+            public void run(){
+                changed(app);
+                handler.postDelayed(this,65000);
+            }
+        };
+        final ConnectivityManager.NetworkCallback callback=new ConnectivityManager.NetworkCallback(){
+            @Override public void onAvailable(Network network){changed(app);}
+        };
+        void start(){
+            handler.postDelayed(pulse,2500);
+            try{app.getSystemService(ConnectivityManager.class).registerNetworkCallback(
+                new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET).build(),callback);}catch(RuntimeException ignored){}
+        }
+        void stop(){
+            handler.removeCallbacks(pulse);
+            try{app.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(callback);}catch(RuntimeException ignored){}
+        }
+    }
+    private static final java.util.concurrent.atomic.AtomicBoolean waiting=new java.util.concurrent.atomic.AtomicBoolean();
+    private static final ExecutorService worker=Executors.newSingleThreadExecutor();
+    static void changed(Context c){
+        if(!waiting.compareAndSet(false,true))return;
+        Context app=c.getApplicationContext();
+        worker.execute(()->{
+            waiting.set(false);
+            try{wake(app,true);}catch(RuntimeException ignored){}
+        });
+    }
+    static void wake(Context c){wake(c,false);}
+    private static void wake(Context c,boolean liveOnly){
         android.content.SharedPreferences prefs=c.getSharedPreferences("sync-auto",0);
         if(prefs.getAll().isEmpty())return;
-        try{if(ip(c).isEmpty())return;}catch(RuntimeException unavailable){return;}
+        try{if(!liveOnly&&ip(c).isEmpty())return;}catch(RuntimeException unavailable){return;}
         for(int i=0;i<3;i++){
+            if(liveOnly&&!prefs.getBoolean("live"+i,false))continue;
             String kind=prefs.getString(slot(i),"");
             if(kind.isEmpty()||c.getSystemService(JobScheduler.class).getPendingJob(ID+i)!=null)continue;
             try{
                 synchronized(WorkspaceArchive.class){
                     DraftStore peers=new DraftStore(c,"study-peer-v1");
                     String role=peers.load("role"+i);
-                    if(!prefs.contains(slot(i))||role.isEmpty()||peers.load(slot(i)).isEmpty()||!inbox(c).load(slot(i)).isEmpty())continue;
-                    if(System.currentTimeMillis()-prefs.getLong("last"+i,0)<60000)continue;
+                    if(!kind.equals(prefs.getString(slot(i),""))||role.isEmpty()||peers.load(slot(i)).isEmpty()||!inbox(c).load(slot(i)).isEmpty())continue;
+                    if(System.currentTimeMillis()-prefs.getLong("last"+i,0)<(liveOnly?12000:60000))continue;
                     if(schedule(c,i,kind,role.equals("wait"),false,true))
                         prefs.edit().putLong("last"+i,System.currentTimeMillis()).apply();
                 }
@@ -55,7 +92,9 @@ public final class WorkspaceJob extends JobService {
         JobInfo.Builder b=new JobInfo.Builder(ID+n,new ComponentName(c,WorkspaceJob.class))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY);
         android.os.PersistableBundle props=new android.os.PersistableBundle();
-        props.putBoolean("auto",auto);props.putString("kind",kind);props.putBoolean("host",host);b.setExtras(props);
+        props.putBoolean("auto",auto);props.putString("kind",kind);props.putBoolean("host",host);
+        if(auto)props.putLong("epoch",c.getSharedPreferences("sync-auto",0).getLong("epoch"+n,0));
+        b.setExtras(props);
         if(repeat)b.setPeriodic(15*60*1000L);else b.setMinimumLatency(1);
         return c.getSystemService(JobScheduler.class).schedule(b.build())==JobScheduler.RESULT_SUCCESS;
     }
@@ -92,6 +131,13 @@ public final class WorkspaceJob extends JobService {
         volatile boolean stopped;
         Attempt(JobParameters p){params=p;n=p.getJobId()-ID;}
         void stop(){stopped=true;address.complete(null);link.close();nsd.stop();}
+        boolean authorized(){
+            if(stopped)return false;
+            if(!params.getExtras().getBoolean("auto"))return true;
+            android.content.SharedPreferences prefs=getSharedPreferences("sync-auto",0);
+            return prefs.getLong("epoch"+n,0)==params.getExtras().getLong("epoch",-1)
+                &&prefs.getString(slot(n),"").equals(params.getExtras().getString("kind"));
+        }
         void run(){
             boolean success=false;String status="未连接，请核对配对、同步范围及两端网络";
             try{
@@ -103,7 +149,7 @@ public final class WorkspaceJob extends JobService {
                     key=new DraftStore(WorkspaceJob.this,"study-peer-v1").load(slot(n));
                     raw=new DraftStore(WorkspaceJob.this,"campus-v1").load("book");
                 }
-                if(key.isEmpty()||raw.isEmpty()||stopped)throw new Exception();
+                if(key.isEmpty()||raw.isEmpty()||!authorized())throw new Exception();
                 String group=tag(key);
                 String[] data=snapshot(new JSONObject(raw),kind.equals("cards"));
                 getMainExecutorCompat().post(()->{
@@ -112,16 +158,18 @@ public final class WorkspaceJob extends JobService {
                     else nsd.find(group,address::complete);
                 });
                 String dest=address.get(15,TimeUnit.SECONDS);
-                if(dest==null||stopped)throw new Exception();
+                if(dest==null||!authorized())throw new Exception();
+                link.permit=this::authorized;
                 String[] received=link.run(dest,host,key,false,kind,data[0],data[1]);
                 synchronized(WorkspaceArchive.class){
-                    if(stopped||!key.equals(new DraftStore(WorkspaceJob.this,"study-peer-v1").load(slot(n))))return;
+                    if(!authorized()||!key.equals(new DraftStore(WorkspaceJob.this,"study-peer-v1").load(slot(n))))return;
+                    if(!inbox(WorkspaceJob.this).load(slot(n)).isEmpty())return;
                     if(!received[1].isEmpty())inbox(WorkspaceJob.this).save(slot(n),
                         new JSONObject().put("kind",kind).put("rows",received[1]).toString());
                 }
                 success=true;status="已发送 "+received[2]+" 项 · "+(received[1].isEmpty()?"没有新变化":"有变化待核对");
             }catch(Exception ignored){}finally{
-                final boolean retry=!success&&params.getExtras().getBoolean("auto")&&params.getJobId()>=ID
+                final boolean retry=!success&&authorized()&&params.getExtras().getBoolean("auto")&&params.getJobId()>=ID
                     &&getSharedPreferences("sync-auto",0).getString(slot(n),"").equals(params.getExtras().getString("kind"))
                     &&System.currentTimeMillis()-getSharedPreferences("sync-auto",0).getLong("last"+n,0)<180000
                     &&status.startsWith("未连接");

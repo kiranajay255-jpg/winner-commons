@@ -24,7 +24,7 @@ public final class CampusActivity extends LocalActivity {
             try{
                 android.app.job.JobInfo job=getSystemService(android.app.job.JobScheduler.class).getPendingJob(WorkspaceJob.ID+n);
                 synchronized(WorkspaceArchive.class){
-                    return new JSONObject().put("merge",getSharedPreferences("sync-auto",0).getString("merge"+n,"")).put("auto",getSharedPreferences("sync-auto",0).getString(WorkspaceJob.slot(n),"")).put("role",trust.load("role"+n)).put("alias",trust.load("alias"+n)).put("paired",!trust.load(WorkspaceJob.slot(n)).isEmpty())
+                    return new JSONObject().put("live",getSharedPreferences("sync-auto",0).getBoolean("live"+n,false)).put("merge",getSharedPreferences("sync-auto",0).getString("merge"+n,"")).put("auto",getSharedPreferences("sync-auto",0).getString(WorkspaceJob.slot(n),"")).put("role",trust.load("role"+n)).put("alias",trust.load("alias"+n)).put("paired",!trust.load(WorkspaceJob.slot(n)).isEmpty())
                        .put("pending",!WorkspaceJob.inbox(CampusActivity.this).load(WorkspaceJob.slot(n)).isEmpty())
                        .put("scheduled",job==null?"":(job.isPeriodic()?"周期":"单次")+
                          (job.getExtras().getBoolean("host")?"等待":"连接")+
@@ -54,6 +54,16 @@ public final class CampusActivity extends LocalActivity {
                 return raw.isEmpty()?"[]":new JSONObject(raw).getJSONArray("log").toString();
             }catch(Exception e){return "[]";}
         }
+        @JavascriptInterface public boolean continuous(String kind){
+            synchronized(WorkspaceArchive.class){
+                if(!autoSync(kind))return false;
+                if(!kind.isEmpty()){
+                    getSharedPreferences("sync-auto",0).edit().putBoolean("live"+current,true).apply();
+                    WorkspaceJob.changed(CampusActivity.this);
+                }
+                return true;
+            }
+        }
         @JavascriptInterface public boolean autoSync(String kind){
             synchronized(WorkspaceArchive.class){
                 try{
@@ -66,7 +76,8 @@ public final class CampusActivity extends LocalActivity {
             }
         }
         @JavascriptInterface public void unschedule(){
-            getSharedPreferences("sync-auto",0).edit().remove(WorkspaceJob.slot(current)).apply();
+            getSharedPreferences("sync-auto",0).edit().remove(WorkspaceJob.slot(current)).remove("last"+current)
+                .remove("live"+current).putLong("epoch"+current,android.os.SystemClock.elapsedRealtimeNanos()).apply();
             getSystemService(android.app.job.JobScheduler.class).cancel(WorkspaceJob.ID+current);
         }
         @JavascriptInterface public boolean rename(String name){
@@ -291,7 +302,7 @@ public final class CampusActivity extends LocalActivity {
                     String next=DraftStore.hash(value);
                     book.save("book",value);
                     revision=next;
-                    if(!restoring)snapshot(value);
+                    if(!restoring){snapshot(value);WorkspaceJob.changed(CampusActivity.this);}
                     return true;
                 }
             }
@@ -360,6 +371,13 @@ public final class CampusActivity extends LocalActivity {
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(request,permissions,grants);
         if(request==AssistantTools.CAMERA&&grants.length>0&&grants[0]==0)assistant.photo(true);
+    }
+    private WorkspaceJob.Watch watcher;
+    @Override protected void onStart(){
+        super.onStart();watcher=new WorkspaceJob.Watch(this);watcher.start();
+    }
+    @Override protected void onStop(){
+        if(watcher!=null)watcher.stop();super.onStop();
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);

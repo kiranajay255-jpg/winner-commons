@@ -1,5 +1,7 @@
 # Winner Commons
 
+[Android 0.39.0 pilot](docs/mobile-039.md) adds opt-in event-driven peer sync for paired devices, draggable home components, annual travel achievements and privacy-aware profile pages.
+
 [Android 0.38.0 pilot](docs/mobile-038.md) adds workflow templates, per-run approval, encrypted backups to a user-selected sync folder, an interactive globe, portfolio covers and home layout controls.
 
 [Android 0.37.0 pilot](docs/mobile-037.md) adds reusable workflows, automatic local personal snapshots, three flight environments and portfolio themes.

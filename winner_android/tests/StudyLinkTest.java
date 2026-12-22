@@ -43,6 +43,8 @@ public class StudyLinkTest {
     }
     public static void main(String[] args)throws Exception{
         slides(false);slides(true);
+        try{StudyLink.guarded(null,true,"blocked",()->false);throw new AssertionError();}catch(IOException expected){}
+        try{StudyLink.guarded(null,false,"blocked",()->false);throw new AssertionError();}catch(IOException expected){}
         String saved=exchange(RoomLink.key(),true);exchange(saved,false);
         check(StudyLink.delta("abc\tdev:1","item","abc\tdev:1").isEmpty());
         check(StudyLink.delta("abc\tdev:2","item","abc\txyz:2").equals("item"));

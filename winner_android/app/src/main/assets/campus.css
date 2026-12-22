@@ -143,3 +143,11 @@ details>summary{cursor:pointer;padding-block:10px;color:var(--teal)}
 button[hidden]{display:none!important}
 article{box-shadow:0 4px 16px #142b4010}
 @media(max-width:390px){.recipe37 article{padding-inline:10px}.versions37 button{white-space:normal}}
+
+.badges39{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:10px;margin-block:14px}
+.badges39>div{padding:14px 12px;border-radius:17px;background:var(--bg);border:1px solid var(--line)}
+.badges39 .earned{background:var(--mint);color:var(--teal)}
+.badges39 progress{display:block;height:7px;margin:10px 0 5px}
+.monogram39{display:grid;place-items:center;float:right;width:54px;height:54px;border-radius:50%;background:#ffffff25;font-size:25px;border:1px solid currentColor}
+.hero.folio{overflow-wrap:anywhere}
+@media(max-width:360px){.badges39{grid-template-columns:1fr 1fr}.badges39>div{padding:10px 7px;font-size:14px}}

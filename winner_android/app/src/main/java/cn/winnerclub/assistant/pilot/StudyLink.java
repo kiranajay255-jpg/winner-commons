@@ -47,7 +47,18 @@ final class StudyLink implements Closeable {
         if(host){link.send(value);return link.read();}
         String remote=link.read();link.send(value);return remote;
     }
+    java.util.function.BooleanSupplier permit=()->true;
     static String[] exchange(RoomLink link,boolean host,boolean first,String kind,String inventory,String payload)throws Exception{
+        return exchange(link,host,first,kind,inventory,payload,()->true);
+    }
+    static String guarded(RoomLink link,boolean host,String value,java.util.function.BooleanSupplier permit)throws Exception{
+        if(!permit.getAsBoolean())throw new IOException();
+        if(host)return swap(link,true,value);
+        String remote=link.read();
+        if(!permit.getAsBoolean())throw new IOException();
+        link.send(value);return remote;
+    }
+    static String[] exchange(RoomLink link,boolean host,boolean first,String kind,String inventory,String payload,java.util.function.BooleanSupplier permit)throws Exception{
         String hello="study/30/"+kind+"/"+first;
         if(!swap(link,host,hello).equals(hello))throw new IOException();
         String next="";
@@ -56,9 +67,9 @@ final class StudyLink implements Closeable {
             else next=link.read();
             if(!next.matches("[0-9a-f]{64}"))throw new IOException();
         }
-        String remote=swap(link,host,inventory);
+        String remote=guarded(link,host,inventory,permit);
         String send=delta(inventory,payload,remote);
-        String received=swap(link,host,send);
+        String received=guarded(link,host,send,permit);
         if(!"ok".equals(swap(link,host,"ok")))throw new IOException();
         return new String[]{next,received,Integer.toString(send.isEmpty()?0:send.split("\n").length)};
     }
@@ -81,7 +92,7 @@ final class StudyLink implements Closeable {
             if(closed)throw new IOException();
             try(RoomLink link=new RoomLink(connection,"study30/"+key,host)){
                 connection.setSoTimeout(15000);
-                return exchange(link,host,first,kind,inventory,payload);
+                return exchange(link,host,first,kind,inventory,payload,permit);
             }
         }finally{close();}
     }

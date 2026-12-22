@@ -169,6 +169,11 @@ function checkArchive(raw){
  const b=JSON.parse(raw);
  const safeId=x=>typeof x==='string'&&/^[a-z0-9]{3,24}$/.test(x)&&!(x in Object.prototype);
  if(!safeId(b.me)||!b.votes||typeof b.votes!=='object'||!Array.isArray(b.notes)||!Array.isArray(b.events))throw Error();
+ if(b.identity!==undefined){
+  const v=b.identity;
+  if(!v||!Number.isInteger(v.theme)||v.theme<0||v.theme>2||
+   Object.entries({name:48,role:48,intro:180,skills:120,contact:100}).some(([k,n])=>typeof v[k]!=='string'||v[k].length>n))throw Error()
+ }
  if(b.recipes!==undefined&&(!Array.isArray(b.recipes)||b.recipes.length>10||b.recipes.some(r=>!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>32||!recipeValid(r.nodes))))throw Error();
  if(b.missions!==undefined&&(!Array.isArray(b.missions)||b.missions.length>15||new Set(b.missions.map(x=>x.id)).size!==b.missions.length||
   b.missions.some(x=>!safeId(x.id)||typeof x.goal!=='string'||!x.goal.trim()||x.goal.length>240||!valid(x.date)||!Array.isArray(x.steps)||(x.nodes!==undefined&&!recipeValid(x.nodes))||x.steps.length>(x.nodes?.length||3)||

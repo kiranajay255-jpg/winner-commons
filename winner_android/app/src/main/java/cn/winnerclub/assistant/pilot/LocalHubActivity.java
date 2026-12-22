@@ -14,6 +14,13 @@ import android.widget.*;
 
 /** Local-first entry: opening the app never requires a running LAN host. */
 public final class LocalHubActivity extends LocalActivity {
+    private WorkspaceJob.Watch watcher;
+    @Override protected void onStart(){
+        super.onStart();watcher=new WorkspaceJob.Watch(this);watcher.start();
+    }
+    @Override protected void onStop(){
+        if(watcher!=null)watcher.stop();super.onStop();
+    }
     @Override public void onCreate(Bundle state){super.onCreate(state);if(state!=null)tab=state.getInt("tab",0);else if(getIntent().getBooleanExtra("inbox",false))tab=1;show();}
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
@@ -288,6 +295,8 @@ public final class LocalHubActivity extends LocalActivity {
     }
     private void editHome(){
         StringBuilder order=new StringBuilder(homeOrder());
+        final Object dragSession=new Object();
+        int[] source={-1};
         LinearLayout list=new LinearLayout(this);list.setOrientation(1);
         ScrollView scroll=new ScrollView(this);scroll.addView(list);
         Runnable refresh=new Runnable(){
@@ -298,6 +307,41 @@ public final class LocalHubActivity extends LocalActivity {
                 for(int i=0;i<all.length();i++){
                     char code=all.charAt(i);int at=order.indexOf(String.valueOf(code));
                     LinearLayout row=new LinearLayout(LocalHubActivity.this);row.setGravity(Gravity.CENTER_VERTICAL);
+                    if(at>=0){
+                        TextView grip=link("☰",()->Toast.makeText(LocalHubActivity.this,"长按后拖至目标组件",Toast.LENGTH_SHORT).show());
+                        grip.setContentDescription("拖动"+BLOCKS[code-'0']);
+                        grip.setGravity(Gravity.CENTER);
+                        grip.setOnLongClickListener(v->{
+                            source[0]=at;
+                            return v.startDragAndDrop(android.content.ClipData.newPlainText("block",""),
+                                new android.view.View.DragShadowBuilder(row),dragSession,0);
+                        });
+                        row.addView(grip,new LinearLayout.LayoutParams(dp(44),dp(50)));
+                        row.setOnDragListener((v,e)->{
+                            if(e.getLocalState()!=dragSession)return false;
+                            switch(e.getAction()){
+                                case android.view.DragEvent.ACTION_DRAG_ENTERED:v.setBackgroundColor(0x3925a991);break;
+                                case android.view.DragEvent.ACTION_DRAG_LOCATION:
+                                    int[] pos=new int[2],top=new int[2];
+                                    v.getLocationOnScreen(pos);scroll.getLocationOnScreen(top);
+                                    int y=pos[1]-top[1]+(int)e.getY();
+                                    if(y<dp(40))scroll.scrollBy(0,-dp(5));
+                                    if(y>scroll.getHeight()-dp(40))scroll.scrollBy(0,dp(5));
+                                    break;
+                                case android.view.DragEvent.ACTION_DROP:
+                                    int from=source[0];
+                                    if(from>=0&&from<order.length()&&from!=at){
+                                        char moved=order.charAt(from);
+                                        order.deleteCharAt(from);order.insert(at,moved);
+                                        list.post(this);
+                                    }
+                                    break;
+                                case android.view.DragEvent.ACTION_DRAG_EXITED:
+                                case android.view.DragEvent.ACTION_DRAG_ENDED:v.setBackgroundColor(Color.TRANSPARENT);break;
+                            }
+                            return true;
+                        });
+                    }
                     CheckBox check=new CheckBox(LocalHubActivity.this);
                     check.setText(BLOCKS[code-'0']);check.setChecked(at>=0);
                     check.setOnClickListener(v->{if(at<0)order.append(code);else order.deleteCharAt(at);run();});
@@ -314,7 +358,7 @@ public final class LocalHubActivity extends LocalActivity {
             }
         };
         refresh.run();
-        AlertDialog d=new AlertDialog.Builder(this).setTitle("首页组件 · 勾选并排序").setView(scroll)
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("首页组件 · 长按 ☰ 拖动").setView(scroll)
             .setNegativeButton("取消",null).setNeutralButton("预设",null).setPositiveButton("保存",null).show();
         d.getButton(-1).setOnClickListener(v->{
             if(order.length()==0){Toast.makeText(this,"请保留至少一个组件",Toast.LENGTH_SHORT).show();return;}

@@ -107,7 +107,13 @@ function wireless(){
       if(Campus.additions(activeSlot,state.merge?'':val(kind)==='记忆卡'?'cards':'schedule'))wireless();else flash('设置未保存')
     }))));
   if(Campus.autoSync&&state.role){
-   main.append(card(title('回到首页时同步'),p(state.auto?'已开启 · '+(state.auto==='cards'?'记忆卡':'课表'):'仅在已配对的设备都在线时尝试。对端收到后仍需核对。'),
+   if(Campus.continuous)main.append(card(title('可信设备 · 点对点自动同步'),
+    p(state.live?'已开启 · '+(state.auto==='cards'?'记忆卡':'课表')+' · '+(state.role==='wait'?'等待连接':'主动连接'):'配对后在两端选择同一范围。保存、网络恢复或前台定期检查时尝试直连。'),
+    info('启用后替换此设备原有同步任务。接收后进入收件箱，纯新增自动合并须单独授权。'),
+    btn(state.live?'停止点对点同步':'启用点对点同步',()=>confirmAction(state.live?'关闭此配对的自动传输？':'授权此设备通过局域网自动交换'+val(kind)+'？',()=>{
+     if(Campus.continuous(state.live?'':val(kind)==='记忆卡'?'cards':'schedule'))wireless();else flash('请先成功配对并选择范围')
+    }),'primary')));
+   if(!state.live)main.append(card(title('回到首页时同步'),p(state.auto?'已开启 · '+(state.auto==='cards'?'记忆卡':'课表'):'仅在已配对的设备都在线时尝试。对端收到后仍需核对。'),
     btn(state.auto?'关闭自动同步':'授权自动同步',()=>confirmAction(state.auto?'停止此设备自动同步？':'替换此位置的后台任务，允许返回首页时自动交换所选内容？',()=>{
      if(Campus.autoSync(state.auto?'':val(kind)==='记忆卡'?'cards':'schedule'))wireless();else flash('请先完成一次前台配对同步')
     }),'soft')))

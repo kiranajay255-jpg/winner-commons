@@ -25,6 +25,18 @@ public class WorkspaceTest {
     }
     public static void main(String[] args)throws Exception{
         String pass=java.util.UUID.randomUUID().toString(),text="示例课程、复习记录";
+        java.util.concurrent.atomic.AtomicBoolean stop=new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.List<String> answers=new java.util.ArrayList<>();
+        FlowRunner.Step trial=new FlowRunner.Step(){
+            public Object request(int i){if(i==2)stop.set(true);return "ok"+i;}
+            public void accept(String text){answers.add(text);}
+        };
+        FlowRunner.run(0,4,stop,trial);
+        check(answers.size()==2&&answers.get(1).equals("ok1"));
+        try{FlowRunner.run(0,7,stop,trial);throw new AssertionError();}catch(IllegalArgumentException ok){}
+        stop.set(false);
+        FlowRunner.run(3,4,stop,trial);
+        check(answers.get(2).equals("ok3"));
         String anchor="前缀😀|首日"+new String(new char[1000]).replace('\0','星');
         for(String changed:new String[]{anchor,"",anchor+"|",anchor.replace("😀","😅"),"更改|"+anchor.substring(2)}){
             String patch=DailyDelta.encode(anchor,changed);
