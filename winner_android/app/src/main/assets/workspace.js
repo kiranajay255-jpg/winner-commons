@@ -212,6 +212,16 @@ function backupPage(){
   main.append(card(title('个人全量保险箱'),p('学习空间、作品集、个人计划与专注成果。按类恢复，不含密钥和对话。'),
     row(btn('创建全量保险箱',()=>Win.vault(true)),btn('解锁查看',()=>Win.vault(false)))))
  }
+ if(window.Win?.mirrorStatus){
+  const status=info(''),buttons=row();
+  const refresh=()=>{
+   const s=Win.mirrorStatus();status.textContent=s;
+   buttons.replaceChildren(...(s==='未开启'?[btn('选择同步文件夹',()=>Win.mirror('on'),'primary')]:
+    [btn('重试备份',()=>Win.mirror('retry')),btn('关闭授权',()=>Win.mirror('off'),'danger')]),btn('刷新状态',refresh))
+  };
+  refresh();
+  main.append(card(title('跨设备自动备份'),info('通过已同步的专用目录传递个人保险箱。回读仅验证本端写入，另一台设备请用「解锁查看」打开文件。'),status,buttons))
+ }
  if(window.Win?.snapshots){
   const history=card(title('个人自动备份'),info('保留最近 7 次个人数据变更的本机副本，重复内容跳过。卸载会丢失，换机前请另行导出。'));
   const show=()=>{
@@ -317,6 +327,31 @@ function recipeValid(nodes){
   typeof node.role==='string'&&node.role.trim()&&node.role.length<=20&&typeof node.task==='string'&&node.task.trim()&&node.task.length<=300)
 }
 function defaultNodes(){return missionRoles.map((role,i)=>({role,task:missionInstructions[i]}))}
+const blueprints=[
+ ['项目','立项评审','需求访谈|写明服务对象、真实问题与未知假设','方案设计|给出最小验证方案及分工','反方评审|指出最大失败风险和停止标准','项目经理|按优先级列出下一周行动和验收人'],
+ ['比赛','答辩演练','评委|列出三条针对证据的尖锐问题','答辩人|逐条起草回答，证据不足时标待补','教练|输出限时演练和补证清单'],
+ ['学习','主动回忆','讲师|按材料概括三个易混概念','出题人|各出一道检索练习题，先不写答案','助教|逐题列出判断依据与参考答案'],
+ ['成长','一周复盘','记录员|分开事实、感受和未完成事项','教练|提炼可迁移的做法与适用边界','计划员|列出下周三次可验证的小行动'],
+ ['运营','活动筹备','统筹|列出流程、负责人和工期','预算员|区分已知成本与待报价项','风控|指出授权、安全和突发情况','执行|给出按时间排序的清单']
+].map(([tag,name,...rows])=>({tag,name,nodes:rows.map(s=>{const [role,task]=s.split('|');return {role,task}})}));
+function templateCenter(seed=''){
+ view('智能体模板中心');
+ const search=field('搜索名称、场景或角色','','search'),list=el('section');
+ const draw=()=>{
+  const q=val(search).toLowerCase();
+  list.replaceChildren();
+  for(const t of [...(book.recipes||[]).map(r=>({...r,tag:'我的'})),...blueprints]){
+   if(![t.tag,t.name,...t.nodes.map(n=>n.role)].join(' ').toLowerCase().includes(q))continue;
+   const detail=el('details');
+   detail.append(el('summary','查看每步指令'),...t.nodes.map(n=>p(n.role+' · '+n.task)));
+   list.append(card(info(t.tag+'   /   '+t.nodes.length+' 步'),title(t.name),p(t.nodes.map(n=>n.role).join(' → ')),detail,
+    btn('使用此模板',()=>missions(seed,t),'primary')))
+  }
+  if(!list.children.length)list.append(p('没有匹配项，请换一个关键词。'))
+ };
+ search.controlEl.oninput=draw;
+ main.append(search,btn('返回任务台',()=>missions(seed)),list);draw()
+}
 function missions(seed='',recipe=null){
  view('智能体任务台');
  const goal=field('目标与限制',seed.slice(0,240),'area',240);
@@ -356,7 +391,7 @@ function missions(seed='',recipe=null){
  }),name,btn('保存为模板',saveRecipe));
  draw();refresh();
  main.append(add(el('section','','hero mission'),info('WORKFLOW   /   01 — 06'),el('h1','从目标到行动'),p('可改角色、指令与顺序，或沿用规划、审阅、修订。只在你确认后发送，进度随学习空间备份。')),
-  card(goal,config,btn('新建工作流',()=>{
+  btn('智能体模板中心',()=>templateCenter(val(goal)),'soft'),card(goal,config,btn('新建工作流',()=>{
    if(!val(goal))return flash('请填写目标');
    if((book.missions||[]).length>=15)return flash('最多保留 15 项，请先整理');
    if(!recipeValid(nodes))return flash('请补齐每个角色和指令');
@@ -395,6 +430,31 @@ function mission(id){
    };
    Win.ask(input,stamp)
   };
+  const progress=info('本轮仅生成草稿，不写入计划。离开页面会停止后续请求。');
+  const stop=btn('停止接力',()=>{Win.stopFlow();progress.textContent='已请求停止，等待当前请求结束'});
+  stop.hidden=true;
+  const launch=btn('授权连续执行 · '+(nodes.length-i)+' 步',()=>{
+   if(val(draft))return flash('请先确认或清空当前草稿');
+   if(!Win.provider())return flash('请先配置模型');
+   if(Win.pending?.()||window.onFlow)return flash('请等待上一轮结束');
+   const token=key(),previous=JSON.stringify(x);
+   const controls=[...main.querySelectorAll('button,textarea')].filter(b=>b!==stop&&!b.disabled);
+   controls.forEach(b=>b.disabled=true);stop.hidden=false;
+   window.onFlow=(message,request)=>{
+    if(request!==token||!progress.isConnected)return;
+    const event=JSON.parse(message);
+    if(event.running){progress.textContent='正在执行 '+event.running+' / '+nodes.length;return}
+    window.onFlow=null;controls.forEach(b=>b.disabled=false);stop.hidden=true;
+    if(JSON.stringify(book.missions.find(m=>m.id===id))!==previous)return flash('任务已更新，忽略旧结果');
+    const out=event.answers||[];
+    if(!out.length){progress.textContent=event.note;return}
+    if(out.length>nodes.length-i||out.some(t=>typeof t!=='string'||!t.trim()||t.length>1000))return flash('结果格式异常');
+    if(!commit(b=>b.missions.find(m=>m.id===id).steps.push(...out),()=>mission(id)))return;
+    flash(event.note)
+   };
+   Win.runFlow(JSON.stringify({goal:x.goal,nodes,steps:x.steps}),token)
+  },'soft');
+  if(window.Win?.runFlow)main.append(card(launch,progress,stop));
   main.append(card(title('当前 · '+nodes[i].role),info(nodes[i].task),btn('预览本步请求',ask),state,draft,
    btn('确认本步',()=>val(draft)?commit(b=>b.missions.find(y=>y.id===id).steps.push(val(draft)),()=>mission(id)):flash('请填写或生成内容'),'primary')))
  }else{

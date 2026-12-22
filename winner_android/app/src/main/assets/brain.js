@@ -243,6 +243,81 @@ function airportMap(ports){
  draw('circle',{cx:301,cy:49,r:4,fill:'white'});
  return svg
 }
+function routeGlobe(ports){
+ const canvas=el('canvas','','world38'),ctx=canvas.getContext('2d'),label=info(''),rad=Math.PI/180;
+ canvas.width=720;canvas.height=580;
+ canvas.setAttribute('aria-label','上海出发 · 拖动旋转航线球');
+ const marked=airports.filter(([name])=>ports.has(name));
+ const menu=select('查看航线',airports.map(([name])=>name),marked[0]?.[0]||airports[0][0]);
+ const unit=(lon,lat)=>[Math.cos(lat*rad)*Math.sin(lon*rad),Math.sin(lat*rad),Math.cos(lat*rad)*Math.cos(lon*rad)];
+ const start=unit(121.5,31.2);
+ let yaw=112,pitch=25,drag,frame=0,t=0;
+ const project=([x,y,z])=>{
+  const a=yaw*rad,b=pitch*rad,h=z*Math.cos(a)+x*Math.sin(a);
+  return [180+119*(x*Math.cos(a)-z*Math.sin(a)),143-119*(y*Math.cos(b)-h*Math.sin(b)),h*Math.cos(b)+y*Math.sin(b)]
+ };
+ const arc=(end,f)=>{
+  const p=start.map((x,i)=>x*(1-f)+end[i]*f);
+  return p.map(x=>x*(1+.13*Math.sin(Math.PI*f))/Math.hypot(...p))
+ };
+ const line=(arr,color,w)=>{
+  ctx.beginPath();let pen=false;
+  for(const xyz of arr){
+   const [x,y,z]=project(xyz);
+   if(z<0&&Math.hypot(x-180,y-143)<119){pen=false;continue}
+   if(pen)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+   pen=true
+  }
+  ctx.strokeStyle=color;ctx.lineWidth=w;ctx.stroke()
+ };
+ const dot=(v,r,color)=>{
+  const [x,y,z]=project(v);
+  if(z<0&&Math.hypot(x-180,y-143)<119)return;
+  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill()
+ };
+ const grids=[],coasts=[
+ [-168,65,-137,70,-97,75,-60,50,-78,32,-90,18,-108,23,-126,49,-168,65],
+ [-80,10,-58,7,-35,-7,-48,-26,-69,-55,-78,-18,-80,10],
+ [-17,15,0,35,30,31,51,10,35,-26,18,-35,10,-5,-17,15],
+ [-10,37,5,54,30,69,85,73,167,65,145,44,122,31,106,4,87,22,77,7,56,27,36,40,-10,37],
+ [112,-24,130,-12,148,-17,153,-33,134,-36,113,-33,112,-24]
+ ].map(a=>Array.from({length:a.length/2},(_,i)=>unit(a[i*2],a[i*2+1])));
+ for(let i=-180;i<180;i+=30)grids.push(Array.from({length:61},(_,n)=>unit(i,n*3-90)));
+ for(let i=-60;i<=60;i+=30)grids.push(Array.from({length:121},(_,n)=>unit(n*3-180,i)));
+ const routes=airports.map(([name,code,x,y])=>({name,code,end:unit(x,y),path:Array.from({length:61},(_,k)=>arc(unit(x,y),k/60))}));
+ const draw=()=>{
+  ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,360,290);
+  const g=ctx.createRadialGradient(130,68,10,180,143,120);
+  g.addColorStop(0,'#337f93');g.addColorStop(.86,'#102f52');g.addColorStop(1,'#24567a');
+  ctx.beginPath();ctx.arc(180,143,119,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+  for(const p of grids)line(p,'#7ed2cf55',.6);
+  for(const p of coasts)line(p,'#96dfc9a6',1.5);
+  for(const r of routes)if(ports.has(r.name)){line(r.path,'#68e6c1',1.15);dot(r.end,2.5,'#94ffe1')}
+  const route=routes[menu.controlEl.selectedIndex];
+  line(route.path,'#ffcb75',2.2);dot(start,4,'white');dot(route.end,4,'#ffcb75');
+  if(frame)dot(arc(route.end,t),4,'white');
+  ctx.fillStyle='#e7fcff';ctx.font='bold 12px sans-serif';ctx.fillText('SHA   /   '+route.code,12,18)
+ };
+ const center=()=>{
+  const r=routes[menu.controlEl.selectedIndex],p=arc(r.end,.5);
+  yaw=Math.atan2(p[0],p[2])/rad;pitch=Math.atan2(p[1],Math.hypot(p[0],p[2]))/rad;
+  label.textContent='上海 → '+r.name+(ports.has(r.name)?' · 本年已抵达':' · 预览航线');draw()
+ };
+ menu.controlEl.onchange=center;
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};
+ canvas.onpointermove=e=>{if(drag){yaw=drag[2]-(e.clientX-drag[0])*.6;pitch=Math.max(-85,Math.min(85,drag[3]+(e.clientY-drag[1])*.5));draw()}};
+ canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+ const play=()=>{
+  cancelAnimationFrame(frame);center();const begin=performance.now();
+  function animate(now){
+   if(!canvas.isConnected)return;
+   t=Math.min(1,(now-begin)/2600);frame=t<1?requestAnimationFrame(animate):0;draw()
+  }
+  frame=requestAnimationFrame(animate)
+ };
+ const section=card(title('环球航线'),menu,canvas,label,row(btn('播放航程',play),btn('居中',center)),info('拖动旋转 · 仅作示意，未完成的航线不计入里程'));
+ center();return section
+}
 function annualReport(){
  const log=JSON.parse(Campus.focusLog?.()||'[]'),panel=el('section'),year=today().slice(0,4);
  const years=[...new Set([year,...log.map(r=>r.time.slice(0,4)),...Object.keys(book.practice).map(d=>d.slice(0,4)),...(book.contributions||[]).map(x=>x.date.slice(0,4))])].sort().reverse();
@@ -273,7 +348,7 @@ function annualReport(){
    shelf.append(ticket)
   }
   stamps.append(tickets.length?shelf:p('完成第一趟航班，点亮你的第一站。'));
-  panel.replaceChildren(passport,months,stamps,contributions)
+  panel.replaceChildren(passport,routeGlobe(s.ports),months,stamps,contributions)
  }
  main.append(filter,panel);filter.controlEl.onchange=update;update()
 }
@@ -329,18 +404,27 @@ function portfolio(){
   const mode='look'+theme.controlEl.selectedIndex;
   cover.className='hero folio '+mode;grid.className='folioGrid '+mode
  };
+ const personalize=el('details','','recipe37'),heading=field('封面标题','我的作品集','text',60),
+ author=field('署名（可选）','','text',48),intro=field('封面寄语','','area',220);
+ personalize.append(el('summary','个性化封面'),heading,author,intro,info('仅本次预览和导出使用，不会自动读取账号信息。'));
+ const meta=()=>[val(heading)||'我的作品集',val(author),val(intro)];
+ const updateCover=()=>{
+  cover.querySelector('h1').textContent=meta()[0];
+  cover.querySelector('p').textContent=meta().slice(1).filter(Boolean).join(' · ')||'请检查姓名、单位及分享授权。'
+ };
+ personalize.oninput=updateCover;
  const exportPage=()=>{
   const rows=()=>JSON.stringify(selected().map(v=>v[2]));
-  const chosen=rows(),look=theme.controlEl.selectedIndex;
+  const coverData=meta(),chosen=rows(),look=theme.controlEl.selectedIndex;
   if(!selected().length)return flash('先勾选作品');
-  const sheet=card(title('精选作品 · 未加密'),...selected().map(v=>card(info(v[2][0]),title(v[2][1]),p(v[2][2]))),
+  const sheet=card(title(coverData[0]),info(coverData[1]),p(coverData[2]),title('精选作品 · 未加密'),...selected().map(v=>card(info(v[2][0]),title(v[2][1]),p(v[2][2]))),
    row(btn('返回选择',()=>sheet.remove()),btn('保存离线网页',()=>{
-    if(look!==theme.controlEl.selectedIndex||chosen!==rows()){sheet.remove();return flash('选择已更改，请重新预览')}
-    if(Win.styledPortfolio)Win.styledPortfolio(chosen,look);else Win.portfolio(chosen);sheet.remove()
+    if(JSON.stringify(meta())!==JSON.stringify(coverData)||look!==theme.controlEl.selectedIndex||chosen!==rows()){sheet.remove();return flash('选择已更改，请重新预览')}
+    if(Win.coverPortfolio)Win.coverPortfolio(chosen,look,...coverData);else if(Win.styledPortfolio)Win.styledPortfolio(chosen,look);else Win.portfolio(chosen);sheet.remove()
    },'primary')));
   sheet.classList.add('folioPreview','look'+look);sheet.prepend(info(val(theme)));main.prepend(sheet);window.scrollTo(0,0)
  };
- main.append(cover,theme,
+ main.append(cover,theme,personalize,
  row(btn('添加作品',()=>credential(),'primary'),btn('返回档案',growth)),filters,row(total,btn('预览网页版',exportPage)),grid);
  for(const [date,type,name,detail,edit] of entries){
   const box=el('input');box.type='checkbox';box.onchange=refresh;

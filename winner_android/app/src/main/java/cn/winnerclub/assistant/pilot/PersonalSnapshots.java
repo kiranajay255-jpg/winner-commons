@@ -34,7 +34,7 @@ final class PersonalSnapshots {
         Context app=context.getApplicationContext();
         worker.execute(()->{
             queued.set(false);
-            try{checkpoint(app);failed=false;}catch(Exception e){failed=true;}
+            try{checkpoint(app);failed=false;BackupMirror.schedule(app);}catch(Exception e){failed=true;}
         });
     }
     private static JSONArray index(DraftStore store)throws Exception{

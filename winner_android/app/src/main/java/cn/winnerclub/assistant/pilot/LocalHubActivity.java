@@ -242,6 +242,89 @@ public final class LocalHubActivity extends LocalActivity {
         TextView target=pulse;
         pool.execute(()->{String b=DeskWidget.brief(this);runOnUiThread(()->target.setText("小 Win  /  "+b));});
     }
+    private static final String[] BLOCKS={"今日主卡","快捷操作","每日简报","成长档案","工作清单","问小 Win","最近使用","番茄航班"};
+    private String homeOrder(){
+        int layout=style().getInt("deck",0);
+        return style().getString("blocks38",layout==1?"0132456":layout==2?"013456":"0123456");
+    }
+    private void drawBlock(char id){
+        switch(id){
+        case '0':focusCard();break;
+        case '1':{
+            LinearLayout quick=new LinearLayout(this);
+            quick.setBackground(panel(dark?0xff173a42:0xffe4f2f4,18));
+            String[] shortcuts={"课表","小 Win","同步","备份"};
+            for(int i=0;i<shortcuts.length;i++){
+                final int index=i;
+                TextView item=link(shortcuts[i],()->startActivity(DeskWidget.open(this,index)));
+                item.setContentDescription("打开"+shortcuts[i]);
+                quick.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+            }
+            body.addView(quick);break;
+        }
+        case '2':dailyPanel();break;
+        case '3':
+            body.addView(line("study","成长档案","年度足迹 · 飞行护照 · 项目贡献",
+                ()->startActivity(new Intent(this,CampusActivity.class).putExtra("desk","growth"))));
+            break;
+        case '4':
+            section(body,memberFirst?"今天的安排":"常用管理");
+            if(memberFirst)rows("campus","study","focus","add","week");else rows("campus","study","focus","todos","projects");
+            break;
+        case '5':{
+            LinearLayout ask=line("ask","问小 Win","个人文档、群任务或管理库",()->route("ask"));
+            ask.setBackground(panel(dark?0xff19463f:0xffdaf3eb,16));body.addView(ask);
+            break;
+        }
+        case '6':{
+            String last=style().getString("recent","");
+            section(body,last.isEmpty()?"快捷入口":"最近使用");
+            String alternate=memberFirst?"club":"plan";
+            if(last.isEmpty()||last.equals(alternate))rows(alternate,"devices");else rows(last,alternate);
+            break;
+        }
+        case '7':body.addView(line("focus","番茄航班","开启一次专注飞行",()->route("focus")));break;
+        }
+    }
+    private void editHome(){
+        StringBuilder order=new StringBuilder(homeOrder());
+        LinearLayout list=new LinearLayout(this);list.setOrientation(1);
+        ScrollView scroll=new ScrollView(this);scroll.addView(list);
+        Runnable refresh=new Runnable(){
+            public void run(){
+                list.removeAllViews();
+                String all=order.toString();
+                for(int i=0;i<BLOCKS.length;i++)if(all.indexOf('0'+i)<0)all+=(char)('0'+i);
+                for(int i=0;i<all.length();i++){
+                    char code=all.charAt(i);int at=order.indexOf(String.valueOf(code));
+                    LinearLayout row=new LinearLayout(LocalHubActivity.this);row.setGravity(Gravity.CENTER_VERTICAL);
+                    CheckBox check=new CheckBox(LocalHubActivity.this);
+                    check.setText(BLOCKS[code-'0']);check.setChecked(at>=0);
+                    check.setOnClickListener(v->{if(at<0)order.append(code);else order.deleteCharAt(at);run();});
+                    row.addView(check,new LinearLayout.LayoutParams(0,-2,1));
+                    for(int delta:new int[]{-1,1}){
+                        Button move=new Button(LocalHubActivity.this);
+                        move.setText(delta<0?"↑":"↓");move.setContentDescription((delta<0?"上移":"下移")+check.getText());
+                        move.setEnabled(at>=0&&at+delta>=0&&at+delta<order.length());
+                        move.setOnClickListener(v->{order.deleteCharAt(at);order.insert(at+delta,code);run();});
+                        row.addView(move,new LinearLayout.LayoutParams(dp(52),dp(48)));
+                    }
+                    list.addView(row);
+                }
+            }
+        };
+        refresh.run();
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("首页组件 · 勾选并排序").setView(scroll)
+            .setNegativeButton("取消",null).setNeutralButton("预设",null).setPositiveButton("保存",null).show();
+        d.getButton(-1).setOnClickListener(v->{
+            if(order.length()==0){Toast.makeText(this,"请保留至少一个组件",Toast.LENGTH_SHORT).show();return;}
+            style().edit().putString("blocks38",order.toString()).apply();d.dismiss();page(0);
+        });
+        d.getButton(-3).setOnClickListener(v->new AlertDialog.Builder(this).setTitle("选择首页预设")
+            .setItems(new String[]{"今日优先","成长优先","精简卡片","专注学习"},(popup,n)->{
+                order.setLength(0);order.append(new String[]{"0123456","0132456","013456","71235"}[n]);refresh.run();
+            }).show());
+    }
     private void modernPage(){
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
         TextView identity=link(memberFirst?"个人优先  ⌄":"管理优先  ⌄",()->choose("首页偏好与空间",false,"layout","plan","club"));
@@ -253,36 +336,9 @@ public final class LocalHubActivity extends LocalActivity {
         String detail=new String[]{java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("M 月 d 日  EEEE",java.util.Locale.CHINA)),"群消息与团队工作","文件、知识与创作","账号、设备与偏好"}[tab];
         TextView sub=text(detail,14,0xff52666d,false);sub.setPadding(0,dp(2),0,dp(13));body.addView(sub);
         if(tab==0){
-            focusCard();
-            LinearLayout quick=new LinearLayout(this);
-            quick.setBackground(panel(dark?0xff173a42:0xffe4f2f4,18));
-            String[] shortcuts={"课表","小 Win","同步","备份"};
-            for(int i=0;i<shortcuts.length;i++){
-                final int index=i;
-                TextView item=link(shortcuts[i],()->startActivity(DeskWidget.open(this,index)));
-                item.setContentDescription("打开"+shortcuts[i]);
-                quick.addView(item,new LinearLayout.LayoutParams(0,-2,1));
-            }
-            int layout=style().getInt("deck",0);
-            body.addView(quick);
-            if(layout==0)dailyPanel();
-            body.addView(line("study","成长档案","年度足迹 · 飞行护照 · 项目贡献",
-                ()->startActivity(new Intent(this,CampusActivity.class).putExtra("desk","growth"))));
-            if(layout==1)dailyPanel();
-            body.addView(link("自定义首页 · "+new String[]{"今日优先","成长优先","精简卡片"}[layout],()->{
-                new android.app.AlertDialog.Builder(this).setTitle("首页卡片")
-                  .setSingleChoiceItems(new String[]{"今日优先","成长优先","精简 · 隐藏今日卡"},layout,(dialog,index)->{
-                      style().edit().putInt("deck",index).apply();dialog.dismiss();show();
-                  }).setNegativeButton("取消",null).show();
-            }));
-            section(body,memberFirst?"今天的安排":"常用管理");
-            if(memberFirst)rows("campus","study","focus","add","week");else rows("campus","study","focus","todos","projects");
-            LinearLayout ask=line("ask","问小 Win","个人文档、群任务或管理库",()->route("ask"));
-            ask.setBackground(panel(dark?0xff19463f:0xffdaf3eb,16));body.addView(ask);
-            String last=style().getString("recent","");
-            section(body,last.isEmpty()?"快捷入口":"最近使用");
-            String alternate=memberFirst?"club":"plan";
-            if(last.isEmpty()||last.equals(alternate))rows(alternate,"devices");else rows(last,alternate);
+            String order=homeOrder();
+            for(int n=0;n<order.length();n++)drawBlock(order.charAt(n));
+            body.addView(link("自定义首页 · "+order.length()+" 个组件",this::editHome));
         }else if(tab==1){
             rows("match","minutes","groups","temp","community");
             section(body,"团队工作");rows("projects","competitions","governance");

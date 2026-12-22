@@ -1,5 +1,7 @@
 # Winner Commons
 
+[Android 0.38.0 pilot](docs/mobile-038.md) adds workflow templates, per-run approval, encrypted backups to a user-selected sync folder, an interactive globe, portfolio covers and home layout controls.
+
 [Android 0.37.0 pilot](docs/mobile-037.md) adds reusable workflows, automatic local personal snapshots, three flight environments and portfolio themes.
 
 [Android 0.36.0 pilot](docs/mobile-036.md) adds supervised planning, review and revision, a perspective flight view, offline HTML portfolios and incremental local study snapshots.

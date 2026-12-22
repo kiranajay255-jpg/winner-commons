@@ -322,7 +322,7 @@ public final class CampusActivity extends LocalActivity {
     }
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){
         super.onActivityResult(request,result,data);
-        if(request>=311&&request<=315){assistant.result(request,result,data);return;}
+        if(request>=311&&request<=316){assistant.result(request,result,data);return;}
         if(request!=301||result!=RESULT_OK||data==null||data.getData()==null)return;
         android.net.Uri uri=data.getData();
         if(!"content".equals(uri.getScheme()))return;
@@ -393,5 +393,6 @@ public final class CampusActivity extends LocalActivity {
            "&dark="+getSharedPreferences("desk-style",0).getBoolean("dark",false));
     }
     @Override public void onBackPressed(){if(web!=null)web.evaluateJavascript("window.goBack ? goBack() : Campus.exit()",null);}
+    @Override protected void onPause(){if(assistant!=null)assistant.stopFlow();super.onPause();}
     @Override protected void onDestroy(){cancelTransfer();if(assistant!=null)assistant.destroy();if(web!=null){web.removeJavascriptInterface("Win");web.removeJavascriptInterface("Campus");web.destroy();web=null;}super.onDestroy();}
 }

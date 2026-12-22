@@ -137,3 +137,9 @@ main :is(input,textarea,select,summary,button){scroll-margin-block:88px 110px}
 nav{padding-bottom:max(10px,env(safe-area-inset-bottom))}
 @media(max-width:360px){main{padding-inline:12px}.row button{white-space:normal}nav button{font-size:14px}}
 @media(prefers-reduced-motion:no-preference){input,textarea,select{transition:border-color .15s,box-shadow .15s}details[open]>summary{animation:arrive .25s ease-out}}
+
+.world38{display:block;width:100%;max-width:520px;margin:8px auto;border-radius:22px;touch-action:none;background:radial-gradient(ellipse at 51% 49%,#195378,#0b1c36 70%)}
+details>summary{cursor:pointer;padding-block:10px;color:var(--teal)}
+button[hidden]{display:none!important}
+article{box-shadow:0 4px 16px #142b4010}
+@media(max-width:390px){.recipe37 article{padding-inline:10px}.versions37 button{white-space:normal}}

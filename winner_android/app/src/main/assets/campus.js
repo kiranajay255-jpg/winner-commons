@@ -29,6 +29,7 @@ function select(label,list,value){
 }
 const val=f=>f.controlEl.value.trim();
 function view(name,edit=false){
+ if(window.onFlow){window.onFlow=null;window.Win?.stopFlow?.()}
  if(window.onNearby){window.onNearby=null;Campus.stopTransfer()}
  if(window.onTransfer){window.onTransfer=null;Campus.stopTransfer()}
  editing=edit;nav.hidden=edit;nav.replaceChildren();
