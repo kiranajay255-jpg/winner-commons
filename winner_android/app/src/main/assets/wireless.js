@@ -30,6 +30,7 @@ function trackCards(b,original){
 let activeSlot=0;
 function wireless(){
  view('可信设备同步');
+ main.append(btn('可信设备协作空间',peerSpace,'soft'));
  if(!window.Campus?.network)return main.append(p('请在安卓应用内使用此功能'));
  let state;
  try{state=JSON.parse(Campus.network())}catch{return main.append(p('配对记录暂不可用，请重新打开'))}

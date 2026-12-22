@@ -38,7 +38,7 @@ public final class LocalHubActivity extends LocalActivity {
     private boolean classic;
     private final int[] offsets=new int[4];
     private android.content.SharedPreferences style(){return getSharedPreferences("desk-style",0);}
-    private int accent(){return dark?0xff86e6cb:0xff007560;}
+    private int accent(){return dark?0xff9cebd7:0xff086a5b;}
     private GradientDrawable panel(int color,int radius){
         GradientDrawable bg=new GradientDrawable();bg.setColor(color);bg.setCornerRadius(dp(radius));if(radius>=18)bg.setStroke(1,dark?0x385cd2ba:0x20075661);return bg;
     }
@@ -67,7 +67,7 @@ public final class LocalHubActivity extends LocalActivity {
     }
     private LinearLayout group(LinearLayout parent){
         LinearLayout list=new LinearLayout(this);list.setOrientation(1);
-        list.setBackground(panel(dark?0xff1b3637:Color.WHITE,18));
+        list.setBackground(panel(dark?0xff193638:Color.WHITE,18));
         list.setClipToOutline(true);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(11));parent.addView(list,lp);
         return list;
@@ -374,7 +374,7 @@ public final class LocalHubActivity extends LocalActivity {
         TextView identity=link(memberFirst?"个人优先  ⌄":"管理优先  ⌄",()->choose("首页偏好与空间",false,"layout","plan","club"));
         identity.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
-        top.addView(link("搜索",()->route("all")));top.addView(link("更多",()->choose("快捷操作",false,"devices","add","theme","classic")));
+        top.addView(link("消息",()->startActivity(new Intent(this,CampusActivity.class).putExtra("desk","center"))));top.addView(link("搜索",()->route("all")));top.addView(link("更多",()->choose("快捷操作",false,"devices","add","theme","classic")));
         body.addView(top);
         body.addView(text(HomeIndex.TABS[tab],31,0xff142e31,true));
         String detail=new String[]{java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("M 月 d 日  EEEE",java.util.Locale.CHINA)),"群消息与团队工作","文件、知识与创作","账号、设备与偏好"}[tab];
@@ -435,7 +435,7 @@ public final class LocalHubActivity extends LocalActivity {
             int flags=decor.getSystemUiVisibility(), light=android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
             decor.setSystemUiVisibility(dark?(flags & ~light):(flags | light));
         }
-        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(dark?0xff102628:0xfff0f5f5);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(dark?0xff0e2325:0xfff2f6f5);
         scroll=new ScrollView(this);
         body=new LinearLayout(this);body.setOrientation(1);body.setPadding(dp(17),dp(18),dp(17),dp(20));
         scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -455,7 +455,7 @@ public final class LocalHubActivity extends LocalActivity {
             item.setPadding(0,dp(6),0,dp(5));
             item.setSelected(tab==i);item.setFocusable(true);item.setOnClickListener(v->{if(pos!=tab)v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);page(pos);});
             int color=tab==i?0xff086e64:0xff52666d;
-            if(tab==i){GradientDrawable pill=new GradientDrawable();pill.setColor(dark?0xff255450:0xffdcf3eb);pill.setCornerRadius(dp(18));item.setBackground(pill);}
+            if(tab==i){GradientDrawable pill=new GradientDrawable();pill.setColor(dark?0xff24504e:0xffdaf1e9);pill.setCornerRadius(dp(18));item.setBackground(pill);}
             item.addView(new NavIcon(this,i,dark?(tab==i?0xff72f4cb:0xffabc4c4):color),new LinearLayout.LayoutParams(dp(24),dp(24)));
             TextView caption=text(classic?names[i]:HomeIndex.TABS[i],13,color,tab==i);
             caption.setGravity(Gravity.CENTER);caption.setPadding(0,dp(2),0,0);
@@ -582,6 +582,8 @@ public final class LocalHubActivity extends LocalActivity {
         if(request==ReminderJob.REQUEST)schedule();
     }
     private void inbox(){
+        card(body,"统一消息中心","到期计划 · 智能体 · 复习 · 设备收件",()->startActivity(new Intent(this,CampusActivity.class).putExtra("desk","center")));
+        card(body,"可信设备协作空间","查看传输范围与待处理变化",()->startActivity(new Intent(this,CampusActivity.class).putExtra("desk","peers")));
         int generation=serial;
         try{
             org.json.JSONObject all=CirclePanel.memberships(this);

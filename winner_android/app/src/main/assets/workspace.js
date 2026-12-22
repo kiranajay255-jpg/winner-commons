@@ -167,6 +167,7 @@ function mapView(m){
 function checkArchive(raw){
  if(raw.length>2000000)throw Error();
  const b=JSON.parse(raw);
+ if(b.readMarks!==undefined&&(!Array.isArray(b.readMarks)||b.readMarks.length>500||b.readMarks.some(k=>typeof k!=='string'||!/^[a-z0-9]{1,7}$/.test(k))))throw Error();
  const safeId=x=>typeof x==='string'&&/^[a-z0-9]{3,24}$/.test(x)&&!(x in Object.prototype);
  if(!safeId(b.me)||!b.votes||typeof b.votes!=='object'||!Array.isArray(b.notes)||!Array.isArray(b.events))throw Error();
  if(b.identity!==undefined){
@@ -176,7 +177,7 @@ function checkArchive(raw){
  }
  if(b.recipes!==undefined&&(!Array.isArray(b.recipes)||b.recipes.length>10||b.recipes.some(r=>!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>32||!recipeValid(r.nodes))))throw Error();
  if(b.missions!==undefined&&(!Array.isArray(b.missions)||b.missions.length>15||new Set(b.missions.map(x=>x.id)).size!==b.missions.length||
-  b.missions.some(x=>!safeId(x.id)||typeof x.goal!=='string'||!x.goal.trim()||x.goal.length>240||!valid(x.date)||!Array.isArray(x.steps)||(x.nodes!==undefined&&!recipeValid(x.nodes))||x.steps.length>(x.nodes?.length||3)||
+  b.missions.some(x=>(x.alarm!==undefined&&(!Number.isSafeInteger(x.alarm)||x.alarm<=0||x.alarm>8640000000000000))||!safeId(x.id)||typeof x.goal!=='string'||!x.goal.trim()||x.goal.length>240||!valid(x.date)||!Array.isArray(x.steps)||(x.nodes!==undefined&&!recipeValid(x.nodes))||x.steps.length>(x.nodes?.length||3)||
    x.steps.some(t=>typeof t!=='string'||!t.trim()||t.length>1000))))throw Error();
  if(b.credentials!==undefined&&(!Array.isArray(b.credentials)||b.credentials.some(x=>!x||!safeId(x.id)||!valid(x.date)||!['证书','竞赛','作品'].includes(x.type)||![x.name,x.detail].every(v=>typeof v==='string'))))throw Error();
  if(b.contributions!==undefined&&(!Array.isArray(b.contributions)||b.contributions.some(x=>!x||!safeId(x.id)||!valid(x.date)||![x.project,x.work,x.proof,x.team].every(v=>typeof v==='string'))))throw Error();
@@ -274,6 +275,7 @@ function backupPage(){
 
 function briefPage(){
  view('今日简报');
+ main.append(row(btn('统一消息中心',()=>messageCenter(),'soft'),btn('可信设备协作空间',peerSpace)));
  const day=today(),events=occurrences(day),tasks=JSON.parse(Campus.personal?.()||'[]').filter(t=>!t.done&&t.due&&t.due<=day).sort((a,b)=>a.due.localeCompare(b.due));
  const due=book.cards.filter(c=>c.due<=day).length;
  const now=new Date(),clock=pad(now.getHours())+':'+pad(now.getMinutes());
@@ -416,6 +418,7 @@ function mission(id){
  x.steps.forEach((text,k)=>main.append(card(info('0'+(k+1)+'   '+nodes[k].role),el('pre',text),
   btn('重做此步',()=>confirmAction('移除此步和后续结果，重新开始该步？',()=>commit(b=>b.missions.find(y=>y.id===id).steps.length=k,()=>mission(id)))))));
  if(i<nodes.length){
+  main.append(reminderPanel(x));
   const draft=field('本步草稿','','area',1000),state=info('可手动填写。模型只接收目标和已确认步骤。');
   const ask=()=>{
    if(!Win.provider())return flash('请先设置模型，或手动填写');
@@ -467,4 +470,105 @@ function mission(id){
   if(window.missionExtra)main.append(window.missionExtra(x))
  }
  main.append(btn('返回任务台',()=>missions()))
+}
+
+function reminderPanel(x){
+ const box=el('details'),at=x.alarm,late=at&&at<=Date.now();
+ const scheduled=at&&!late&&Campus.armed?.(x.id,at);
+ const when=new Date(scheduled?at:Date.now()+3600000);
+ const input=field('设备当地时间',iso(when)+'T'+pad(when.getHours())+':'+pad(when.getMinutes()),'datetime-local');
+ const update=stamp=>{
+  commit(b=>{
+   const task=b.missions.find(m=>m.id===x.id);
+   if(stamp)task.alarm=stamp;else delete task.alarm
+  },()=>{
+   const ok=!stamp||Campus.arm?.(x.id,stamp);
+   mission(x.id);
+   flash(!stamp?'定时已取消':ok?'已安排到期检查':'已记入消息中心，系统提醒未安排')
+  })
+ };
+ box.append(el('summary',at?(late?'已到期':scheduled?'已安排':'仅站内 · 可重新安排')+' · '+new Date(at).toLocaleString():'定时任务 · 设置到期检查'),
+  info('一次性检查未完成的步骤。系统可能延迟或禁用通知，重启后请重新安排。外部模型仍需本次确认。'),input,
+  btn('安排检查',()=>{
+   const time=new Date(val(input)).getTime();
+   if(!Number.isFinite(time)||time<=Date.now())return flash('请选择未来时间');
+   update(time)
+  },'primary'));
+ if(at)box.append(btn('取消定时',()=>update(0),'danger'));
+ return card(box)
+}
+function devicesNow(){
+ const devices=[];
+ if(!Campus.slot)return devices;
+ try{
+  for(let n=0;n<3;n++){
+   try{devices.push({...JSON.parse(Campus.slot(n)),n})}
+   catch{devices.push({n,error:true})}
+  }
+ }finally{try{Campus.slot(activeSlot)}catch{}}
+ return devices
+}
+function peerSpace(){
+ view('可信设备协作空间');
+ const devices=devicesNow();
+ main.append(add(el('section','','hero orbit'),info('LOCAL   /   同一可信网络'),el('h1',devices.filter(x=>x.paired).length+' 台已配对'),
+  p('配对不代表在线。仅交换已选课表或记忆卡，更新和删除需要核对。')),
+  row(btn('统一消息中心',()=>messageCenter()),btn('刷新状态',peerSpace,'soft')));
+ for(const s of devices){
+  const name=s.alias||'设备 '+(s.n+1);
+  if(s.error){main.append(card(title(name),p('暂不可读，稍后刷新')));continue}
+  const open=()=>{activeSlot=s.n;wireless()};
+  if(!s.paired){main.append(btn('配对设备 '+(s.n+1),open,'listItem'));continue}
+  const scope=k=>k==='cards'?'记忆卡':k==='schedule'?'课表':'关闭';
+  const box=card(info(s.pending?'待核对 · 新传输暂停':s.role==='wait'?'等待端':s.role==='join'?'连接端':'请选择角色'),
+    title(name),p((s.live?'直连':'自动同步')+' · '+scope(s.auto)+'   /   合并新增 · '+scope(s.merge)),
+    info(s.scheduled||'无后台任务'),p(s.status||'暂无传输记录'),btn('打开同步与授权',open,'soft'));
+  if(s.pending)box.append(btn('核对收件',inboxHub,'primary'));
+  main.append(box)
+ }
+ if(!devices.length)main.append(p('请在安卓应用中管理可信设备'))
+}
+function messageCenter(filter='全部',only=false){
+ view('统一消息中心');
+ const items=[],now=Date.now(),dateKey=today();
+ const push=(group,name,detail,action,id)=>items.push({group,name,detail,action,key:fingerprint(JSON.stringify([group,name,detail,id]))});
+ for(const x of book.missions||[]){
+  const step=(x.nodes||defaultNodes())[x.steps.length];
+  if(!step||!x.alarm)continue;
+  push('智能体',x.goal,(x.alarm<=now?'已到期':'已排期')+' · '+new Date(x.alarm).toLocaleString()+' · '+step.role,()=>mission(x.id),[x.id,x.steps.length])
+ }
+ for(const s of devicesNow()){
+  if(s.error||s.pending||s.status)push('设备',s.alias||'设备 '+(s.n+1),s.error?'设备暂不可读':s.pending?'有变化待核对':s.status,s.pending?inboxHub:peerSpace,[s.n,s.status])
+ }
+ try{
+  for(const x of JSON.parse(Campus.personal?.()||'[]'))if(!x.done&&x.due&&x.due<=dateKey)
+   push('计划',x.title,x.due+' · '+(x.project||'个人计划'),()=>showPlan(x),x.id)
+ }catch{push('计划','计划暂不可读','点此刷新',()=>messageCenter(),'retry')}
+ for(const e of occurrences(dateKey))push('日程',e.name,e.begin+' – '+e.finish,()=>eventForm(e),[e.id,dateKey]);
+ const due=queue(dateKey);
+ if(due.length)push('学习',due.length+' 张卡片待复习','优先逾期与易错卡',()=>{tab=4;study()},[dateKey,...due.map(x=>x.id)]);
+ const seen=new Set(Array.isArray(book.readMarks)?book.readMarks:[]);
+ const visible=items.filter(x=>(filter==='全部'||filter===x.group)&&(!only||!seen.has(x.key)));
+ function mark(list,then){
+  if(list.every(x=>seen.has(x.key)))return then();
+  commit(b=>b.readMarks=[...new Set([...list.map(x=>x.key),...seen])].slice(0,500),then)
+ }
+ main.append(add(el('section','','hero orbit'),info(dateKey+'   /   INBOX'),el('h1',items.filter(x=>!seen.has(x.key)).length+' 条未读'),
+  p('标记已读不会完成任务或接受设备变更。')),
+  row(btn('设备协作',peerSpace),btn('任务台',()=>missions()),btn('刷新',()=>messageCenter(filter,only))));
+ if(Campus.teamInbox)main.append(btn('固定群动态与团队消息 ↗',()=>Campus.teamInbox(),'listItem'));
+ const group=select('消息来源',['全部','智能体','设备','计划','日程','学习'],filter);
+ group.controlEl.onchange=()=>messageCenter(val(group),only);
+ main.append(group,row(btn(only?'显示全部':'仅未读',()=>messageCenter(filter,!only),'soft'),
+  btn('本页标为已读',()=>mark(visible,()=>messageCenter(filter,only)))));
+ if(!visible.length)main.append(card(title('暂无消息'),info('下次打开或刷新时重新汇总。')));
+ const more=btn('查看更多',next);
+ let offset=0;
+ function next(){
+  more.remove();
+  for(const x of visible.slice(offset,offset+20))main.append(card(info((seen.has(x.key)?'已读':'● 未读')+'  /  '+x.group),title(x.name),p(x.detail),
+    btn('查看详情',()=>mark([x],x.action),'soft')));
+  offset+=20;if(offset<visible.length)main.append(more)
+ }
+ next()
 }

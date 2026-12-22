@@ -1,5 +1,7 @@
 # Winner Commons
 
+[Android 0.40.0 pilot](docs/mobile-040.md) adds a unified local inbox, peer dashboard, scheduled workflow checks and interactive great-circle routes.
+
 [Android 0.39.0 pilot](docs/mobile-039.md) adds opt-in event-driven peer sync for paired devices, draggable home components, annual travel achievements and privacy-aware profile pages.
 
 [Android 0.38.0 pilot](docs/mobile-038.md) adds workflow templates, per-run approval, encrypted backups to a user-selected sync folder, an interactive globe, portfolio covers and home layout controls.

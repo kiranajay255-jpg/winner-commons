@@ -18,6 +18,21 @@ public final class CampusActivity extends LocalActivity {
     private NearbyCircle scan,advertiser;
     private void stopAdvertising(){if(advertiser!=null){advertiser.stop();advertiser=null;}}
     private final class Local {
+        @JavascriptInterface public boolean arm(String id,long at){
+            try{
+                if(!MissionJob.arm(CampusActivity.this,id,at))return false;
+                if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
+                    runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},401);});
+                return true;
+            }catch(Exception e){return false;}
+        }
+        @JavascriptInterface public boolean armed(String id,long at){
+            try{return MissionJob.armed(CampusActivity.this,id,at);}catch(Exception e){return false;}
+        }
+        @JavascriptInterface public void teamInbox(){
+            runOnUiThread(()->startActivity(new android.content.Intent(CampusActivity.this,LocalHubActivity.class).putExtra("inbox",true)));
+        }
+
         @JavascriptInterface public String slot(int n){
             if(n<0||n>2)return "";
             current=n;
@@ -302,6 +317,7 @@ public final class CampusActivity extends LocalActivity {
                     String next=DraftStore.hash(value);
                     book.save("book",value);
                     revision=next;
+                    try{MissionJob.prune(CampusActivity.this,new JSONObject(value),restoring);}catch(Exception ignored){}
                     if(!restoring){snapshot(value);WorkspaceJob.changed(CampusActivity.this);}
                     return true;
                 }
@@ -333,7 +349,7 @@ public final class CampusActivity extends LocalActivity {
     }
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){
         super.onActivityResult(request,result,data);
-        if(request>=311&&request<=316){assistant.result(request,result,data);return;}
+        if(request>=311&&request<=316){if(assistant!=null)assistant.result(request,result,data);return;}
         if(request!=301||result!=RESULT_OK||data==null||data.getData()==null)return;
         android.net.Uri uri=data.getData();
         if(!"content".equals(uri.getScheme()))return;
@@ -370,7 +386,7 @@ public final class CampusActivity extends LocalActivity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(request,permissions,grants);
-        if(request==AssistantTools.CAMERA&&grants.length>0&&grants[0]==0)assistant.photo(true);
+        if(assistant!=null&&request==AssistantTools.CAMERA&&grants.length>0&&grants[0]==0)assistant.photo(true);
     }
     private WorkspaceJob.Watch watcher;
     @Override protected void onStart(){
@@ -390,6 +406,23 @@ public final class CampusActivity extends LocalActivity {
         s.setTextZoom(Math.round(getResources().getConfiguration().fontScale*100));
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient(){
+            @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
+                if(view!=web)return true;
+                web=null;
+                cancelTransfer();
+                if(assistant!=null){assistant.destroy();assistant=null;}
+                if(view.getParent() instanceof android.view.ViewGroup)
+                    ((android.view.ViewGroup)view.getParent()).removeView(view);
+                view.destroy();
+                if(!isFinishing()&&!isDestroyed()){
+                    android.widget.Button retry=new android.widget.Button(CampusActivity.this);
+                    retry.setText("页面进程已结束，未保存的输入可能丢失。点此重新打开");
+                    retry.setOnClickListener(v->recreate());
+                    setContentView(retry);
+                }
+                return true;
+            }
+
             public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return true;}
             public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
                 String url=request.getUrl().toString().split("[?]",2)[0];
@@ -411,6 +444,7 @@ public final class CampusActivity extends LocalActivity {
            "&dark="+getSharedPreferences("desk-style",0).getBoolean("dark",false));
     }
     @Override public void onBackPressed(){if(web!=null)web.evaluateJavascript("window.goBack ? goBack() : Campus.exit()",null);}
-    @Override protected void onPause(){if(assistant!=null)assistant.stopFlow();super.onPause();}
+    @Override protected void onPause(){if(assistant!=null)assistant.stopFlow();if(web!=null)web.onPause();super.onPause();}
+    @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
     @Override protected void onDestroy(){cancelTransfer();if(assistant!=null)assistant.destroy();if(web!=null){web.removeJavascriptInterface("Win");web.removeJavascriptInterface("Campus");web.destroy();web=null;}super.onDestroy();}
 }

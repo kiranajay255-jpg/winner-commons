@@ -183,7 +183,7 @@ function growth(){
  ...last.reverse().map(t=>{const meter=el('progress');meter.max=t.total;meter.value=t.correct;return row(info(t.day+' · '+t.correct+'/'+t.total),meter)})),
  card(title('下一步'),p(Object.keys(book.errors).length?'先巩固 '+Object.keys(book.errors).length+' 道错题':queue().length?'今天有 '+queue().length+' 张到期卡':'今天的复习已完成'),row(btn('错题本',mistakes),btn('返回学习中心',study))))
 }
-function diagram(x,nodes){
+function diagram(x,nodes,navigate=graph){
  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
  const shape=(type,attrs,text='')=>{
   const e=document.createElementNS(ns,type);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);
@@ -202,7 +202,7 @@ function diagram(x,nodes){
   const box=shape('g',{transform:'translate('+a+' '+b+')',role:'button',tabindex:0,'aria-label':v.name});
   box.append(shape('rect',{x:-51,y:-28,width:102,height:56,rx:17,fill:center?'#155445':'#d2f3ef'}));
   for(const [s,y] of [[v.type,-6],[short(v),14]])box.append(shape('text',{'text-anchor':'middle',y,'font-size':13,fill:center?'white':'#10493e'},s));
-  box.onclick=()=>center?v.open():graph(v.id);box.onkeydown=e=>{if(e.key==='Enter')box.onclick()}
+  box.onclick=()=>center?v.open():navigate(v.id);box.onkeydown=e=>{if(e.key==='Enter')box.onclick()}
  }
  node(x,170,145,true);ids.forEach((id,i)=>node(nodes.get(id),...points[i],false));return svg
 }
@@ -268,7 +268,8 @@ function routeGlobe(ports,stats){
   return [180+119*(x*Math.cos(a)-z*Math.sin(a)),143-119*(y*Math.cos(b)-h*Math.sin(b)),h*Math.cos(b)+y*Math.sin(b)]
  };
  const arc=(end,f)=>{
-  const p=start.map((x,i)=>x*(1-f)+end[i]*f);
+  const angle=Math.acos(Math.min(1,Math.max(-1,start.reduce((sum,x,i)=>sum+x*end[i],0))));
+  const p=start.map((x,i)=>x*Math.sin(angle*(1-f))+end[i]*Math.sin(angle*f));
   return p.map(x=>x*(1+.13*Math.sin(Math.PI*f))/Math.hypot(...p))
  };
  const line=(arr,color,w)=>{
@@ -296,37 +297,73 @@ function routeGlobe(ports,stats){
  for(let i=-180;i<180;i+=30)grids.push(Array.from({length:61},(_,n)=>unit(i,n*3-90)));
  for(let i=-60;i<=60;i+=30)grids.push(Array.from({length:121},(_,n)=>unit(n*3-180,i)));
  const routes=airports.map(([name,code,x,y])=>({name,code,end:unit(x,y),path:Array.from({length:61},(_,k)=>arc(unit(x,y),k/60))}));
+ const journal=el('div','','journey40');
  const draw=()=>{
   ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,360,290);
+  for(let i=1;i<72;i++){
+   ctx.fillStyle=i%3?'#a4dff066':'#fff9';
+   ctx.fillRect(i*79%360,i*i*13%290,1.2,1.2)
+  }
   const g=ctx.createRadialGradient(130,68,10,180,143,120);
   g.addColorStop(0,'#337f93');g.addColorStop(.86,'#102f52');g.addColorStop(1,'#24567a');
   ctx.beginPath();ctx.arc(180,143,119,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
   for(const p of grids)line(p,'#7ed2cf55',.6);
   for(const p of coasts)line(p,'#96dfc9a6',1.5);
+  for(const r of routes)dot(r.end,2,'#b5cadd');
   for(const r of routes)if(ports.has(r.name)){line(r.path,'#68e6c1',1.15);dot(r.end,2.5,'#94ffe1')}
   const route=routes[menu.controlEl.selectedIndex];
   line(route.path,'#ffcb75',2.2);dot(start,4,'white');dot(route.end,4,'#ffcb75');
-  if(frame)dot(arc(route.end,t),4,'white');
+  if(frame){
+   const [x,y,z]=project(arc(route.end,t)),[u,v]=project(arc(route.end,t+.001));
+   if(z>=0||Math.hypot(x-180,y-143)>=119){
+    ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(v-y,u-x));
+    ctx.fillStyle='white';ctx.shadowBlur=6;ctx.shadowColor='#ffbd58';
+    ctx.beginPath();ctx.moveTo(9,0);ctx.lineTo(-5,-6);ctx.lineTo(-2,0);ctx.lineTo(-5,6);ctx.fill();ctx.restore()
+   }
+  }
   ctx.fillStyle='#e7fcff';ctx.font='bold 12px sans-serif';ctx.fillText('SHA   /   '+route.code,12,18)
  };
  const center=()=>{
   const r=routes[menu.controlEl.selectedIndex],p=arc(r.end,.5);
   yaw=Math.atan2(p[0],p[2])/rad;pitch=Math.atan2(p[1],Math.hypot(p[0],p[2]))/rad;
+  const km=Math.round(6371*Math.acos(Math.max(-1,Math.min(1,r.end.reduce((s,v,i)=>s+v*start[i],0)))));
+  const visits=stats.rows.filter(x=>x.arrival===r.name&&x.target>0&&x.bank>=x.target&&x.target<=7200000)
+    .sort((a,b)=>b.time.localeCompare(a.time));
+  journal.replaceChildren(title(r.code+'   /   约 '+km.toLocaleString()+' km'),info('示意球面距离 · 本年抵达 '+visits.length+' 次'));
+  for(const v of visits.slice(0,3))journal.append(el('p',v.time.slice(0,10)+' · '+Math.floor(v.target/60000)+' 分钟 · '+(v.category||'未分组')));
   label.textContent='上海 → '+r.name+(ports.has(r.name)?' · 本年已抵达':' · 预览航线');draw()
  };
- menu.controlEl.onchange=center;
+ function chooseRoute(i){
+  cancelAnimationFrame(frame);frame=0;menu.controlEl.selectedIndex=i;center()
+ }
+ menu.controlEl.onchange=()=>chooseRoute(menu.controlEl.selectedIndex);
  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]};
  canvas.onpointermove=e=>{if(drag){yaw=drag[2]-(e.clientX-drag[0])*.6;pitch=Math.max(-85,Math.min(85,drag[3]+(e.clientY-drag[1])*.5));draw()}};
- canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+ canvas.onpointercancel=()=>drag=null;
+ canvas.onpointerup=e=>{
+  if(!drag)return;
+  const tap=Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6;drag=null;
+  if(!tap)return;
+  const b=canvas.getBoundingClientRect();
+  let index=-1,best=16;
+  routes.forEach((r,i)=>{
+   const [x,y,z]=project(r.end),d=Math.hypot(x-(e.clientX-b.left)*360/b.width,y-(e.clientY-b.top)*290/b.height);
+   if(z>0&&d<best){best=d;index=i}
+  });
+  if(index>=0)chooseRoute(index)
+ };
  const play=()=>{
   cancelAnimationFrame(frame);center();const begin=performance.now();
   function animate(now){
-   if(!canvas.isConnected)return;
+   if(!canvas.isConnected||document.hidden){frame=0;return;}
    t=Math.min(1,(now-begin)/2600);frame=t<1?requestAnimationFrame(animate):0;draw()
   }
   frame=requestAnimationFrame(animate)
  };
- const section=card(title('环球航线'),menu,canvas,label,row(btn('播放航程',play),btn('居中',center)),info('拖动旋转 · 仅作示意，未完成的航线不计入里程'));
+ const section=card(title('环球航线'),menu,canvas,label,row(btn('播放航程',play),btn('居中',center),btn('下一站',()=>{
+  const i=routes.findIndex((_,k)=>!ports.has(routes[(menu.controlEl.selectedIndex+k+1)%routes.length].name));
+  chooseRoute((menu.controlEl.selectedIndex+1+Math.max(0,i))%routes.length)
+ })),journal,info('点选城市 · 拖动旋转 · 仅作示意，未完成的航线不计入里程'));
  const awards=travelAwards(stats);
  const badges=el('div','','badges39');
  for(const [name,n,total] of awards){

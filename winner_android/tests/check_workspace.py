@@ -325,6 +325,35 @@ with sync_playwright() as pw:
         for mode in ("workspace('原型')","mapView(book.maps[0])","scanPage()","backupPage()","wireless()","briefPage()","actionDraft('会议')","growth()","inboxHub()"):
             ev(mode)
             assert ev("document.documentElement.scrollWidth<=innerWidth"),(w,mode)
+    ev("""window.timing={};Campus.arm=(id,at)=>!!(timing[id]=at);Campus.armed=(id,at)=>timing[id]===at;
+      window.task40=book.missions.find(x=>x.steps.length<(x.nodes?.length||3));mission(task40.id)""")
+    click("定时任务 · 设置到期检查")
+    click("安排检查")
+    assert ev("Campus.armed(task40.id,book.missions.find(x=>x.id===task40.id).alarm)")
+    ev("messageCenter('智能体')")
+    click('本页标为已读')
+    click('仅未读')
+    assert p.get_by_text('暂无消息',exact=True).count()
+    ev("commit(b=>b.missions.find(x=>x.id===task40.id).alarm=1,()=>messageCenter('智能体',true))")
+    assert '已到期' in p.locator('main').inner_text()
+    click('查看详情')
+    p.locator('summary').filter(has_text='已到期').first.click()
+    click('取消定时')
+    assert ev("!book.missions.find(x=>x.id===task40.id).alarm")
+    ev("""window.selected=-1;activeSlot=2;Campus.slot=n=>{selected=n;if(n===0)throw Error();
+       return JSON.stringify({paired:n===1,pending:n===1,alias:'实验室平板',merge:'cards',auto:'schedule'})};peerSpace()""")
+    assert ev("selected===2") and '实验室平板' in p.locator('main').inner_text()
+    p.set_viewport_size(dict(width=390,height=844))
+    shot('peers')
+    ev("messageCenter()")
+    shot('center')
+    for w in (320,390,430,840):
+        p.set_viewport_size(dict(width=w,height=740))
+        for mode in ("messageCenter()","peerSpace()","mission(task40.id)","annualReport()"):
+            ev(mode)
+            assert ev("document.documentElement.scrollWidth<=innerWidth"),(w,mode)
+    click('下一站')
+    assert 'km' in p.locator('.journey40').inner_text()
     assert not errors,errors
     browser.close()
     print('Workspace search, citations, OCR review, maps, sync controls, restore and layouts passed')

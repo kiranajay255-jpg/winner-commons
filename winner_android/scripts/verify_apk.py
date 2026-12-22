@@ -30,9 +30,10 @@ def verify(apk,sdk):
     assert 'cleartextTrafficPermitted=false' in network
     assert '"system"' in network and '"user"' in network
     components=re.split(r'\n\s+E: (?:activity|service|receiver|provider) \(line=\d+\)',manifest)[1:]
-    assert len(components)==19
-    for name in ('.CampusActivity','.FocusReminder','.PhotoGrant','.WorkspaceJob','.DeskWidget'):
+    assert len(components)==20
+    for name in ('.CampusActivity','.FocusReminder','.PhotoGrant','.WorkspaceJob','.MissionJob','.DeskWidget'):
         assert sum(('"' + name + '"') in c for c in components)==1
+    assert any('".MissionJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
     assert any('".WorkspaceJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
     assert any('".ReminderJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
     assert manifest.count(':foregroundServiceType(')==2

@@ -151,3 +151,15 @@ article{box-shadow:0 4px 16px #142b4010}
 .monogram39{display:grid;place-items:center;float:right;width:54px;height:54px;border-radius:50%;background:#ffffff25;font-size:25px;border:1px solid currentColor}
 .hero.folio{overflow-wrap:anywhere}
 @media(max-width:360px){.badges39{grid-template-columns:1fr 1fr}.badges39>div{padding:10px 7px;font-size:14px}}
+
+:root{--radius:20px;--space:16px;--hit:48px;--elevation:0 5px 20px #10344709}
+article,.hero{border-radius:var(--radius);padding:var(--space);box-shadow:var(--elevation)}
+article{border:1px solid var(--line)}
+button,input,select,summary{min-height:var(--hit);max-width:100%}
+summary{cursor:pointer;padding-block:11px;font-weight:650;color:var(--teal)}
+button:focus-visible,summary:focus-visible,input:focus,textarea:focus,select:focus{outline:3px solid var(--teal);outline-offset:2px}
+.journey40{background:var(--bg);border-radius:15px;padding:14px;margin-block:12px;font-variant-numeric:tabular-nums}
+.journey40 p{margin:8px 0 0}
+main{scroll-padding-block:70px 150px}
+@media(max-width:380px){:root{--space:12px}main{padding-inline:10px}nav{padding-inline:5px}.row{gap:6px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
