@@ -63,6 +63,12 @@ public final class LocalHubActivity extends LocalActivity {
         row.addView(type("›",24,false,accent()));
         row.setClickable(true);row.setFocusable(true);row.setContentDescription(heading+"，"+sub);
         row.setOnClickListener(x->callback.run());
+        row.setOnLongClickListener(v->{
+            AlertDialog preview=new AlertDialog.Builder(this).setTitle(heading).setMessage(sub)
+                .setNegativeButton("返回",null).setPositiveButton("打开",(d,n)->v.performClick()).create();
+            preview.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            preview.show();return true;
+        });
         return row;
     }
     private LinearLayout group(LinearLayout parent){
@@ -104,7 +110,17 @@ public final class LocalHubActivity extends LocalActivity {
         head.addView(link("关闭",dialog::dismiss));sheet.addView(head);
         EditText query=new EditText(dialog.getContext());query.setSingleLine(true);query.setHint("搜索旧名称，如甘特图、电脑配对");
         query.setTextSize(15);query.setSaveEnabled(false);query.setMinHeight(dp(50));
-        if(search)sheet.addView(query);
+        if(search){
+            sheet.addView(query);
+            LinearLayout shortcuts=new LinearLayout(this);
+            String[] labels={"简报","任务台","收件","协作"};
+            String[] desks={"brief","tasks","center","peers"};
+            for(int i=0;i<4;i++){
+                int n=i;
+                shortcuts.addView(link(labels[i],()->{dialog.dismiss();openDesk(desks[n]);}),new LinearLayout.LayoutParams(0,-2,1));
+            }
+            sheet.addView(shortcuts);
+        }
         ScrollView pane=new ScrollView(this);LinearLayout column=new LinearLayout(this);column.setOrientation(1);
         pane.addView(column);sheet.addView(pane,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout list=group(column);
@@ -155,6 +171,7 @@ public final class LocalHubActivity extends LocalActivity {
             case "focus":
                 if(personalFocus!=null)personalFocus.dismiss();
                 personalFocus=new FocusPanel(this,dark,"personal",null);
+                personalFocus.onClose=()->{if(!isFinishing()&&!isDestroyed()&&momentRefresh!=null&&!pool.isShutdown())momentRefresh.run();};
                 personalFocus.show();break;
             case "plan":personal();break;
             case "week":case "gantt":case "report":case "add":new PersonalDesk(this,pool).open(key);break;
@@ -224,6 +241,7 @@ public final class LocalHubActivity extends LocalActivity {
     private TextView pulse;
     @Override protected void onResume(){
         super.onResume();
+        if(momentRefresh!=null)momentRefresh.run();
         PersonalSnapshots.schedule(this);
         if(!pool.isShutdown())pool.execute(()->{
             DeskWidget.refresh(this);
@@ -401,6 +419,50 @@ public final class LocalHubActivity extends LocalActivity {
         };
         glyph.setBounds(0,0,dp(24),dp(24));return glyph;
     }
+    private Runnable momentRefresh;
+    private int pickMoment(int fallback){
+        try{
+            String flight=new DraftStore(this,"focus-v1").load("focus-v1:personal");
+            if(!flight.isEmpty()&&new org.json.JSONObject(flight).optJSONObject("run")!=null)return 6;
+            String today=java.time.LocalDate.now().toString();
+            String raw=new DraftStore(this,"personal-plan-v1").load("list");
+            org.json.JSONArray plans=new org.json.JSONArray(raw.isEmpty()?"[]":raw);
+            for(int i=0;i<plans.length();i++){
+                org.json.JSONObject x=plans.getJSONObject(i);
+                if(!x.optBoolean("done")&&!x.optString("due").isEmpty()&&x.optString("due").compareTo(today)<=0)return 7;
+            }
+            synchronized(WorkspaceArchive.class){
+                DraftStore inbox=WorkspaceJob.inbox(this);
+                for(int i=0;i<3;i++)if(!inbox.load(WorkspaceJob.slot(i)).isEmpty())return 8;
+            }
+            String rawBook=new DraftStore(this,"campus-v1").load("book");
+            if(!rawBook.isEmpty()){
+                org.json.JSONObject b=new org.json.JSONObject(rawBook);
+                org.json.JSONArray missions=b.optJSONArray("missions"),cards=b.optJSONArray("cards");
+                for(int i=0;missions!=null&&i<missions.length();i++){
+                    org.json.JSONObject x=missions.getJSONObject(i);
+                    if(x.optLong("alarm",Long.MAX_VALUE)<=System.currentTimeMillis()&&MissionJob.pending(b,x.optString("id"))!=null)return 9;
+                }
+                for(int i=0;cards!=null&&i<cards.length();i++)
+                    if(cards.getJSONObject(i).optString("due","9999").compareTo(today)<=0)return 10;
+            }
+        }catch(Exception ignored){}
+        int hour=java.time.LocalTime.now().getHour();
+        return hour<9?4:hour>=21?1:fallback;
+    }
+    private void showMoment(FrameLayout slot,int index){
+        String[] hints={"开始一段飞行","看见自己的足迹","把想法拆成行动","找一段空闲时间","回顾今日安排","整理学习卡片",
+            "回到航班","看看待办","核对设备收件","查看任务接力","复习到期卡片"};
+        String[] captions={"选一个目的地，留一点安静时间","在地球上回看最近的航程","用模板开启一次任务接力","对照日程，约个合适的时间","查看计划与复习进度","从一张问题卡开始",
+            "有一段计时尚未结算","今天或更早的计划还有待办","有来自已配对设备的变化","预约时间已到，查看执行情况","优先回忆最近学过的内容"};
+        String[] keys={"focus","growth","tasks","match","brief","study","focus","plan","peers","center","study"};
+        LinearLayout tile=line("study",hints[index],captions[index],()->{
+            if(index==1||index==2||index==4||index==8||index==9)openDesk(keys[index]);
+            else route(keys[index]);
+        });
+        tile.setBackground(panel(dark?0xff1e4043:0xffe2f1ef,20));
+        slot.removeAllViews();slot.addView(tile);appear(tile);
+    }
     private boolean expanded;
     private void openDesk(String key){
         startActivity(new Intent(this,CampusActivity.class).putExtra("desk",key));
@@ -422,24 +484,33 @@ public final class LocalHubActivity extends LocalActivity {
         }
         LinearLayout.LayoutParams box=new LinearLayout.LayoutParams(-1,-2);
         box.topMargin=dp(10);body.addView(bar,box);
-        section(body,"今天试试");
-        String[] hints={"开始一段飞行","看见自己的足迹","把想法拆成行动","找一段空闲时间","回顾今日安排","整理学习卡片"};
-        String[] captions={"选一个目的地，留一点安静时间","在地球上回看最近的航程","用模板开启一次任务接力","对照日程，约个合适的时间","查看计划与复习进度","从一张问题卡开始"};
-        int index=(java.time.LocalDate.now().getDayOfYear()+style().getInt("explore41",0))%hints.length;
-        LinearLayout suggestion=line("study",hints[index],captions[index],()->{
-            if(index==1||index==2||index==4)openDesk(index==1?"growth":index==2?"tasks":"brief");
-            else route(index==0?"focus":index==3?"match":"study");
-        });
-        suggestion.setBackground(panel(dark?0xff1e4043:0xffe2f1ef,20));
-        body.addView(suggestion);
+        section(body,"此刻");
+        FrameLayout slot=new FrameLayout(this);
+        body.addView(slot);
+        int initial=(java.time.LocalDate.now().getDayOfYear()+style().getInt("explore41",0))%6;
+        int[] index={initial};
+        Runnable refresh=()->{
+            int generation=serial;
+            pool.execute(()->{
+                int candidate=pickMoment(initial);
+                runOnUiThread(()->{
+                    if(generation!=serial||!slot.isAttachedToWindow()||slot.getTag()!=null)return;
+                    index[0]=candidate;showMoment(slot,candidate);
+                });
+            });
+        };
+        showMoment(slot,initial);slot.post(refresh);
+        momentRefresh=refresh;
         LinearLayout options=new LinearLayout(this);
         TextView next=link("换一个",()->{
-            style().edit().putInt("explore41",(style().getInt("explore41",0)+1)%hints.length).apply();page(0);
+            slot.setTag(Boolean.TRUE);
+            index[0]=(index[0]+1)%6;
+            showMoment(slot,index[0]);
         });
         options.addView(next,new LinearLayout.LayoutParams(0,-2,1));
         options.addView(link("全部组件  ↓",()->{expanded=true;page(0);}),new LinearLayout.LayoutParams(0,-2,1));
         body.addView(options);
-        appear(suggestion);
+
     }
     private void appear(android.view.View v){
         if(!android.animation.ValueAnimator.areAnimatorsEnabled())return;
@@ -452,7 +523,9 @@ public final class LocalHubActivity extends LocalActivity {
         TextView identity=link(memberFirst?"个人优先  ⌄":"管理优先  ⌄",()->choose("首页偏好与空间",false,"layout","plan","club"));
         identity.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
-        top.addView(link("消息",()->startActivity(new Intent(this,CampusActivity.class).putExtra("desk","center"))));top.addView(link("搜索",()->route("all")));top.addView(link("更多",()->choose("快捷操作",false,"devices","add","theme","classic")));
+        top.addView(link("消息",()->openDesk("center")));
+        top.addView(link("搜索",()->route("all")));
+        top.addView(link("更多",()->choose("快捷操作",false,"add","devices","theme","classic")));
         body.addView(top);
         body.addView(text(HomeIndex.TABS[tab],31,0xff142e31,true));
         String detail=new String[]{java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("M 月 d 日  EEEE",java.util.Locale.CHINA)),"群消息与团队工作","文件、知识与创作","账号、设备与偏好"}[tab];
@@ -530,6 +603,12 @@ public final class LocalHubActivity extends LocalActivity {
         setContentView(root);page(tab);
     }
     private void page(int selected){
+        momentRefresh=null;
+        int from=tab;
+        if(from!=selected&&android.animation.ValueAnimator.areAnimatorsEnabled()){
+            body.animate().cancel();body.setAlpha(.8f);body.setTranslationX(dp(12)*(selected>from?1:-1));
+            body.animate().alpha(1).translationX(0).setDuration(230).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
         if(!classic && selected!=tab)offsets[tab]=scroll.getScrollY();
         tab=selected;serial++;index=0;
         if(tab==1 || tab==3)getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
@@ -545,7 +624,20 @@ public final class LocalHubActivity extends LocalActivity {
             item.addView(new NavIcon(this,i,dark?(tab==i?0xff72f4cb:0xffabc4c4):color),new LinearLayout.LayoutParams(dp(24),dp(24)));
             TextView caption=text(classic?names[i]:HomeIndex.TABS[i],13,color,tab==i);
             caption.setGravity(Gravity.CENTER);caption.setPadding(0,dp(2),0,0);
-            item.addView(caption);nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+            item.addView(caption);item.setOnLongClickListener(v->{route("all");return true;});
+            item.setOnTouchListener(new android.view.View.OnTouchListener(){
+                float x,y;
+                public boolean onTouch(android.view.View v,android.view.MotionEvent e){
+                    if(e.getActionMasked()==0){x=e.getRawX();y=e.getRawY();}
+                    float dx=e.getRawX()-x;
+                    if(e.getActionMasked()==1&&Math.abs(dx)>dp(55)&&Math.abs(dx)>2*Math.abs(e.getRawY()-y)){
+                        v.setPressed(false);v.cancelLongPress();
+                        page(Math.max(0,Math.min(3,tab+(dx<0?1:-1))));return true;
+                    }
+                    return false;
+                }
+            });
+            nav.addView(item,new LinearLayout.LayoutParams(0,-2,1));
         }
         if(!classic){
             modernPage();

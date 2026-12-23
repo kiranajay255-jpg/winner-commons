@@ -610,13 +610,30 @@ function messageCenter(filter='全部',only=false){
  group.controlEl.onchange=()=>messageCenter(val(group),only);
  main.append(group,row(btn(only?'显示全部':'仅未读',()=>messageCenter(filter,!only),'soft'),
   btn('本页标为已读',()=>mark(visible,()=>messageCenter(filter,only)))));
+ if(visible.length)main.append(info('横滑卡片切换已读状态，可撤销'));
  if(!visible.length)main.append(card(title('暂无消息'),info('下次打开或刷新时重新汇总。')));
  const more=btn('查看更多',next);
  let offset=0;
  function next(){
   more.remove();
-  for(const x of visible.slice(offset,offset+20))main.append(card(info((seen.has(x.key)?'已读':'● 未读')+'  /  '+x.group),title(x.name),p(x.detail),
-    btn('查看详情',()=>mark([x],x.action),'soft')));
+  for(const x of visible.slice(offset,offset+20)){
+   const was=seen.has(x.key);
+   const toggle=()=>{
+    const before=copy(book.readMarks||[]),y=scrollY;
+    const redraw=()=>{messageCenter(filter,only);window.scrollTo(0,y)};
+    commit(b=>b.readMarks=was?before.filter(k=>k!==x.key):[x.key,...before].slice(0,500),()=>{
+     redraw();flash(was?'已标为未读':'已标为已读');
+     const after=JSON.stringify(book.readMarks);
+     $('aside').append(btn('撤销',()=>{
+      if(JSON.stringify(book.readMarks)!==after)return flash('列表已更新');
+      commit(b=>b.readMarks=before,()=>{redraw();flash('已撤销')})
+     }))
+    })
+   };
+   const tile=card(info((was?'已读':'● 未读')+'  /  '+x.group),title(x.name),p(x.detail),
+     row(btn('查看详情',()=>mark([x],x.action),'soft'),btn(was?'标为未读':'标为已读',toggle)));
+   swipeAction(tile,toggle);main.append(tile)
+  }
   offset+=20;if(offset<visible.length)main.append(more)
  }
  next()

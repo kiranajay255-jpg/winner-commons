@@ -28,7 +28,54 @@ function select(label,list,value){
  s.value=value;n.append(s);n.controlEl=s;return n
 }
 const val=f=>f.controlEl.value.trim();
+function swipeAction(node,run){
+ let origin;
+ node.classList.add('swipe42');
+ node.onpointerdown=e=>{
+  if(!e.isPrimary||e.button!==0||e.target.closest('button,input,textarea,select,a')){origin=null;return}
+  origin=[e.pointerId,e.clientX,e.clientY];
+  node.setPointerCapture?.(e.pointerId)
+ };
+ node.onpointercancel=node.onlostpointercapture=()=>{origin=null;node.classList.remove('armed42')};
+ node.onpointermove=e=>{
+  if(!origin||origin[0]!==e.pointerId)return;
+  const dx=e.clientX-origin[1],dy=e.clientY-origin[2];
+  node.classList.toggle('armed42',Math.abs(dx)>60&&Math.abs(dx)>2*Math.abs(dy))
+ };
+ node.onpointerup=e=>{
+  if(!origin||origin[0]!==e.pointerId)return;
+  const dx=e.clientX-origin[1],dy=e.clientY-origin[2];
+  origin=null;node.classList.remove('armed42');
+  if(Math.abs(dx)>68&&Math.abs(dx)>2*Math.abs(dy)&&node.isConnected)run(dx)
+ }
+}
+const jump=el('dialog','','jump42'),launcher=btn('前往',openJump,'jumpButton');
+jump.setAttribute('aria-label','快捷前往');
+document.body.append(jump);
+$('header small').replaceWith(launcher);
+function openJump(){
+ if(editing||jump.open)return;
+ const close=()=>jump.close();
+ const f=field('查找功能','','search',32),list=el('section','','jumpGrid');
+ const links=[
+  ['今日简报',briefPage],['消息中心',()=>messageCenter()],['设备协作',peerSpace],['小 Win',()=>workspace()],
+  ['智能体任务',()=>missions()],['成长档案',growth],['备份恢复',backupPage],['拍照制卡',scanPage],['思维导图',mapList],
+  ...['课表','约时间','知识笔记','会议纪要','学习中心'].map((name,i)=>[name,()=>{tab=i;query='';render()}])
+ ];
+ const draw=()=>{
+  list.replaceChildren();
+  for(const [name,run] of links)if(name.toLowerCase().includes(val(f).toLowerCase()))
+   list.append(btn(name,()=>{close();run()},'soft'));
+  if(!list.childElementCount)list.append(info('换个关键词试试'))
+ };
+ f.controlEl.oninput=draw;
+ jump.replaceChildren(row(title('快捷前往'),btn('关闭',close)),f,list);draw();
+ jump.showModal()
+}
 function view(name,edit=false){
+ if(jump.open)jump.close();
+ if($('aside button'))$('aside').hidden=true;
+ launcher.hidden=edit;
  if(window.onFlow){window.onFlow=null;window.Win?.stopFlow?.()}
  if(window.onNearby){window.onNearby=null;Campus.stopTransfer()}
  if(window.onTransfer){window.onTransfer=null;Campus.stopTransfer()}
@@ -46,7 +93,7 @@ function confirmAction(msg,run){
  const c=card(p(msg),row(btn('保留',()=>c.remove()),btn('确认',()=>{c.remove();run()},'danger')));
  main.prepend(c);window.scrollTo(0,0)
 }
-window.goBack=()=>editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
+window.goBack=()=>jump.open?jump.close():editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
 $('#back').onclick=window.goBack;
 function commit(change,after=render,sync=false){
  const next=copy(book);change(next);if(!sync){track(next,book);trackCards(next,book)}

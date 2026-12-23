@@ -173,3 +173,17 @@ main button:active{transform:scale(.978)}
 main .hero.orbit{background:radial-gradient(circle at 91% 15%,#ffe3a1 0 5%,transparent 5.4%),radial-gradient(ellipse at 115% 140%,#57989e 0 38%,transparent 38.4%),linear-gradient(125deg,#142f4c,#105664)}
 main .hero.orbit p{max-width:87%}
 @media(prefers-reduced-motion:reduce){main button:active{transform:none}}
+
+.jumpButton{background:var(--mint);padding:8px 16px;min-height:44px;border-radius:22px}
+.jump42{width:min(92%,460px);max-height:80vh;overflow:auto;border:1px solid var(--line);border-radius:26px;padding:18px;background:var(--paper);color:var(--ink);box-shadow:0 16px 70px #081d2938}
+.jump42::backdrop{background:#081d2966}
+.jump42 .row{justify-content:space-between}
+.jump42 .row>*{flex:none}
+.jumpGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.swipe42{touch-action:pan-y pinch-zoom;transition:transform .18s ease,background-color .2s}
+.swipe42.armed42{background:var(--mint);transform:scale(.976)}
+aside button{margin-left:10px;background:transparent;color:#adffea;min-height:40px}
+@keyframes rise42{from{opacity:.4;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+ .jump42[open],.question+hr+pre{animation:rise42 .26s cubic-bezier(.2,.8,.2,1)}
+}

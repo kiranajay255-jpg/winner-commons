@@ -1,5 +1,7 @@
 # Winner Commons
 
+[Android 0.42.0 pilot](docs/mobile-042.md) adds local suggestions, quick navigation, reversible message gestures and a focus view with optional ambient sound.
+
 [Android 0.41.0 pilot](docs/mobile-041.md) adds a compact home, opt-in one-shot scheduled drafts, recurring checks, peer status and trip playback.
 
 [Android 0.40.0 pilot](docs/mobile-040.md) adds a unified local inbox, peer dashboard, scheduled workflow checks and interactive great-circle routes.

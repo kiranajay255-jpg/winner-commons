@@ -54,7 +54,8 @@ function recall(c){
   ['忘记','吃力','记得','轻松'].forEach((name,i)=>actions.append(btn(name+' · '+interval(c,i)+' 天',()=>rate(c.id,i),i===2?'primary':'soft')));
   box.append(el('hr'),el('pre',c.a),info('根据回忆情况选择下次间隔'),actions)
  },'primary');
- box.append(flip);main.append(box,row(btn('编辑',()=>cardForm(c)),btn('返回学习中心',study)))
+  swipeAction(box,()=>{if(flip.isConnected)flip.click()});
+ box.append(flip,info('也可横滑揭晓答案'));main.append(box,row(btn('编辑',()=>cardForm(c)),btn('返回学习中心',study)))
 }
 function study(){
  tab=4;view('学习中心');

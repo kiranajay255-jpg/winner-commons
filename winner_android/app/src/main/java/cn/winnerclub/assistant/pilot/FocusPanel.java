@@ -17,6 +17,81 @@ import java.util.*;
 final class FocusPanel {
     private final Activity owner;
     private final Dialog dialog;
+    Runnable onClose;
+    private boolean immersive;
+    private LinearLayout header,container;
+    private android.media.AudioTrack audio;
+    private Button sound;
+    private int audioGeneration;
+    private void silence(){
+        audioGeneration++;
+        if(audio!=null){audio.release();audio=null;}
+        if(sound!=null)sound.setText("听风声");
+    }
+    private void wind(){
+        if(audio!=null){silence();return;}
+        if(!route.moving){toast("开始或继续计时后再开启");return;}
+        int generation=++audioGeneration;
+        sound.setText("准备中…");
+        new Thread(()->{
+            int rate=16000;
+            short[] wave=new short[rate*8];
+            java.util.Random rand=new java.util.Random(42);
+            double low=0,slow=0;
+            for(int i=0;i<wave.length;i++){
+                low+=.12*(rand.nextDouble()*2-1-low);
+                slow+=.014*(low-slow);
+                double fade=Math.min(1,Math.min(i,wave.length-1-i)/800.0);
+                wave[i]=(short)((low-slow)*(3400+950*Math.cos(i*Math.PI*4/wave.length))*fade);
+            }
+            owner.runOnUiThread(()->{
+                if(generation!=audioGeneration||!immersive||!dialog.isShowing()||!dialog.getWindow().getDecorView().hasWindowFocus()||!route.moving)return;
+                try{
+                    audio=new android.media.AudioTrack.Builder()
+                        .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())
+                        .setAudioFormat(new android.media.AudioFormat.Builder().setSampleRate(rate)
+                            .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).build())
+                        .setTransferMode(android.media.AudioTrack.MODE_STATIC).setBufferSizeInBytes(wave.length*2).build();
+                    if(audio.write(wave,0,wave.length)!=wave.length||audio.setLoopPoints(0,wave.length,-1)!=0)throw new IllegalStateException();
+                    audio.play();sound.setText("关闭风声");
+                }catch(RuntimeException e){silence();toast("当前设备暂不能播放");}
+            });
+        },"focus-wind").start();
+    }
+    private void immersiveView(JSONObject r){
+        LinearLayout sky=column();
+        sky.setPadding(dp(16),dp(18),dp(16),dp(18));
+        GradientDrawable gradient=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xff0b2038,0xff174555,0xff102433});
+        gradient.setCornerRadius(dp(28));sky.setBackground(gradient);body.addView(sky);
+        TextView city=label("SHA   /   上海   →   "+r.optString("arrival",destination()),18,0xffa8efdc);
+        city.setGravity(Gravity.CENTER);sky.addView(city);
+        digits=label("",52,Color.WHITE);digits.setGravity(Gravity.CENTER);sky.addView(digits);
+        route=new FlightView(owner,isNight());
+        route.depth=true;route.cinematic=state.optBoolean("sky41",true);
+        route.auto=state.optBoolean("sun");route.scene=state.optInt("scene37",0);
+        int weather=state.optInt("weather");route.weather=weather==3?LocalDate.now().getDayOfYear()%3:weather;
+        route.setContentDescription("航班视角，轻触切换地图");
+        route.setOnClickListener(v->{route.depth=!route.depth;route.invalidate();});
+        sky.addView(route,new LinearLayout.LayoutParams(-1,dp(164)));
+        progress=new ProgressBar(owner,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff8af3d3));
+        sky.addView(progress,-1,dp(18));
+        caption=label("",16,0xffd6e9e7);caption.setGravity(Gravity.CENTER);sky.addView(caption);
+        LinearLayout controls=new LinearLayout(owner);sky.addView(controls);
+        pause=button("",this::toggleClock,true);fill(controls,pause);
+        sound=button("听风声",this::wind,false);fill(controls,sound);
+        sky.addView(button("返回航班",()->{immersive=false;render(1);},false));
+        if(android.animation.ValueAnimator.areAnimatorsEnabled()){
+            sky.setAlpha(.6f);sky.setScaleX(.975f);sky.setScaleY(.975f);
+            sky.animate().alpha(1).scaleX(1).scaleY(1).setDuration(320).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
+        refresh();
+    }
+    private void toggleClock(){
+        if(save(d->{JSONObject a=d.getJSONObject("run");boolean running=a.getLong("start")>=0;
+            a.put("bank",used(a)).put("start",running?-1:SystemClock.elapsedRealtime()).put("boot",boot);
+        }))render(1);
+    }
     private final DraftStore vault;
     private final String scope;
     private final int ink,muted,card,accent,base,boot;
@@ -140,22 +215,25 @@ final class FocusPanel {
         dialog=new Dialog(host,dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
         Window win=dialog.getWindow();win.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        LinearLayout root=column();root.setBackgroundColor(base);
+        LinearLayout root=column();container=root;root.setBackgroundColor(base);
         root.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(dp(16),insets.getSystemWindowInsetTop()+dp(6),dp(16),insets.getSystemWindowInsetBottom()+dp(8));return insets;
         });
-        LinearLayout head=new LinearLayout(host);head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout head=new LinearLayout(host);header=head;head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(label(team?"联合日程":"个人日程",24,ink),new LinearLayout.LayoutParams(0,-2,1));
         head.addView(button("关闭",this::requestClose,false));root.addView(head);
         nav=new LinearLayout(host);root.addView(nav);
         scroll=new ScrollView(host);body=column();scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         dialog.setContentView(root);
         dialog.setOnKeyListener((d,k,e)->{
-            if(k!=KeyEvent.KEYCODE_BACK||!writing)return false;
+            if(k!=KeyEvent.KEYCODE_BACK)return false;
+            if(immersive){if(e.getAction()==KeyEvent.ACTION_UP){immersive=false;render(1);}return true;}
+            if(!writing)return false;
             if(e.getAction()==KeyEvent.ACTION_UP)requestClose();
             return true;
         });
-        dialog.setOnDismissListener(d->handler.removeCallbacksAndMessages(null));
+        root.getViewTreeObserver().addOnWindowFocusChangeListener(has->{if(!has)silence();});
+        dialog.setOnDismissListener(d->{silence();handler.removeCallbacksAndMessages(null);if(onClose!=null)onClose.run();});
         if(shared!=null)for(int i=0;i<shared.length();i++)items.add(shared.optJSONObject(i));
         try{
             String local=new DraftStore(host,"personal-plan-v1").load("list");
@@ -216,6 +294,11 @@ final class FocusPanel {
         }catch(Exception e){toast("未保存。请检查存储空间或清理旧记录。");return false;}
     }
     private void render(int target){
+        silence();sound=null;
+        immersive=immersive&&target==1&&state.optJSONObject("run")!=null;
+        header.setVisibility(immersive?View.GONE:View.VISIBLE);
+        nav.setVisibility(immersive?View.GONE:View.VISIBLE);
+        container.setBackgroundColor(immersive?0xff0b2038:base);
         handler.removeCallbacks(tick);page=target;writing=false;body.removeAllViews();nav.removeAllViews();
         scroll.scrollTo(0,0);
         String[] names={"日程","航班","成果"};
@@ -289,6 +372,7 @@ final class FocusPanel {
     }
     private void timer(){
         JSONObject r=state.optJSONObject("run");
+        if(immersive&&r!=null){immersiveView(r);return;}
         LinearLayout hero=block();
         GradientDrawable sky=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff102540,0xff254b72,isNight()?0xff383558:0xff167579});
         sky.setCornerRadius(dp(22));hero.setBackground(sky);
@@ -344,11 +428,9 @@ final class FocusPanel {
             body.addView(button("切换为自由专注",()->{selection="自由专注";reference="";render(1);},false));
         }else{
             cabinLinks();
-            pause=button("",()->{
-                if(save(d->{JSONObject a=d.getJSONObject("run");boolean running=a.getLong("start")>=0;
-                    a.put("bank",used(a)).put("start",running?-1:SystemClock.elapsedRealtime()).put("boot",boot);
-                }))render(1);
-            },true);body.addView(pause);
+            pause=button("",this::toggleClock,true);
+            LinearLayout actions=new LinearLayout(owner);body.addView(actions);fill(actions,pause);
+            fill(actions,button("沉浸模式",()->{immersive=true;render(1);},false));
             if(!r.optBoolean("rest"))body.addView(button("结束并记成果",this::finish,false));
             body.addView(button(r.optBoolean("rest")?"结束休息":"放弃本轮",()->{
                 if(r.optBoolean("rest"))discard();
@@ -377,6 +459,10 @@ final class FocusPanel {
         digits.setText(FocusTime.clock(left));progress.setProgress((int)(elapsed*1000/total));
         caption.setText(left==0?"已抵达 · 请记录成果":active?(route.fraction<.16f?"爬升":route.fraction>.84f?"进近":"巡航中")+" · "+progress.getProgress()/10+"%":"已暂停");
         pause.setVisibility(left==0?View.GONE:View.VISIBLE);pause.setText(active?"暂停":"继续");
+        if(immersive&&left==0){
+            silence();sound.setVisibility(View.GONE);
+            caption.setText("已抵达 · 返回航班记录成果");
+        }
         if(left>0&&active)handler.postDelayed(tick,1+(left-1)%1000);
     }
     private EditText field(String hint){

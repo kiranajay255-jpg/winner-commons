@@ -125,3 +125,27 @@ body:has(.flow-night) #dynamicModal :is(label,h3,.modal-close){color:#d8f5ef!imp
 #mainApp.hub-modern .hub-picker .agenda-launch{width:100%;padding:15px 14px;margin-bottom:12px;border-radius:18px;text-align:left;background:linear-gradient(110deg,#07493f,#137865);color:white;font-weight:600;line-height:1.6}
 #mainApp.hub-modern .hub-picker .agenda-launch:after{content:'›';float:right}
 .hub-modern .flow-grid .marked{font-weight:700}
+
+/* Shared touch and motion rules for the embedded business workspace. */
+#mainApp.hub-modern{--desk-ink:#143433;--desk-edge:#dbe9e4;--desk-surface:#fff;--desk-soft:#e3f3ed;--desk-action:#0a6b5b;--desk-base:#f2f6f5}
+#mainApp.hub-modern.flow-night{--desk-ink:#eefaf5;--desk-edge:#355855;--desk-surface:#193638;--desk-soft:#24504e;--desk-action:#a4ead7;--desk-base:#102628}
+#mainApp.hub-modern .hub-picker:not([hidden]){background:var(--desk-base);padding:0 16px 40px}
+#mainApp.hub-modern .hub-picker>div:first-child:not(.flow){background:var(--desk-base);padding:14px 0 6px;position:sticky;top:0;z-index:3}
+#mainApp.hub-modern .hub-picker>article:has(>button[data-route]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,156px),1fr));gap:10px;background:transparent;border-radius:0}
+#mainApp.hub-modern .hub-picker>article>button[data-route]{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;line-height:1.5;padding:16px 12px;min-height:74px;border:1px solid var(--desk-edge);border-radius:18px;background:var(--desk-surface);color:var(--desk-ink);font-weight:650;box-shadow:0 4px 14px #142a3705}
+#mainApp.hub-modern .hub-picker>article>button[data-route]::after{float:none;display:grid;place-content:center;flex:none;width:26px;height:26px;border-radius:50%;background:var(--desk-soft);color:var(--desk-action)}
+#mainApp.hub-modern .hub-picker>article>button[data-route]:active{background:var(--desk-soft)}
+#mainApp.hub-modern .page.active :is(.card,.v2-project-card,.v2-task-card,.stat-card,.resource-card){border-radius:20px!important;border:1px solid var(--desk-edge);box-shadow:0 5px 17px #122c3407!important}
+#mainApp.hub-modern .page.active :is(.btn,button:not(.nav-item)){border-radius:13px;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+#mainApp.hub-modern .page.active :is(input:not([type=checkbox],[type=radio]),textarea,select){font-size:16px;max-width:100%;border-radius:13px}
+#mainApp.hub-modern .page.active :is(.v2-work-tabs,.tabs){overflow-x:auto;scrollbar-width:thin;overscroll-behavior-inline:contain}
+#mainApp.hub-modern .page.active .v2-work-tab{flex-shrink:0}
+#mainApp.hub-modern :is(button,summary,input,textarea,select):focus-visible{outline:3px solid var(--desk-action);outline-offset:2px}
+@keyframes deskEnter42{from{opacity:.65;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+ #mainApp.hub-modern .page.active,#mainApp.hub-modern .hub-picker:not([hidden]){animation:deskEnter42 .24s cubic-bezier(.2,.75,.25,1)}
+ #mainApp.hub-modern .hub-picker button[data-route]{animation:deskEnter42 .26s backwards;transition:transform .16s ease}
+ #mainApp.hub-modern .hub-picker button[data-route]:nth-child(n+3){animation-delay:.04s}
+ #mainApp.hub-modern .hub-picker button[data-route]:nth-child(n+5){animation-delay:.08s}
+ #mainApp.hub-modern .hub-picker button[data-route]:active{transform:scale(.975)}
+}
