@@ -6,7 +6,7 @@ import android.content.*;
 import android.os.*;
 import org.json.*;
 
-/** Only opaque ids and deadlines leave the encrypted notebook. Never invokes a model. */
+/** Only opaque ids and deadlines leave the encrypted notebook. AutoDraft verifies local one-use authority separately. */
 public final class MissionJob extends JobService {
     private static final int BASE=34100;
     private static final String CHANNEL="mission-ready";
@@ -49,6 +49,8 @@ public final class MissionJob extends JobService {
             if(next<0)return false;
             PersistableBundle extras=new PersistableBundle();
             extras.putString("mission",id);extras.putLong("at",at);
+            int days=x.optInt("repeat41");
+            if(days==1||days==7)extras.putInt("days",days);
             return jobs.schedule(new JobInfo.Builder(next,new ComponentName(c,MissionJob.class))
                 .setMinimumLatency(delay).setOverrideDeadline(delay+60000).setExtras(extras).build())==JobScheduler.RESULT_SUCCESS;
         }
@@ -57,6 +59,24 @@ public final class MissionJob extends JobService {
         for(JobInfo j:c.getSystemService(JobScheduler.class).getAllPendingJobs())
             if(ours(j)&&id.equals(j.getExtras().getString("mission"))&&at==j.getExtras().getLong("at"))return true;
         return false;
+    }
+    private void repeatCheck(JobParameters p){
+        int days=p.getExtras().getInt("days",0);
+        if(days!=1&&days!=7)return;
+        synchronized(WorkspaceArchive.class){
+            try{
+                String id=p.getExtras().getString("mission","");
+                JSONObject x=AutoDraft.current(this,id);
+                long at=p.getExtras().getLong("at");
+                if(x==null||x.optLong("alarm")!=at||x.optInt("repeat41")!=days||at>System.currentTimeMillis())return;
+                long interval=days*86400000L;
+                long delay=interval-(System.currentTimeMillis()-at)%interval;
+                JobInfo existing=getSystemService(JobScheduler.class).getPendingJob(p.getJobId());
+                if(existing!=null&&(!ours(existing)||!id.equals(existing.getExtras().getString("mission"))||at!=existing.getExtras().getLong("at")))return;
+                getSystemService(JobScheduler.class).schedule(new JobInfo.Builder(p.getJobId(),new ComponentName(this,MissionJob.class))
+                    .setMinimumLatency(delay).setOverrideDeadline(delay+60000).setExtras(p.getExtras()).build());
+            }catch(Exception ignored){}
+        }
     }
     private final JobParameters[] active=new JobParameters[15];
     @Override public boolean onStartJob(JobParameters p){
@@ -69,6 +89,15 @@ public final class MissionJob extends JobService {
                     JSONObject x=pending(new JSONObject(new DraftStore(this,"campus-v1").load("book")),id);
                     if(x==null||x.optLong("alarm")!=p.getExtras().getLong("at"))return;
                     if(System.currentTimeMillis()<x.optLong("alarm")){arm(this,id,x.optLong("alarm"));return;}
+                }
+                try{
+                    AutoDraft.run(this,p.getExtras().getString("mission",""),p.getExtras().getLong("at"),()->{
+                        synchronized(active){return active[slot]==p;}
+                    });
+                }catch(Exception ignored){}
+                synchronized(WorkspaceArchive.class){
+                    JSONObject latest=AutoDraft.current(this,p.getExtras().getString("mission",""));
+                    if(latest==null||latest.optLong("alarm")!=p.getExtras().getLong("at"))return;
                     NotificationManager nm=getSystemService(NotificationManager.class);
                     nm.createNotificationChannel(new NotificationChannel(CHANNEL,"任务接力",NotificationManager.IMPORTANCE_DEFAULT));
                     if(!nm.areNotificationsEnabled())return;
@@ -85,6 +114,7 @@ public final class MissionJob extends JobService {
                 new Handler(getMainLooper()).post(()->{
                     synchronized(active){if(active[slot]!=p)return;active[slot]=null;}
                     jobFinished(p,false);
+                    if(p.getExtras().getInt("days",0)>0)new Thread(()->repeatCheck(p),"repeat-check").start();
                 });
             }
         },"mission-check").start();

@@ -18,6 +18,35 @@ public final class CampusActivity extends LocalActivity {
     private NearbyCircle scan,advertiser;
     private void stopAdvertising(){if(advertiser!=null){advertiser.stop();advertiser=null;}}
     private final class Local {
+        @JavascriptInterface public void pulse(){
+            WorkspaceJob.window.open();
+            WorkspaceJob.changed(CampusActivity.this);
+        }
+        @JavascriptInterface public String liveStatus(){
+            try{
+                JSONArray all=new JSONArray();
+                for(int i=0;i<3;i++){
+                    String key=WorkspaceJob.slot(i);
+                    String phase=WorkspaceJob.phase.get(i);
+                    boolean pending=!WorkspaceJob.inbox(CampusActivity.this).load(key).isEmpty();
+                    String last=getSharedPreferences("sync-state",0).getString(key,"尚未建立连接");
+                    all.put(new JSONObject().put("n",i).put("pending",pending)
+                        .put("label",pending?"待核对":phase!=null?phase:"上次 · "+last));
+                }
+                return all.toString();
+            }catch(Exception e){return "";}
+        }
+        @JavascriptInterface public void allowDraft(String id){AutoDraft.request(CampusActivity.this,id);}
+        @JavascriptInterface public String scheduledDraft(String id){
+            synchronized(WorkspaceArchive.class){
+                try{
+                    JSONObject s=AutoDraft.state(CampusActivity.this,id);
+                    if(!AutoDraft.valid(CampusActivity.this,id,s.optString("signature")))return "{}";
+                    return new JSONObject().put("checked",s.optLong("checked")).put("status",s.optString("status")).put("result",s.optString("result")).toString();
+                }catch(Exception e){return "{}";}
+            }
+        }
+
         @JavascriptInterface public boolean arm(String id,long at){
             try{
                 if(!MissionJob.arm(CampusActivity.this,id,at))return false;
@@ -317,6 +346,7 @@ public final class CampusActivity extends LocalActivity {
                     String next=DraftStore.hash(value);
                     book.save("book",value);
                     revision=next;
+                    try{AutoDraft.prune(CampusActivity.this,new JSONObject(old.isEmpty()?"{}":old),new JSONObject(value),restoring);}catch(Exception ignored){}
                     try{MissionJob.prune(CampusActivity.this,new JSONObject(value),restoring);}catch(Exception ignored){}
                     if(!restoring){snapshot(value);WorkspaceJob.changed(CampusActivity.this);}
                     return true;

@@ -32,11 +32,15 @@ function view(name,edit=false){
  if(window.onFlow){window.onFlow=null;window.Win?.stopFlow?.()}
  if(window.onNearby){window.onNearby=null;Campus.stopTransfer()}
  if(window.onTransfer){window.onTransfer=null;Campus.stopTransfer()}
+ if(window.peerClock){clearInterval(window.peerClock);window.peerClock=null}
+ window.onGrant=null;
  editing=edit;nav.hidden=edit;nav.replaceChildren();
  if(!edit)['课表','约时间','笔记','纪要','学习'].forEach((name,i)=>{
    const b=btn(name,()=>{tab=i;query='';render()});b.setAttribute('aria-pressed',String(i===tab));nav.append(b)
  });
- main.replaceChildren(el('h1',name));window.scrollTo(0,0);
+ main.replaceChildren(el('h1',name));
+ if(main.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  main.animate([{opacity:.78,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});window.scrollTo(0,0);
 }
 function confirmAction(msg,run){
  const c=card(p(msg),row(btn('保留',()=>c.remove()),btn('确认',()=>{c.remove();run()},'danger')));
@@ -255,7 +259,7 @@ try{
  studyState(book);brainState(book);book.maps??=[];
  for(const e of book.events)book.clocks[e.id]??={[book.me]:1};
  const notice=acceptNewBatches();
- const initial=Campus.searchTerm?.(),desk=Campus.desk?.();if(desk==="center")messageCenter();else if(desk==="peers")peerSpace();else if(desk==="brief")briefPage();else if(desk==="sync")wireless();else if(desk==="backup")backupPage();else if(desk==="growth")growth();else if(typeof initial==="string")workspace(initial);else render();if(notice)flash(notice)
+ const initial=Campus.searchTerm?.(),desk=Campus.desk?.();if(desk==="tasks")missions();else if(desk==="center")messageCenter();else if(desk==="peers")peerSpace();else if(desk==="brief")briefPage();else if(desk==="sync")wireless();else if(desk==="backup")backupPage();else if(desk==="growth")growth();else if(typeof initial==="string")workspace(initial);else render();if(notice)flash(notice)
 }catch{
  main.replaceChildren(card(title('校园资料暂时无法打开'),p('已保留原文件，请返回后重试。')))
 }

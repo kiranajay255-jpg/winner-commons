@@ -360,10 +360,28 @@ function routeGlobe(ports,stats){
   }
   frame=requestAnimationFrame(animate)
  };
+ const replay=btn('回放本年足迹',()=>{
+  const visits=stats.rows.filter(x=>x.target>0&&x.target<=7200000&&x.bank>=x.target&&routes.some(r=>r.name===x.arrival))
+   .sort((a,b)=>a.time.localeCompare(b.time));
+  if(!visits.length)return flash('完成一次航班后再来回放');
+  cancelAnimationFrame(frame);
+  let i=0,startTime=0;
+  const step=now=>{
+   if(!canvas.isConnected||document.hidden){frame=0;return}
+   if(!startTime){
+    startTime=now;menu.controlEl.value=visits[i].arrival;center();
+    label.textContent=(i+1)+' / '+visits.length+' · '+visits[i].time.slice(0,10)+' · 上海 → '+visits[i].arrival
+   }
+   t=Math.min(1,(now-startTime)/1800);draw();
+   if(t===1){i++;startTime=0}
+   frame=i<visits.length?requestAnimationFrame(step):0
+  };
+  frame=requestAnimationFrame(step)
+ });
  const section=card(title('环球航线'),menu,canvas,label,row(btn('播放航程',play),btn('居中',center),btn('下一站',()=>{
   const i=routes.findIndex((_,k)=>!ports.has(routes[(menu.controlEl.selectedIndex+k+1)%routes.length].name));
   chooseRoute((menu.controlEl.selectedIndex+1+Math.max(0,i))%routes.length)
- })),journal,info('点选城市 · 拖动旋转 · 仅作示意，未完成的航线不计入里程'));
+ })),row(replay,btn('停止播放',()=>chooseRoute(menu.controlEl.selectedIndex))),journal,info('点选城市 · 拖动旋转 · 仅作示意，未完成的航线不计入里程'));
  const awards=travelAwards(stats);
  const badges=el('div','','badges39');
  for(const [name,n,total] of awards){

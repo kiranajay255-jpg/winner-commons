@@ -40,14 +40,30 @@ final class FocusPanel {
         int hour=java.time.LocalTime.now().getHour();
         return state.optBoolean("sun",false)?hour<6||hour>=18:state.optBoolean("night");
     }
+    private boolean pinned(String city){
+        JSONArray a=state.optJSONArray("ports41");
+        if(a!=null)for(int i=0;i<a.length();i++)if(city.equals(a.optString(i)))return true;
+        return false;
+    }
+    private void pinPort(){
+        String city=destination();
+        JSONArray next=new JSONArray(),a=state.optJSONArray("ports41");
+        if(!pinned(city))next.put(city);
+        if(a!=null)for(int i=0;i<a.length()&&next.length()<12;i++)if(!city.equals(a.optString(i)))next.put(a.optString(i));
+        if(save(x->x.put("ports41",next)))render(1);
+    }
     private void choosePort(){
         String[] base={"东京","北京","香港","新加坡","悉尼","巴黎","伦敦","开罗","纽约","旧金山","迪拜","里约"};
         LinkedHashSet<String> ports=new LinkedHashSet<>();
+        JSONArray saved=state.optJSONArray("ports41");
+        if(saved!=null)for(int i=0;i<saved.length();i++)ports.add(saved.optString(i));
         if(!state.optString("favorite").isEmpty())ports.add(state.optString("favorite"));
         ports.addAll(Arrays.asList(base));
         String[] cities=ports.toArray(new String[0]);
+        String[] display=cities.clone();
+        for(int i=0;i<cities.length;i++)if(pinned(cities[i]))display[i]="★  "+cities[i];
         new AlertDialog.Builder(dialog.getContext()).setTitle("从上海出发 · 选择目的地")
-          .setItems(cities,(d,n)->{if(save(x->x.put("arrival",cities[n])))render(1);})
+          .setItems(display,(d,n)->{if(save(x->x.put("arrival",cities[n])))render(1);})
           .setNegativeButton("取消",null).show();
     }
     private void flightSettings(){
@@ -279,6 +295,7 @@ final class FocusPanel {
         hero.addView(label("WIN  /  "+group()+"     "+(r==null?"候机":r.optBoolean("rest")?"休息中":"飞行任务"),15,0xffadebd8));
         route=new FlightView(owner,isNight());
         route.auto=state.optBoolean("sun");
+        route.cinematic=state.optBoolean("sky41",true);
         route.scene=state.optInt("scene37",0);
         route.depth=state.optBoolean("depth",true);
         route.setContentDescription(route.depth?"三维航班 · 轻触切换航线图":"航线图 · 轻触切换三维航班");
@@ -301,6 +318,7 @@ final class FocusPanel {
         digits=label(FocusTime.clock(minutes*60000L),48,Color.WHITE);digits.setGravity(Gravity.CENTER);hero.addView(digits);
         progress=new ProgressBar(owner,null,android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffa2f6d6));hero.addView(progress,-1,dp(22));
+        if(r==null)body.addView(button("确认起飞",()->start(minutes,false),true));
         caption=label("选择时长 · 分钟",15,muted);body.addView(caption);
         if(r==null){
             LinearLayout options=new LinearLayout(owner);body.addView(options);
@@ -313,10 +331,15 @@ final class FocusPanel {
                 public void onStopTrackingTouch(SeekBar s){render(1);}
             });
             body.addView(custom,-1,dp(54));
-            body.addView(button("切换航线 · "+destination(),this::choosePort,false));
+            LinearLayout ports=new LinearLayout(owner);body.addView(ports);
+            fill(ports,button("切换航线 · "+destination(),this::choosePort,false));
+            fill(ports,button(pinned(destination())?"★ 已收藏":"☆ 收藏",this::pinPort,false));
             LinearLayout prefs=new LinearLayout(owner);body.addView(prefs);
             fill(prefs,button("航班偏好",this::flightSettings,false));fill(prefs,button("快捷白名单",this::cabin,false));
-            body.addView(button("确认起飞",()->start(minutes,false),true));
+
+            body.addView(button(route.cinematic?"云海光影 · 切回经典":"经典航道 · 开启云海光影",()->{
+                if(save(x->x.put("sky41",!route.cinematic).put("depth",true)))render(1);
+            },false));
             body.addView(button("休息 5 分钟",()->start(5,true),false));
             body.addView(button("切换为自由专注",()->{selection="自由专注";reference="";render(1);},false));
         }else{
@@ -352,7 +375,7 @@ final class FocusPanel {
         route.moving=active&&left>0;route.fraction=Math.min(1f,elapsed/(float)Math.max(1,total));route.invalidate();
         route.setKeepScreenOn(active&&left>0&&state.optBoolean("awake"));
         digits.setText(FocusTime.clock(left));progress.setProgress((int)(elapsed*1000/total));
-        caption.setText(left==0?"已抵达 · 请记录成果":active?"巡航中 · "+progress.getProgress()/10+"%":"已暂停");
+        caption.setText(left==0?"已抵达 · 请记录成果":active?(route.fraction<.16f?"爬升":route.fraction>.84f?"进近":"巡航中")+" · "+progress.getProgress()/10+"%":"已暂停");
         pause.setVisibility(left==0?View.GONE:View.VISIBLE);pause.setText(active?"暂停":"继续");
         if(left>0&&active)handler.postDelayed(tick,1+(left-1)%1000);
     }

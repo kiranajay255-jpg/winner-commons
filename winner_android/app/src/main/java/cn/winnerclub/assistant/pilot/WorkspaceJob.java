@@ -11,6 +11,13 @@ import java.util.concurrent.*;
 /** Scheduled work only stages authenticated deltas; the foreground UI owns every merge. */
 public final class WorkspaceJob extends JobService {
     static final int ID=31410;
+    static final ConcurrentHashMap<Integer,String> phase=new ConcurrentHashMap<>();
+    static final AtomicWindow window=new AtomicWindow();
+    static final class AtomicWindow {
+        volatile long until;
+        void open(){until=android.os.SystemClock.elapsedRealtime()+45000;}
+        boolean live(){return android.os.SystemClock.elapsedRealtime()<until;}
+    }
     static String slot(int n){return n==0?"peer":"peer"+n;}
     static String tag(String secret)throws Exception{return DraftStore.hash("study-nsd:"+secret).substring(0,12);}
     static DraftStore inbox(Context c){return new DraftStore(c,"study-inbox");}
@@ -32,7 +39,7 @@ public final class WorkspaceJob extends JobService {
         final Runnable pulse=new Runnable(){
             public void run(){
                 changed(app);
-                handler.postDelayed(this,65000);
+                handler.postDelayed(this,window.live()?15000:65000);
             }
         };
         final ConnectivityManager.NetworkCallback callback=new ConnectivityManager.NetworkCallback(){
@@ -154,12 +161,15 @@ public final class WorkspaceJob extends JobService {
                 String[] data=snapshot(new JSONObject(raw),kind.equals("cards"));
                 getMainExecutorCompat().post(()->{
                     if(stopped)return;
+                    phase.put(n,host?"等待对端":"寻找已配对设备");
                     if(host){nsd.advertise(group);address.complete(own);}
                     else nsd.find(group,address::complete);
                 });
                 String dest=address.get(15,TimeUnit.SECONDS);
                 if(dest==null||!authorized())throw new Exception();
                 link.permit=this::authorized;
+                if(authorized())phase.put(n,host?"等待握手":"正在连接");
+                link.connected=()->{if(authorized())phase.put(n,"已连接 · 交换变化");};
                 String[] received=link.run(dest,host,key,false,kind,data[0],data[1]);
                 synchronized(WorkspaceArchive.class){
                     if(!authorized()||!key.equals(new DraftStore(WorkspaceJob.this,"study-peer-v1").load(slot(n))))return;
@@ -177,7 +187,7 @@ public final class WorkspaceJob extends JobService {
                     java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))+" · "+status;
                 getMainExecutorCompat().post(()->{
                     if(attempts.get(params.getJobId())!=this)return;
-                    attempts.remove(params.getJobId());stop();
+                    attempts.remove(params.getJobId());phase.remove(n);stop();
                     getSharedPreferences("sync-state",0).edit().putString(slot(n),message).apply();
                     jobFinished(params,retry);DeskWidget.refresh(WorkspaceJob.this);
                 });
@@ -189,6 +199,6 @@ public final class WorkspaceJob extends JobService {
         Attempt a=new Attempt(p);attempts.put(p.getJobId(),a);new Thread(a::run,"workspace-sync").start();return true;
     }
     @Override public boolean onStopJob(JobParameters p){
-        Attempt a=attempts.remove(p.getJobId());if(a!=null)a.stop();return false;
+        Attempt a=attempts.remove(p.getJobId());if(a!=null){a.stop();phase.remove(a.n);}return false;
     }
 }

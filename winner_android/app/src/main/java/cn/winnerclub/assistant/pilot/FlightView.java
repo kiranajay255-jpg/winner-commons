@@ -8,6 +8,37 @@ final class FlightView extends View {
     boolean moving,depth;
     private long frame;
     private float travel,altitude,bank;
+    boolean cinematic;
+    private final Path viewport=new Path();
+    private void mist(Canvas c){
+        for(int layer=0;layer<2;layer++){
+            p.setColor(layer==0?0x22f8ffff:0x43f8ffff);
+            for(int i=0;i<5;i++){
+                float x=((i*91+420-travel*(layer+1))%420+420)%420-50;
+                float y=12+(i*17+layer*11)%21;
+                c.drawOval(x-28,y-2,x+22,y+2,p);
+                c.drawOval(x-14,y-5,x+9,y+1,p);
+            }
+        }
+    }
+    private void light(Canvas c){
+        float sun=fraction*270+26;
+        int top=night?0xff091830:0xff185188;
+        int bottom=night?0xff697ba5:0xffa5e7ed;
+        if(fraction>.62f){
+            float fade=Math.min(1,(fraction-.62f)*3);
+            top=(Integer)new android.animation.ArgbEvaluator().evaluate(fade,top,0xff292554);
+            bottom=(Integer)new android.animation.ArgbEvaluator().evaluate(fade,bottom,0xffff9f78);
+        }
+        p.setShader(new LinearGradient(0,0,0,45,top,bottom,Shader.TileMode.CLAMP));
+        c.drawRect(0,0,320,44,p);p.setShader(null);
+        float y=32-20*(float)Math.sin(fraction*Math.PI);
+        p.setColor(0x20fff0b6);c.drawCircle(sun,y,21,p);
+        p.setColor(0x40fff0b6);c.drawCircle(sun,y,13,p);
+        p.setColor(0xffffebbf);c.drawCircle(sun,y,8,p);
+        if(night){p.setColor(0xff223456);c.drawCircle(sun+3,y-2,7,p);}
+        mist(c);
+    }
     private final Path face=new Path();
     private void vertex(float x,float y,float z,boolean first){
         float scale=108f/z;
@@ -62,7 +93,8 @@ final class FlightView extends View {
         altitude=5+cruise*14;
         bank=cruise*.23f*(float)Math.sin(travel*Math.PI/30);
         c.save();
-        Path mask=new Path();mask.addRoundRect(0,0,320,108,12,12,Path.Direction.CW);c.clipPath(mask);
+        Path mask=viewport;mask.rewind();mask.addRoundRect(0,0,320,108,12,12,Path.Direction.CW);c.clipPath(mask);
+        if(cinematic)light(c);
         p.setColor(scene==1?(night?0xff0d3051:0xff087f9d):night?0xff192948:0xff438590);c.drawRect(0,37,320,108,p);
         for(int i=0;scene==0&&i<18;i++){
             int x=i*21;
@@ -92,6 +124,7 @@ final class FlightView extends View {
                 }
             }
         }
+        if(!cinematic||fraction<.16f||fraction>.84f){
         terrain(c,night?0xff13233a:0xff32566b,-7,7,3,240);
         for(int i=19;i>=0;i--){
             float z=5+i*12-travel%12;
@@ -104,6 +137,15 @@ final class FlightView extends View {
                 if(scene==0&&i%3==0){
                     terrain(c,night?0xff264664:0xff609e98,side*10,side*36,z,z+9);
                 }
+            }
+        }
+        }else{
+            for(int i=0;i<22;i++){
+                float z=12+(i*29+144-travel%144)%144;
+                float x=160+((i*43)%130-65)*108/z,y=37+(altitude-4)*108/z,r=285/z;
+                p.setColor(night?0x554a6892:0x66eaffff);
+                c.drawOval(x-r*2,y-r*.28f,x+r*2,y+r*.35f,p);
+                c.drawOval(x-r,y-r*.5f,x+r,y+r*.15f,p);
             }
         }
         for(int s:new int[]{-1,1}){

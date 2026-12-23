@@ -49,6 +49,7 @@ with sync_playwright() as pw:
     p.locator('.tree summary').first.click()
     assert not p.locator('.tree details').first.evaluate('el=>el.open')
     ev("workspace()")
+    click('探索工具 · 制卡、导图、备份与同步')
     click('拍照制卡')
     click('拍摄讲义')
     assert ev("window.camera===true&&!book.docs[1]")
@@ -328,7 +329,13 @@ with sync_playwright() as pw:
     ev("""window.timing={};Campus.arm=(id,at)=>!!(timing[id]=at);Campus.armed=(id,at)=>timing[id]===at;
       window.task40=book.missions.find(x=>x.steps.length<(x.nodes?.length||3));mission(task40.id)""")
     click("定时任务 · 设置到期检查")
+    p.get_by_label('提醒频率').select_option(label='每周')
+    ev("Campus.scheduledDraft=()=>JSON.stringify({status:'草稿已生成',result:'仅为草稿'});")
     click("安排检查")
+    assert ev("book.missions.find(x=>x.id===task40.id).repeat41===7")
+    click("填入本步草稿")
+    assert p.get_by_label("本步草稿").input_value()=="仅为草稿"
+    ev("delete Campus.scheduledDraft")
     assert ev("Campus.armed(task40.id,book.missions.find(x=>x.id===task40.id).alarm)")
     ev("messageCenter('智能体')")
     click('本页标为已读')
@@ -344,14 +351,23 @@ with sync_playwright() as pw:
        return JSON.stringify({paired:n===1,pending:n===1,alias:'实验室平板',merge:'cards',auto:'schedule'})};peerSpace()""")
     assert ev("selected===2") and '实验室平板' in p.locator('main').inner_text()
     p.set_viewport_size(dict(width=390,height=844))
+    ev('''Campus.slot=n=>JSON.stringify({paired:n===0,live:n===0,alias:"学习平板",auto:"cards"});
+        Campus.pulse=()=>window.pulsed=true;Campus.liveStatus=()=>JSON.stringify([{n:0,label:"已连接 · 交换变化",pending:true}]);peerSpace()''')
+    click('立即联动')
+    assert ev("pulsed && !!peerClock")
+    assert '有新收件' in p.locator('main').inner_text()
+    ev("document.querySelector('aside').hidden=true")
     shot('peers')
     ev("messageCenter()")
+    assert ev('!peerClock')
     shot('center')
     for w in (320,390,430,840):
         p.set_viewport_size(dict(width=w,height=740))
         for mode in ("messageCenter()","peerSpace()","mission(task40.id)","annualReport()"):
             ev(mode)
             assert ev("document.documentElement.scrollWidth<=innerWidth"),(w,mode)
+    click('回放本年足迹')
+    click('停止播放')
     click('下一站')
     assert 'km' in p.locator('.journey40').inner_text()
     assert not errors,errors

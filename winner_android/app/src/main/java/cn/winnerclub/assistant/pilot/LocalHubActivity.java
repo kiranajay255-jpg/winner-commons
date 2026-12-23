@@ -362,12 +362,90 @@ public final class LocalHubActivity extends LocalActivity {
             .setNegativeButton("取消",null).setNeutralButton("预设",null).setPositiveButton("保存",null).show();
         d.getButton(-1).setOnClickListener(v->{
             if(order.length()==0){Toast.makeText(this,"请保留至少一个组件",Toast.LENGTH_SHORT).show();return;}
-            style().edit().putString("blocks38",order.toString()).apply();d.dismiss();page(0);
+            style().edit().putString("blocks38",order.toString()).putBoolean("simple41",false).apply();d.dismiss();page(0);
         });
         d.getButton(-3).setOnClickListener(v->new AlertDialog.Builder(this).setTitle("选择首页预设")
             .setItems(new String[]{"今日优先","成长优先","精简卡片","专注学习"},(popup,n)->{
                 order.setLength(0);order.append(new String[]{"0123456","0132456","013456","71235"}[n]);refresh.run();
             }).show());
+    }
+    private android.graphics.drawable.Drawable shortcutIcon(int icon){
+        int tint=accent();
+        android.graphics.drawable.Drawable glyph=new android.graphics.drawable.Drawable(){
+            final android.graphics.Paint pen=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            public void draw(android.graphics.Canvas c){
+                c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);
+                pen.setStyle(android.graphics.Paint.Style.STROKE);pen.setColor(tint);pen.setStrokeWidth(1.7f);
+                pen.setStrokeCap(android.graphics.Paint.Cap.ROUND);pen.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                if(icon==0){
+                    android.graphics.Path path=new android.graphics.Path();
+                    path.moveTo(3,11);path.lineTo(21,3);path.lineTo(13,21);path.lineTo(10,14);path.close();
+                    c.drawPath(path,pen);c.drawLine(10,14,20,4,pen);
+                }else if(icon==1){
+                    c.drawRoundRect(3,5,21,21,4,4,pen);c.drawLine(4,10,20,10,pen);
+                    c.drawLine(8,3,8,7,pen);c.drawLine(16,3,16,7,pen);c.drawLine(8,15,12,15,pen);
+                }else if(icon==2){
+                    android.graphics.Path star=new android.graphics.Path();
+                    star.moveTo(10,4);star.quadTo(11,11,18,12);star.quadTo(11,13,10,20);
+                    star.quadTo(9,13,2,12);star.quadTo(9,11,10,4);c.drawPath(star,pen);
+                    c.drawLine(18,2,18,7,pen);c.drawLine(15.5f,4.5f,20.5f,4.5f,pen);
+                }else{
+                    c.drawRoundRect(2,4,15,16,2,2,pen);c.drawLine(6,20,11,20,pen);
+                    c.drawRoundRect(17,9,22,21,1,1,pen);
+                }
+                c.restore();
+            }
+            public void setAlpha(int a){pen.setAlpha(a);}
+            public void setColorFilter(android.graphics.ColorFilter f){pen.setColorFilter(f);}
+            public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+        };
+        glyph.setBounds(0,0,dp(24),dp(24));return glyph;
+    }
+    private boolean expanded;
+    private void openDesk(String key){
+        startActivity(new Intent(this,CampusActivity.class).putExtra("desk",key));
+    }
+    private void simpleDay(String order){
+        if(order.contains("0"))focusCard();
+        LinearLayout bar=new LinearLayout(this);
+        bar.setPadding(dp(4),dp(6),dp(4),dp(6));
+        bar.setBackground(panel(dark?0xff193638:Color.WHITE,20));
+        String[] labels={"专注","课表","小 Win","设备"};
+        for(int i=0;i<labels.length;i++){
+            int n=i;
+            TextView v=link(labels[i],()->{
+                if(n==3)openDesk("peers");else route(new String[]{"focus","campus","space"}[n]);
+            });
+            v.setCompoundDrawables(null,shortcutIcon(i),null,null);
+            v.setCompoundDrawablePadding(dp(6));v.setPadding(dp(2),dp(9),dp(2),dp(9));
+            bar.addView(v,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        LinearLayout.LayoutParams box=new LinearLayout.LayoutParams(-1,-2);
+        box.topMargin=dp(10);body.addView(bar,box);
+        section(body,"今天试试");
+        String[] hints={"开始一段飞行","看见自己的足迹","把想法拆成行动","找一段空闲时间","回顾今日安排","整理学习卡片"};
+        String[] captions={"选一个目的地，留一点安静时间","在地球上回看最近的航程","用模板开启一次任务接力","对照日程，约个合适的时间","查看计划与复习进度","从一张问题卡开始"};
+        int index=(java.time.LocalDate.now().getDayOfYear()+style().getInt("explore41",0))%hints.length;
+        LinearLayout suggestion=line("study",hints[index],captions[index],()->{
+            if(index==1||index==2||index==4)openDesk(index==1?"growth":index==2?"tasks":"brief");
+            else route(index==0?"focus":index==3?"match":"study");
+        });
+        suggestion.setBackground(panel(dark?0xff1e4043:0xffe2f1ef,20));
+        body.addView(suggestion);
+        LinearLayout options=new LinearLayout(this);
+        TextView next=link("换一个",()->{
+            style().edit().putInt("explore41",(style().getInt("explore41",0)+1)%hints.length).apply();page(0);
+        });
+        options.addView(next,new LinearLayout.LayoutParams(0,-2,1));
+        options.addView(link("全部组件  ↓",()->{expanded=true;page(0);}),new LinearLayout.LayoutParams(0,-2,1));
+        body.addView(options);
+        appear(suggestion);
+    }
+    private void appear(android.view.View v){
+        if(!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        v.setTranslationY(dp(7));v.setAlpha(.72f);
+        v.animate().translationY(0).alpha(1).setDuration(250)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
     private void modernPage(){
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
@@ -381,8 +459,16 @@ public final class LocalHubActivity extends LocalActivity {
         TextView sub=text(detail,14,0xff52666d,false);sub.setPadding(0,dp(2),0,dp(13));body.addView(sub);
         if(tab==0){
             String order=homeOrder();
-            for(int n=0;n<order.length();n++)drawBlock(order.charAt(n));
-            body.addView(link("自定义首页 · "+order.length()+" 个组件",this::editHome));
+            boolean simple=style().getBoolean("simple41",memberFirst&&!style().contains("blocks38")&&!style().contains("deck"));
+            if(simple&&!expanded)simpleDay(order);
+            else{
+                if(simple)body.addView(link("收起组件",()->{expanded=false;page(0);}));
+                for(int n=0;n<order.length();n++)drawBlock(order.charAt(n));
+            }
+            if(!simple||expanded)body.addView(link(simple?"始终展示全部组件":"切换轻简首页",()->{
+                style().edit().putBoolean("simple41",!simple).apply();expanded=false;page(0);
+            }));
+            if(!simple||expanded)body.addView(link("自定义首页 · "+order.length()+" 个组件",this::editHome));
         }else if(tab==1){
             rows("match","minutes","groups","temp","community");
             section(body,"团队工作");rows("projects","competitions","governance");

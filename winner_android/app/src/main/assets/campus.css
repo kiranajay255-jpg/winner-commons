@@ -163,3 +163,13 @@ button:focus-visible,summary:focus-visible,input:focus,textarea:focus,select:foc
 main{scroll-padding-block:70px 150px}
 @media(max-width:380px){:root{--space:12px}main{padding-inline:10px}nav{padding-inline:5px}.row{gap:6px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+.explore41{background:var(--paper);border:1px solid var(--line);border-radius:18px;margin:12px 0;padding:4px 14px}
+.explore41 summary{list-style-position:inside}
+main article>small{display:block;margin:5px 0}
+main article>button{margin-block:3px}
+main button{transition:transform .16s cubic-bezier(.2,.8,.2,1),background-color .2s}
+main button:active{transform:scale(.978)}
+main .hero.orbit{background:radial-gradient(circle at 91% 15%,#ffe3a1 0 5%,transparent 5.4%),radial-gradient(ellipse at 115% 140%,#57989e 0 38%,transparent 38.4%),linear-gradient(125deg,#142f4c,#105664)}
+main .hero.orbit p{max-width:87%}
+@media(prefers-reduced-motion:reduce){main button:active{transform:none}}

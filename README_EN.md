@@ -1,5 +1,7 @@
 # Winner Commons
 
+[Android 0.41.0 pilot](docs/mobile-041.md) adds a compact home, opt-in one-shot scheduled drafts, recurring checks, peer status and trip playback.
+
 [Android 0.40.0 pilot](docs/mobile-040.md) adds a unified local inbox, peer dashboard, scheduled workflow checks and interactive great-circle routes.
 
 [Android 0.39.0 pilot](docs/mobile-039.md) adds opt-in event-driven peer sync for paired devices, draggable home components, annual travel achievements and privacy-aware profile pages.

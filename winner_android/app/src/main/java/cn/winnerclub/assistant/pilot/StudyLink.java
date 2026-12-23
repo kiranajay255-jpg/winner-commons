@@ -47,6 +47,7 @@ final class StudyLink implements Closeable {
         if(host){link.send(value);return link.read();}
         String remote=link.read();link.send(value);return remote;
     }
+    Runnable connected=()->{};
     java.util.function.BooleanSupplier permit=()->true;
     static String[] exchange(RoomLink link,boolean host,boolean first,String kind,String inventory,String payload)throws Exception{
         return exchange(link,host,first,kind,inventory,payload,()->true);
@@ -92,6 +93,7 @@ final class StudyLink implements Closeable {
             if(closed)throw new IOException();
             try(RoomLink link=new RoomLink(connection,"study30/"+key,host)){
                 connection.setSoTimeout(15000);
+                connected.run();
                 return exchange(link,host,first,kind,inventory,payload,permit);
             }
         }finally{close();}

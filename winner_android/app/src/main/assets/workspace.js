@@ -113,6 +113,10 @@ function workspace(initial='',scope=''){
    btn('智能体任务台',()=>missions(val(f)),'primary'),
    row(btn('成长档案',growth),btn('今日简报',briefPage),btn('转为行动',()=>actionDraft(val(f)))),
    answer,results,...(provider&&Win.remember?[thread]:[]),btn('返回学习中心',study));
+ const tools=main.querySelector('.workspaceTools');
+ const tray=add(el('details','','explore41'),el('summary','探索工具 · 制卡、导图、备份与同步'));
+ tools.before(tray);tray.append(tools);
+ tray.before(answer,results);
  if(initial)run()
 }
 function scanPage(){
@@ -177,7 +181,7 @@ function checkArchive(raw){
  }
  if(b.recipes!==undefined&&(!Array.isArray(b.recipes)||b.recipes.length>10||b.recipes.some(r=>!r||typeof r.name!=='string'||!r.name.trim()||r.name.length>32||!recipeValid(r.nodes))))throw Error();
  if(b.missions!==undefined&&(!Array.isArray(b.missions)||b.missions.length>15||new Set(b.missions.map(x=>x.id)).size!==b.missions.length||
-  b.missions.some(x=>(x.alarm!==undefined&&(!Number.isSafeInteger(x.alarm)||x.alarm<=0||x.alarm>8640000000000000))||!safeId(x.id)||typeof x.goal!=='string'||!x.goal.trim()||x.goal.length>240||!valid(x.date)||!Array.isArray(x.steps)||(x.nodes!==undefined&&!recipeValid(x.nodes))||x.steps.length>(x.nodes?.length||3)||
+  b.missions.some(x=>(x.repeat41!==undefined&&![1,7].includes(x.repeat41))||(x.alarm!==undefined&&(!Number.isSafeInteger(x.alarm)||x.alarm<=0||x.alarm>8640000000000000))||!safeId(x.id)||typeof x.goal!=='string'||!x.goal.trim()||x.goal.length>240||!valid(x.date)||!Array.isArray(x.steps)||(x.nodes!==undefined&&!recipeValid(x.nodes))||x.steps.length>(x.nodes?.length||3)||
    x.steps.some(t=>typeof t!=='string'||!t.trim()||t.length>1000))))throw Error();
  if(b.credentials!==undefined&&(!Array.isArray(b.credentials)||b.credentials.some(x=>!x||!safeId(x.id)||!valid(x.date)||!['证书','竞赛','作品'].includes(x.type)||![x.name,x.detail].every(v=>typeof v==='string'))))throw Error();
  if(b.contributions!==undefined&&(!Array.isArray(b.contributions)||b.contributions.some(x=>!x||!safeId(x.id)||!valid(x.date)||![x.project,x.work,x.proof,x.team].every(v=>typeof v==='string'))))throw Error();
@@ -438,6 +442,22 @@ function mission(id){
    };
    Win.ask(input,stamp)
   };
+  if(x.alarm&&Campus.scheduledDraft){
+   const state=JSON.parse(Campus.scheduledDraft(id)||'{}');
+   const status=info(state.status||'默认仅提醒');
+   const panel=card(title('自动执行'),status);
+   if(state.checked)panel.append(info('最近检查 · '+new Date(state.checked).toLocaleString()));
+   window.onGrant=(msg,k)=>{if(k===id&&status.isConnected)status.textContent=msg};
+   if(x.alarm>Date.now()&&Campus.armed?.(id,x.alarm)&&x.nodes&&!Win.provider())panel.append(btn('设置模型',()=>Win.configure()));
+   if(x.alarm>Date.now()&&Campus.armed?.(id,x.alarm)&&x.nodes&&Win.provider()&&!state.status)
+    panel.append(btn('预览并授权一次',()=>Campus.allowDraft(id),'soft'));
+   if(state.result)panel.append(el('pre',state.result),btn('填入本步草稿',()=>{
+    if(val(draft))return flash('请先保留或清空当前输入');
+    draft.controlEl.value=state.result;draft.controlEl.focus()
+   },'primary'));
+   if(!state.result&&x.alarm<=Date.now())panel.append(btn('刷新执行记录',()=>val(draft)?flash('请先处理当前输入'):mission(id)));
+   main.append(panel)
+  }
   const progress=info('本轮仅生成草稿，不写入计划。离开页面会停止后续请求。');
   const stop=btn('停止接力',()=>{Win.stopFlow();progress.textContent='已请求停止，等待当前请求结束'});
   stop.hidden=true;
@@ -474,13 +494,18 @@ function mission(id){
 
 function reminderPanel(x){
  const box=el('details'),at=x.alarm,late=at&&at<=Date.now();
- const scheduled=at&&!late&&Campus.armed?.(x.id,at);
- const when=new Date(scheduled?at:Date.now()+3600000);
+ const scheduled=at&&Campus.armed?.(x.id,at);
+ const frequency=select('提醒频率',['仅一次','每天','每周'],x.repeat41===1?'每天':x.repeat41===7?'每周':'仅一次');
+ const when=new Date(scheduled&&!late?at:Date.now()+3600000);
  const input=field('设备当地时间',iso(when)+'T'+pad(when.getHours())+':'+pad(when.getMinutes()),'datetime-local');
  const update=stamp=>{
   commit(b=>{
    const task=b.missions.find(m=>m.id===x.id);
-   if(stamp)task.alarm=stamp;else delete task.alarm
+   delete task.repeat41;
+     if(stamp){
+      task.alarm=stamp;
+      if(val(frequency)!=='仅一次')task.repeat41=val(frequency)==='每天'?1:7
+     }else delete task.alarm
   },()=>{
    const ok=!stamp||Campus.arm?.(x.id,stamp);
    mission(x.id);
@@ -488,7 +513,7 @@ function reminderPanel(x){
   })
  };
  box.append(el('summary',at?(late?'已到期':scheduled?'已安排':'仅站内 · 可重新安排')+' · '+new Date(at).toLocaleString():'定时任务 · 设置到期检查'),
-  info('一次性检查未完成的步骤。系统可能延迟或禁用通知，重启后请重新安排。外部模型仍需本次确认。'),input,
+  info('周期只重复提醒，不重复调用模型。系统可能延迟或禁用通知，重启后请重新安排。保存后可另行授权模型生成一次草稿。'),input,frequency,
   btn('安排检查',()=>{
    const time=new Date(val(input)).getTime();
    if(!Number.isFinite(time)||time<=Date.now())return flash('请选择未来时间');
@@ -526,7 +551,29 @@ function peerSpace(){
   if(s.pending)box.append(btn('核对收件',inboxHub,'primary'));
   main.append(box)
  }
- if(!devices.length)main.append(p('请在安卓应用中管理可信设备'))
+ if(!devices.length)main.append(p('请在安卓应用中管理可信设备'));
+ if(Campus.liveStatus){
+  const strip=card(info('局域网 · 仅使用现有授权'),btn('立即联动',()=>{Campus.pulse();flash('已请求检查已授权的直连设备')},'primary'));
+  const status=el('div');strip.append(status);
+  main.insertBefore(strip,main.children[2]);
+  const update=()=>{
+   if(!strip.isConnected||document.hidden)return;
+   try{
+    const rows=JSON.parse(Campus.liveStatus());
+    status.replaceChildren(...rows.filter(x=>devices.some(s=>s.n===x.n&&s.paired)).map(x=>p((devices[x.n]?.alias||'设备 '+(x.n+1))+' · '+x.label)));
+    if(rows.some(x=>x.pending&&!devices[x.n]?.pending))status.append(btn('有新收件 · 去核对',inboxHub,'soft'))
+   }catch{status.textContent='暂时无法获取状态'}
+  };
+  if(devices.some(x=>x.live)){
+   let last=0;
+   window.peerClock=setInterval(()=>{
+    if(document.hidden)return;
+    if(Date.now()-last>=15000){last=Date.now();Campus.pulse()}
+    update()
+   },2500)
+  }
+  if(!devices.some(x=>x.live))strip.remove();else update()
+ }
 }
 function messageCenter(filter='全部',only=false){
  view('统一消息中心');
@@ -535,7 +582,9 @@ function messageCenter(filter='全部',only=false){
  for(const x of book.missions||[]){
   const step=(x.nodes||defaultNodes())[x.steps.length];
   if(!step||!x.alarm)continue;
-  push('智能体',x.goal,(x.alarm<=now?'已到期':'已排期')+' · '+new Date(x.alarm).toLocaleString()+' · '+step.role,()=>mission(x.id),[x.id,x.steps.length])
+  const every=[1,7].includes(x.repeat41)?x.repeat41*86400000:0;
+  const period=every&&now>=x.alarm?Math.floor((now-x.alarm)/every):0;
+  push('智能体',x.goal,(every?(x.repeat41===1?'每天':'每周'):'')+(x.alarm<=now?'已到期':'已排期')+' · '+new Date(x.alarm+period*every).toLocaleString()+' · '+step.role,()=>mission(x.id),[x.id,x.steps.length])
  }
  for(const s of devicesNow()){
   if(s.error||s.pending||s.status)push('设备',s.alias||'设备 '+(s.n+1),s.error?'设备暂不可读':s.pending?'有变化待核对':s.status,s.pending?inboxHub:peerSpace,[s.n,s.status])
