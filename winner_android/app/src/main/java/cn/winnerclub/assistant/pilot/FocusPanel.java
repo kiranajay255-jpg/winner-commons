@@ -80,6 +80,14 @@ final class FocusPanel {
         LinearLayout controls=new LinearLayout(owner);sky.addView(controls);
         pause=button("",this::toggleClock,true);fill(controls,pause);
         sound=button("听风声",this::wind,false);fill(controls,sound);
+        Button quiet=button("只看时间",() -> {},false);
+        quiet.setOnClickListener(v->{
+            boolean hide=route.getVisibility()==View.VISIBLE;
+            route.setVisibility(hide?View.GONE:View.VISIBLE);
+            city.setVisibility(hide?View.GONE:View.VISIBLE);
+            digits.setTextSize(hide?62:52);quiet.setText(hide?"恢复舷窗":"只看时间");
+        });
+        sky.addView(quiet);
         sky.addView(button("返回航班",()->{immersive=false;render(1);},false));
         if(android.animation.ValueAnimator.areAnimatorsEnabled()){
             sky.setAlpha(.6f);sky.setScaleX(.975f);sky.setScaleY(.975f);
@@ -402,7 +410,11 @@ final class FocusPanel {
         digits=label(FocusTime.clock(minutes*60000L),48,Color.WHITE);digits.setGravity(Gravity.CENTER);hero.addView(digits);
         progress=new ProgressBar(owner,null,android.R.attr.progressBarStyleHorizontal);
         progress.setMax(1000);progress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffa2f6d6));hero.addView(progress,-1,dp(22));
-        if(r==null)body.addView(button("确认起飞",()->start(minutes,false),true));
+        if(r==null){
+            LinearLayout departures=new LinearLayout(owner);body.addView(departures);
+            fill(departures,button("确认起飞",()->start(minutes,false),false));
+            fill(departures,button("沉浸起飞",()->{immersive=true;start(minutes,false);if(!state.has("run"))immersive=false;},true));
+        }
         caption=label("选择时长 · 分钟",15,muted);body.addView(caption);
         if(r==null){
             LinearLayout options=new LinearLayout(owner);body.addView(options);
@@ -461,7 +473,9 @@ final class FocusPanel {
         pause.setVisibility(left==0?View.GONE:View.VISIBLE);pause.setText(active?"暂停":"继续");
         if(immersive&&left==0){
             silence();sound.setVisibility(View.GONE);
-            caption.setText("已抵达 · 返回航班记录成果");
+            caption.setText("已抵达 · 100%");
+            pause.setVisibility(View.VISIBLE);pause.setText("查看成果区");
+            pause.setOnClickListener(v->{immersive=false;render(1);});
         }
         if(left>0&&active)handler.postDelayed(tick,1+(left-1)%1000);
     }

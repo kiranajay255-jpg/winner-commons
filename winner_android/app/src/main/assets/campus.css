@@ -187,3 +187,10 @@ aside button{margin-left:10px;background:transparent;color:#adffea;min-height:40
 @media(prefers-reduced-motion:no-preference){
  .jump42[open],.question+hr+pre{animation:rise42 .26s cubic-bezier(.2,.8,.2,1)}
 }
+
+.intent43{display:flex;gap:8px;flex-wrap:wrap}
+.intent43:empty{display:none}
+.intent43 button{flex:0 1 auto;width:auto;min-height:44px;background:var(--mint);color:var(--teal);border-radius:24px;padding:9px 16px}
+:where(input,textarea,button,select,summary){scroll-margin-block:18vh}
+:where(article,section):focus-within{border-color:var(--teal)}
+@media(prefers-reduced-motion:no-preference){.intent43 button{animation:rise43 .22s ease-out}@keyframes rise43{from{opacity:.4;transform:translateY(4px)}}}

@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.View;
 
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -427,10 +428,16 @@ public final class LocalHubActivity extends LocalActivity {
             String today=java.time.LocalDate.now().toString();
             String raw=new DraftStore(this,"personal-plan-v1").load("list");
             org.json.JSONArray plans=new org.json.JSONArray(raw.isEmpty()?"[]":raw);
+            boolean dueToday=false;
             for(int i=0;i<plans.length();i++){
                 org.json.JSONObject x=plans.getJSONObject(i);
-                if(!x.optBoolean("done")&&!x.optString("due").isEmpty()&&x.optString("due").compareTo(today)<=0)return 7;
+                if(x.optBoolean("done"))continue;
+                String due=x.optString("due");
+                if(!due.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))continue;
+                if(due.compareTo(today)<0)return 11;
+                if(due.equals(today))dueToday=true;
             }
+            if(dueToday)return 7;
             synchronized(WorkspaceArchive.class){
                 DraftStore inbox=WorkspaceJob.inbox(this);
                 for(int i=0;i<3;i++)if(!inbox.load(WorkspaceJob.slot(i)).isEmpty())return 8;
@@ -452,10 +459,10 @@ public final class LocalHubActivity extends LocalActivity {
     }
     private void showMoment(FrameLayout slot,int index){
         String[] hints={"开始一段飞行","看见自己的足迹","把想法拆成行动","找一段空闲时间","回顾今日安排","整理学习卡片",
-            "回到航班","看看待办","核对设备收件","查看任务接力","复习到期卡片"};
+            "回到航班","看看待办","核对设备收件","查看任务接力","复习到期卡片","重新安排逾期事项"};
         String[] captions={"选一个目的地，留一点安静时间","在地球上回看最近的航程","用模板开启一次任务接力","对照日程，约个合适的时间","查看计划与复习进度","从一张问题卡开始",
-            "有一段计时尚未结算","今天或更早的计划还有待办","有来自已配对设备的变化","预约时间已到，查看执行情况","优先回忆最近学过的内容"};
-        String[] keys={"focus","growth","tasks","match","brief","study","focus","plan","peers","center","study"};
+            "有一段计时尚未结算","今天还有未完成的计划","有来自已配对设备的变化","预约时间已到，查看执行情况","优先回忆最近学过的内容","有计划已过期，先处理或调整日期"};
+        String[] keys={"focus","growth","tasks","match","brief","study","focus","plan","peers","center","study","plan"};
         LinearLayout tile=line("study",hints[index],captions[index],()->{
             if(index==1||index==2||index==4||index==8||index==9)openDesk(keys[index]);
             else route(keys[index]);
@@ -508,6 +515,18 @@ public final class LocalHubActivity extends LocalActivity {
             showMoment(slot,index[0]);
         });
         options.addView(next,new LinearLayout.LayoutParams(0,-2,1));
+        String day=java.time.LocalDate.now().toString();
+        boolean muted=day.equals(style().getString("quiet43",""));
+        slot.setVisibility(muted?View.GONE:View.VISIBLE);next.setVisibility(muted?View.GONE:View.VISIBLE);
+        TextView hide=link(muted?"恢复建议":"今天收起",()->{});
+        hide.setOnClickListener(v->{
+            boolean folded=slot.getVisibility()==View.VISIBLE;
+            style().edit().putString("quiet43",folded?day:"").apply();
+            slot.setVisibility(folded?View.GONE:View.VISIBLE);next.setVisibility(folded?View.GONE:View.VISIBLE);
+            hide.setText(folded?"恢复建议":"今天收起");
+            if(!folded){slot.setTag(null);refresh.run();}
+        });
+        options.addView(hide,new LinearLayout.LayoutParams(0,-2,1));
         options.addView(link("全部组件  ↓",()->{expanded=true;page(0);}),new LinearLayout.LayoutParams(0,-2,1));
         body.addView(options);
 

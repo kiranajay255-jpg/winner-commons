@@ -149,3 +149,15 @@ body:has(.flow-night) #dynamicModal :is(label,h3,.modal-close){color:#d8f5ef!imp
  #mainApp.hub-modern .hub-picker button[data-route]:nth-child(n+5){animation-delay:.08s}
  #mainApp.hub-modern .hub-picker button[data-route]:active{transform:scale(.975)}
 }
+
+#mainApp.hub-modern .page.active :is(.v2-work-tabs,.tabs){scroll-snap-type:x proximity;scroll-padding-inline:12px;padding-block:6px}
+#mainApp.hub-modern .page.active :is(.v2-work-tab,.tabs>button){scroll-snap-align:start}
+#mainApp.hub-modern .page.active :is(input,textarea,select,summary){scroll-margin-block:20vh}
+#mainApp.hub-modern .page.active :is(.card,.v2-project-card,.v2-task-card,.resource-card):focus-within{border-color:var(--desk-action);box-shadow:0 5px 20px #12575014!important}
+#mainApp.hub-modern .page.active :is(h2,h3){text-wrap:balance;line-height:1.35}
+#mainApp.hub-modern .page.active summary{cursor:pointer;min-height:44px;padding-block:12px;color:var(--desk-action)}
+@media(prefers-reduced-motion:no-preference){
+ #mainApp.hub-modern .page.active :is(.btn,button){transition:transform .16s ease-out,background-color .18s}
+ #mainApp.hub-modern .page.active :is(.btn,button):active{transform:scale(.97)}
+ #mainApp.hub-modern .page.active details[open]>:not(summary){animation:deskEnter42 .2s ease-out}
+}

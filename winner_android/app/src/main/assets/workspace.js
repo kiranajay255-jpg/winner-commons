@@ -117,6 +117,19 @@ function workspace(initial='',scope=''){
  const tray=add(el('details','','explore41'),el('summary','探索工具 · 制卡、导图、备份与同步'));
  tools.before(tray);tray.append(tools);
  tray.before(answer,results);
+ const guide=el('div','','intent43');
+ const suggest=()=>{
+  const query=val(f);
+  guide.replaceChildren();
+  if(!query){if(turns.length)guide.append(btn('接着提问',()=>{
+    if(!turns.length)return flash('还没有对话，直接输入问题即可');
+    f.controlEl.value=turns[turns.length-1].q;f.controlEl.focus();suggest();run()
+  }));return}
+  const task=/安排|提醒|计划|待办|分工|截止/.test(query);
+  guide.append(btn(task?'起草待办':'拆成任务',()=>task?actionDraft(query):missions(query)));
+
+ };
+ f.after(guide);f.controlEl.addEventListener('input',suggest);suggest();
  if(initial)run()
 }
 function scanPage(){

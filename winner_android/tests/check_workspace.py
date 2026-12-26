@@ -397,6 +397,10 @@ with sync_playwright() as pw:
     shot('jump')
     ev("goBack()")
     assert ev("!jump.open")
+    ev("workspace('安排下周计划')")
+    assert p.locator('.intent43').get_by_text('起草待办').is_visible()
+    assert ev("document.documentElement.scrollWidth<=innerWidth")
+    shot('assistant43')
     assert not errors,errors
     browser.close()
     print('Workspace search, citations, OCR review, maps, sync controls, restore and layouts passed')

@@ -23,6 +23,33 @@ public final class ClubActivity extends LocalActivity {
     private static final String ORIGIN = "https://club.winner.invalid";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private ClubVault vault;
+    private CloudShelf shelf;
+    private void cloud(){
+        shelf=new CloudShelf(this,worker,lastExportKey,(intent,code)->{
+            picking=true;
+            try{startActivityForResult(intent,code);}catch(ActivityNotFoundException e){picking=false;}
+        });
+        shelf.show();
+    }
+    private android.os.CancellationSignal authentication;
+    private boolean enrolling;
+    private void biometrics(String password,boolean pc){
+        final android.os.CancellationSignal signal=new android.os.CancellationSignal();
+        authentication=signal;
+        VaultBiometric.prompt(this,lastExportKey,password,signal,result->{
+            if(signal!=authentication||isFinishing()||isDestroyed())return;
+            authentication=null;
+            if(password!=null){
+                Toast.makeText(this,result==null?"未启用，仍可用原口令":"已启用本机库生物识别",Toast.LENGTH_SHORT).show();
+                showClub();
+            }else if(result!=null){
+                status.setText("正在解锁…");
+                worker.execute(()->unlock(result,pc));
+            }else{
+                busy=false;status.setText("验证取消或不可用，请用原口令解锁。");
+            }
+        });
+    }
     private WebView web;
     private TextView status;
     private PyObject engine;
@@ -83,6 +110,8 @@ public final class ClubActivity extends LocalActivity {
         secret.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         secret.setHint("至少 12 位，包含英文字母和数字");
         secret.setSaveEnabled(false);
+        secret.setSingleLine(true);
+        secret.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         box.addView(secret);
         EditText repeat = new EditText(this);
         repeat.setInputType(secret.getInputType());
@@ -90,11 +119,39 @@ public final class ClubActivity extends LocalActivity {
         repeat.setSaveEnabled(false);
         if (!vault.exists()) box.addView(repeat);
         status = label("口令无法找回。换机或清除应用前，请先导出加密包。", 14);
+        CheckBox enable=new CheckBox(this);
+        enable.setText("口令验证后启用指纹或安全人脸");
+        enable.setTextColor(0xff175349);
+        enable.setMinHeight(dp(48));
+        boolean supported=VaultBiometric.available(this);
+        boolean paired=VaultBiometric.enabled(this,lastExportKey);
+        if(supported&&!paired){
+            box.addView(enable);
+            box.addView(label("仅限本人设备。任何已录入且符合系统要求的生物特征都可解锁本库。业务账号仍需登录。",13));
+        }
         CheckBox auto = new CheckBox(this);
         auto.setText("解锁后自动联网核对赛事官网（每项每天一次）");
         String setting = pc ? "pcRefresh" : "localRefresh";
         auto.setChecked(getPreferences(0).getBoolean(setting, false));
         box.addView(auto);
+        if(paired&&vault.exists()){
+            if(supported){
+                Button bio=action("使用指纹或安全人脸",()->{
+                    if(busy)return;
+                    if(incoming!=null){status.setText("导入备份必须输入原口令");return;}
+                    autoCheck=auto.isChecked();busy=true;enrolling=false;secret.setText("");
+                    biometrics(null,pc);
+                });
+                primary(bio);box.addView(bio,3);
+            }
+            box.addView(action("关闭本库生物识别",()->{
+                if(busy)return;
+                new AlertDialog.Builder(this).setMessage("关闭后需原口令解锁，数据不会删除。")
+                    .setNegativeButton("取消",null).setPositiveButton("关闭",(d,w)->{
+                        if(!busy){VaultBiometric.clear(this,lastExportKey);renderLock(pc);}
+                    }).show();
+            }));
+        }
         if (vault.exists()) {
             long last = getPreferences(0).getLong(lastExportKey,0);
             String when = last == 0 ? "尚未导出" : "上次导出 " + android.text.format.DateFormat.format("yyyy-MM-dd HH:mm",last);
@@ -116,6 +173,7 @@ public final class ClubActivity extends LocalActivity {
                 status.setText("请先选择电脑导出的加密包");
                 return;
             }
+            enrolling=enable.isChecked();
             autoCheck = auto.isChecked();
             getPreferences(0).edit().putBoolean(setting,autoCheck).apply();
             busy = true;
@@ -148,6 +206,7 @@ public final class ClubActivity extends LocalActivity {
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream")
                     .putExtra(Intent.EXTRA_TITLE,"Winner-before-"+System.currentTimeMillis()+".winnerphone"),73);
         }));
+        box.addView(action("云同步 · 加密版本",()->{if(!busy)cloud();}));
         box.addView(status);
         setContentView(scroll);
     }
@@ -167,7 +226,10 @@ public final class ClubActivity extends LocalActivity {
             vault.save(initial);
             lastSaved = initial;
             getPreferences(0).edit().putBoolean("lastPc",pcSlot).apply();
-            runOnUiThread(this::showClub);
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                if(enrolling)biometrics(password,pcSlot);else showClub();
+            });
         } catch (Throwable error) {
             android.util.Log.e("WinnerClub", "startup " + error.getClass().getSimpleName());
 
@@ -691,7 +753,7 @@ public final class ClubActivity extends LocalActivity {
     private String destination;
     private LinearLayout dock;
     private void clubTools(){
-        String[] options={"小 Win · 智能台","协作室与资料速览","查赛事","导出加密整库","可信设备"};
+        String[] options={"小 Win · 智能台","协作室与资料速览","查赛事","导出加密整库","可信设备","云同步 · 加密版本"};
         new AlertDialog.Builder(this).setTitle("管理工具").setItems(options,(d,i)->{
             switch(i){
                 case 0:desk();break;
@@ -702,6 +764,7 @@ public final class ClubActivity extends LocalActivity {
                     startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream")
                         .putExtra(Intent.EXTRA_TITLE,"Winner-"+System.currentTimeMillis()+".winnerphone"),72);break;
                 case 4:trustCenter("list","","");break;
+                case 5:cloud();break;
             }
         }).setNegativeButton("关闭",null).show();
     }
@@ -926,6 +989,11 @@ public final class ClubActivity extends LocalActivity {
 
     @Override protected void onActivityResult(int code,int result,Intent intent) {
         super.onActivityResult(code,result,intent);
+        if(code==147||code==148){
+            picking=false;
+            if(result==RESULT_OK&&intent!=null&&shelf!=null)shelf.result(intent.getData(),code);
+            return;
+        }
         picking = false;
         if (code!=91 && (result != RESULT_OK || intent == null || intent.getData() == null)) return;
         if (code==91 && result==RESULT_OK && intent!=null){
@@ -954,6 +1022,7 @@ public final class ClubActivity extends LocalActivity {
     }
 
     @Override protected void onStop() {
+        if(authentication!=null){android.os.CancellationSignal s=authentication;authentication=null;s.cancel();}
         super.onStop();
         if (!picking && !roomPicking && !isChangingConfigurations()) finish();
     }

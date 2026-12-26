@@ -1,5 +1,7 @@
 # Winner Commons
 
+[Android 0.43.0 pilot](docs/mobile-043.md) adds optional biometric vault unlock, manual encrypted snapshot exchange and a quieter focus view.
+
 [Android 0.42.0 pilot](docs/mobile-042.md) adds local suggestions, quick navigation, reversible message gestures and a focus view with optional ambient sound.
 
 [Android 0.41.0 pilot](docs/mobile-041.md) adds a compact home, opt-in one-shot scheduled drafts, recurring checks, peer status and trip playback.
