@@ -18,7 +18,13 @@ public final class CloudJob extends JobService {
         Context app=c.getApplicationContext();
         queue.execute(()->{try{
             JSONObject s=load(app);
-            if(s!=null&&s.optBoolean("auto"))schedule(app,true);
+            if(s!=null){
+                if(s.optBoolean("auto"))schedule(app,true);
+                if(s.getJSONObject("user").has("created_at")){
+                    JSONArray q=new Queue46(app,s).entries;
+                    for(int i=0;i<q.length();i++)if("waiting".equals(q.getJSONObject(i).optString("status"))){Queue46.schedule(app);break;}
+                }
+            }
         }catch(Exception ignored){}});
     }
     static final int ID=45017;
@@ -74,6 +80,7 @@ public final class CloudJob extends JobService {
     }
     static void forget(Context c,JSONObject state)throws Exception{
         c.getSystemService(JobScheduler.class).cancel(ID);
+        c.getSystemService(JobScheduler.class).cancel(Queue46.RETRY);
         store(c).remove("account");
         if(state!=null)files(c,state).clear();
     }
@@ -112,11 +119,15 @@ public final class CloudJob extends JobService {
         List<String> keys=new ArrayList<>();for(Iterator<String> it=obj.keys();it.hasNext();)keys.add(it.next());return keys;
     }
     interface Source {
+        default boolean chunked(){return false;}
         JSONObject feed(JSONObject session)throws Exception;
         byte[] attachment(JSONObject session,String id)throws Exception;
     }
     static JSONObject refresh(Context c,JSONObject s)throws Exception{
+        try{Queue46.flush(c,s);}catch(Expired e){forget(c,s);throw e;}
+        catch(Exception pending){Queue46.schedule(c);}
         return refresh(c,s,new Source(){
+            public boolean chunked(){return true;}
             public JSONObject feed(JSONObject account)throws Exception{
                 return post(account.getString("site"),"/winner-sync/v2/feed",account.getString("token"),account.getJSONObject("hashes"));
             }
@@ -146,6 +157,12 @@ public final class CloudJob extends JobService {
             }
             DraftStore disk=files(c,s);
             JSONObject saved=s.getJSONObject("saved");
+            JSONObject pending=s.optJSONObject("partialFiles");
+            if(pending!=null)for(String key:keys(pending)){
+                if(!allowed.containsKey(key)){
+                    removeFile(disk,key,pending.optInt(key));pending.remove(key);
+                }
+            }
             for(String key:keys(saved)){
                 if(!allowed.containsKey(key)){
                     removeFile(disk,key,saved.getJSONObject(key).optInt("parts"));saved.remove(key);
@@ -162,7 +179,11 @@ public final class CloudJob extends JobService {
                     if(Thread.currentThread().isInterrupted())throw new InterruptedException();
                     int parts=0;
                     try{
-                        if(used>=48*1024*1024)throw new IOException();
+                        if(used>=96*1024*1024)throw new IOException();
+                        if(source.chunked()){
+                            Queue46.download(c,s,key,entry.getValue().getString("id"),disk,96L*1024*1024-used);
+                            used+=saved.getJSONObject(key).optLong("size");continue;
+                        }
                         byte[] data=source.attachment(s,entry.getValue().getString("id"));
                         if(data.length==0||used+data.length>48*1024*1024)throw new IOException();
                         for(int pos=0;pos<data.length;pos+=262144){
@@ -192,10 +213,17 @@ public final class CloudJob extends JobService {
     private volatile Future<?> task;
     @Override public boolean onStartJob(JobParameters params){
         task=queue.submit(()->{
+            boolean again=false;
             try{
                 JSONObject s=load(this);
-                if(s!=null&&s.optBoolean("auto"))refresh(this,s);
-            }catch(Exception ignored){}finally{if(!Thread.currentThread().isInterrupted())jobFinished(params,false);}
+                if(s!=null){
+                    if(params.getJobId()==Queue46.RETRY){
+                        if(Queue46.flush(this,s))refresh(this,s);
+                    }else if(s.optBoolean("auto"))refresh(this,s);
+                }
+            }catch(Expired e){
+                try{JSONObject old=load(this);if(old!=null)forget(this,old);}catch(Exception ignored){}
+            }catch(Exception ignored){again=true;}finally{if(!Thread.currentThread().isInterrupted())jobFinished(params,again);}
         });return true;
     }
     @Override public boolean onStopJob(JobParameters params){

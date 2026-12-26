@@ -32,7 +32,7 @@ jobs:
       - run: java -cp . cn.winnerclub.assistant.pilot.StarBoardTest
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q
-      - run: python -m pytest -q winner_android/relay/test_relay.py winner_android/relay/test_mobile45.py winner_android/tests/test_collab44.py
+      - run: python -m pytest -q winner_android/relay/test_relay.py winner_android/relay/test_mobile45.py winner_android/relay/test_collab46.py winner_android/tests/test_collab44.py
       - run: python -B -X utf8 winner_android/tests/test_operations.py
       - run: node winner_android/tests/test_workbench.cjs
       - run: node winner_android/tests/test_platform_drafts.cjs

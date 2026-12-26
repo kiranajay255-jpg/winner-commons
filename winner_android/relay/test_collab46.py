@@ -1,0 +1,96 @@
+import base64
+import hashlib
+import json
+import secrets
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from winner_android.relay.collab46 import Desk, BLOCK
+
+
+class QueueTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path=Path(self.tmp.name)/"queue.db"
+        self.key=secrets.token_bytes(32)
+        self.desk=Desk(self.path,self.key,self.backend)
+        self.writes=[]
+        self.item={"id":"1","name":"first"}
+        self.action=dict(id=secrets.token_hex(16),op="update",module="tasks",target="1",
+                         fields={"name":"second"},base={"name":"first"})
+
+    def backend(self,path,auth,body=None,kind=None,request_id=None):
+        if auth=="expired":
+            return 401,{}
+        if path=="auth/me":
+            return 200,dict(success=True,user=dict(username=auth))
+        if not body:
+            return 200,dict(data=[self.item])
+        if auth=="denied":
+            return 403,{}
+        self.writes.append((path,body))
+        if auth=="lost":
+            raise TimeoutError()
+        if path=="task/update":
+            self.item.update(json.loads(body))
+        return 200,dict(success=True)
+
+    def status(self,obj,user="a"):
+        return self.desk.request(user,obj)[1]["status"]
+
+    def test_retry_after_restart(self):
+        self.assertEqual(self.status(self.action),"done")
+        self.desk=Desk(self.path,self.key,self.backend)
+        self.assertEqual(self.status(self.action),"done")
+        self.assertEqual(self.status(dict(self.action,fields={"name":"third"})),"conflict")
+        self.assertEqual(len(self.writes),1)
+
+    def test_conflicts_and_permissions(self):
+        self.assertEqual(self.desk.request("expired",self.action)[0],401)
+        self.assertEqual(self.status(self.action,"denied"),"denied")
+        self.assertEqual(self.status(dict(self.action,fields={"token":"x"})),"invalid")
+        self.item["name"]="changed"
+        self.assertEqual(self.status(self.action),"conflict")
+        self.assertFalse(self.writes)
+
+    def test_lost_upstream_response(self):
+        for _ in range(2):
+            self.assertEqual(self.status(self.action,"lost"),"uncertain")
+        self.assertEqual(len(self.writes),1)
+
+    def test_account_stream(self):
+        out=[]
+        def wait():
+            out.extend(self.desk.request("a",dict(op="watch",after=0,wait=True))[1]["events"])
+        t=threading.Thread(target=wait)
+        t.start()
+        time.sleep(.05)
+        note=dict(id=secrets.token_hex(16),op="note",text="sample-message")
+        for _ in range(2):
+            self.assertEqual(self.status(note),"done")
+        t.join(2)
+        self.assertEqual([x[1] for x in out],["sample-message"])
+        self.assertFalse(self.desk.request("b",dict(op="watch",after=-1))[1]["events"])
+        self.assertNotIn(b"sample-message",self.path.read_bytes())
+
+    def test_chunk_resume(self):
+        first=secrets.token_bytes(BLOCK)
+        tail=b"end"
+        upload=dict(op="finish",file=hashlib.sha256(first+tail).hexdigest(),id=secrets.token_hex(16),name="test.pdf",count=2)
+        def part(n,data):
+            return dict(upload,op="part",index=n,data=base64.b64encode(data).decode(),digest=hashlib.sha256(data).hexdigest())
+        self.assertEqual(self.status(part(0,first)),"stored")
+        self.assertNotIn(first[:100],self.path.read_bytes())
+        self.desk=Desk(self.path,self.key,self.backend)
+        self.assertEqual(self.status(upload),"missing")
+        self.assertEqual(self.status(part(1,tail),"b"),"stored")
+        self.assertEqual(self.status(upload),"missing")
+        self.assertEqual(self.status(dict(part(1,tail),digest="wrong")),"invalid")
+        self.assertEqual(self.status(part(1,tail)),"stored")
+        for _ in range(2):
+            self.assertEqual(self.status(upload),"done")
+        self.assertEqual(len(self.writes),1)
+        self.assertIn(first+tail,self.writes[0][1])

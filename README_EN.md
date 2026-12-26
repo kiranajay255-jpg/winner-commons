@@ -1,6 +1,6 @@
 # Winner Commons
 
-[Android 0.45.0 pilot](docs/mobile-045.md) adds an account workspace, encrypted offline views, scheduled refresh and attachment caching.
+[Android 0.46.0 pilot](docs/mobile-046.md) adds account-scoped drafts, a retryable outbox, device messages and resumable file transfers. [Android 0.45.0 pilot](docs/mobile-045.md) adds an account workspace, encrypted offline views, scheduled refresh and attachment caching.
 
 [Android 0.44.0 pilot](docs/mobile-044.md) adds optional local session resumption, foreground encrypted deltas, review history and opt-in backups.
 

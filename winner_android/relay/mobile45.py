@@ -37,7 +37,7 @@ def feed(auth, known, fetch=upstream):
         return (401 if code in (200,401,403) else 503),{}
     identity = me["user"]
     user = identity["username"]
-    response = dict(user={k:identity.get(k,"") for k in ("username","name","role","department")},
+    response = dict(user={k:identity.get(k,"") for k in ("username","name","role","department","created_at")},
                     hashes={}, changed={}, denied=[], unavailable=[])
     for module in MODULES:
         suffix = "?member_id="+quote(user,safe="") if module=="points/logs" else ""
@@ -50,7 +50,7 @@ def feed(auth, known, fetch=upstream):
         if code!=200 or not isinstance(result.get("data"),list):
             response["unavailable"].append(module)
             continue
-        rows = result["data"]
+        rows = [{k:v for k,v in row.items() if k not in ("token","password","password_hash","salt","api_key") and not k.startswith("_auth")} for row in result["data"]]
         if module=="members":
             rows = [{k:r[k] for k in ("id","name","department","role","position","status") if k in r} for r in rows]
         if module=="attachments":

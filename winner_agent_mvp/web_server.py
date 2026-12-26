@@ -960,6 +960,32 @@ class AgentHandler(BaseHTTPRequestHandler):
                 return
             try:
                 filepath = attachment_manager.resolve(asset)
+                if "part46" in query:
+                    import base64 as b64part
+                    import hashlib as filehash
+                    number = query["part46"][0]
+                    if not number.isascii() or not number.isdigit() or len(number)>3:
+                        self._send_json({"success":False},400)
+                        return
+                    chunk_size = 1024 * 1024
+                    pos = int(number)*chunk_size
+                    size = filepath.stat().st_size
+                    if pos >= size:
+                        self._send_json({"success":False},416)
+                        return
+                    with filepath.open("rb") as src:
+                        src.seek(pos)
+                        block = src.read(chunk_size)
+                        total_hash = ""
+                        if pos + len(block) == size:
+                            src.seek(0)
+                            sha=filehash.sha256()
+                            for piece in iter(lambda:src.read(chunk_size),b""):
+                                sha.update(piece)
+                            total_hash=sha.hexdigest()
+                    self._send_json(dict(size=size, index=int(number), data=b64part.b64encode(block).decode(),
+                                         digest=filehash.sha256(block).hexdigest(), total_hash=total_hash))
+                    return
                 content = filepath.read_bytes()
                 display_name = os.path.basename(asset.get("name", "download")).replace('"', "'").replace("\r", "").replace("\n", "")
                 self.send_response(200)
@@ -1605,7 +1631,7 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/project/update":
             proj_id = data.get("id", "")
-            updates = {k: v for k, v in data.items() if k not in ("id", "operator", "token") and not k.startswith("_")}
+            updates = {k: v for k, v in data.items() if k not in ("id", "operator", "token", "creator", "approver", "applicant", "idempotency_key") and not k.startswith("_")}
             result = project_engine.update_project(proj_id, updates)
             if result:
                 proj = project_engine.get_project(proj_id)
@@ -1653,7 +1679,7 @@ class AgentHandler(BaseHTTPRequestHandler):
             if not comp_id:
                 self._send_json({"success": False, "message": "赛事ID不能为空"})
                 return
-            updates = {k: v for k, v in data.items() if k not in ("id", "operator")}
+            updates = {k: v for k, v in data.items() if k not in ("id", "operator", "token", "creator", "approver", "applicant", "idempotency_key") and not k.startswith("_")}
             try:
                 result = competition_engine.update_competition(comp_id, updates)
             except ValueError as exc:
@@ -1771,7 +1797,7 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/task/update":
             task_id = data.get("id", "")
-            updates = {k: v for k, v in data.items() if k not in ("id", "operator", "_auth_username", "_auth_role", "token")}
+            updates = {k: v for k, v in data.items() if k not in ("id", "operator", "token", "creator", "approver", "applicant", "idempotency_key") and not k.startswith("_")}
             if "status" in updates:
                 updates["task_status"] = updates.pop("status")
             if "task_status" in updates and updates["task_status"] not in ("待认领", "待开始", "进行中", "待验收", "需返工", "阻塞", "已完成", "已取消"):
@@ -1803,7 +1829,7 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/decision/update":
             decision_id = data.get("id", "")
-            updates = {k: v for k, v in data.items() if k not in ("id", "operator", "_auth_username", "_auth_role", "token")}
+            updates = {k: v for k, v in data.items() if k not in ("id", "operator", "token", "creator", "approver", "applicant", "idempotency_key") and not k.startswith("_")}
             result = storage.update("decision", decision_id, updates) if decision_id else False
             if result:
                 audit_logger.log_update("决策", decision_id, storage.get("decision", decision_id).get("topic", ""), operator=data["operator"], changes=f"修改字段: {', '.join(updates.keys())}")
@@ -1943,7 +1969,7 @@ class AgentHandler(BaseHTTPRequestHandler):
 
         if path == "/api/member/update":
             member_id = data.get("id", "")
-            updates = {k: v for k, v in data.items() if k not in ("id", "operator")}
+            updates = {k: v for k, v in data.items() if k not in ("id", "operator", "token", "creator", "approver", "applicant", "idempotency_key") and not k.startswith("_")}
             result = storage.update("member", member_id, updates)
             if result:
                 member = storage.get("member", member_id)
