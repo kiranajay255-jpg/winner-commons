@@ -44,7 +44,7 @@ public final class DraftStore {
     }
     private AtomicFile file(String scope) throws Exception { return new AtomicFile(new File(folder,hash(scope)+".json")); }
     public synchronized void save(String scope,String value) throws Exception {
-        if(value.length()>(folder.getName().equals("personal-auto37")?2250000:(folder.getName().equals("campus-v1")||folder.getName().equals("study-inbox"))?2000000:folder.getName().equals("winner-circles-v1")?160000:64000)) throw new IllegalArgumentException("本机存储内容过长");
+        if(value.length()>(folder.getName().startsWith("cloud45-")?6500000:folder.getName().equals("personal-auto37")?2250000:(folder.getName().equals("campus-v1")||folder.getName().equals("study-inbox"))?2000000:folder.getName().equals("winner-circles-v1")?160000:64000)) throw new IllegalArgumentException("本机存储内容过长");
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key());
         cipher.updateAAD(scope.getBytes(StandardCharsets.UTF_8));
         JSONObject record=new JSONObject().put("schema",1).put("iv",Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP))

@@ -22,7 +22,7 @@ public final class LocalHubActivity extends LocalActivity {
     @Override protected void onStop(){
         if(watcher!=null)watcher.stop();super.onStop();
     }
-    @Override public void onCreate(Bundle state){super.onCreate(state);if(state!=null)tab=state.getInt("tab",0);else if(getIntent().getBooleanExtra("inbox",false))tab=1;show();}
+    @Override public void onCreate(Bundle state){super.onCreate(state);CloudJob.restoreJob(this);if(state!=null)tab=state.getInt("tab",0);else if(getIntent().getBooleanExtra("inbox",false))tab=1;show();}
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -562,6 +562,7 @@ public final class LocalHubActivity extends LocalActivity {
             }));
             if(!simple||expanded)body.addView(link("自定义首页 · "+order.length()+" 个组件",this::editHome));
         }else if(tab==1){
+            card(body,"云工作区","原账号登录 · 离线查阅与在线办理",()->launch(CloudDesk.class));
             rows("match","minutes","groups","temp","community");
             section(body,"团队工作");rows("projects","competitions","governance");
             section(body,"消息");rows("notify");inbox();
@@ -569,6 +570,7 @@ public final class LocalHubActivity extends LocalActivity {
             rows("space","study","notes","minutes","know","library","draft");
             section(body,"离线资料");rows("offline");
         }else{
+            card(body,"云工作区","账号、后台同步与附件",()->launch(CloudDesk.class));
             rows("devices","club","all");
             section(body,"偏好与隐私");rows("layout","theme","notify","privacy");
             section(body,"工具与休息");rows("tools","stars","games");
@@ -679,6 +681,7 @@ public final class LocalHubActivity extends LocalActivity {
             change.setOnClickListener(v->switchLayout());mode.addView(change);body.addView(mode);
         }else body.addView(sub);
         if(tab==0){
+            card(body,"云工作区","原账号登录 · 自动准备离线资料",()->launch(CloudDesk.class));
             if(memberFirst)card(body,"个人工作空间","我的日程 · 甘特图 · 本周回顾",this::personal);
             else card(body,"本机管理室","问小Win · 运营驾驶舱 · 执行中心",()->launch(ClubActivity.class));
             card(body,"固定群","协作看板 · 任务反馈 · 扫码加入",()->CirclePanel.menu(this));

@@ -369,6 +369,7 @@ public final class ClubActivity extends LocalActivity {
         primary(open);
         open.setTextColor(Color.WHITE);
         box.addView(open);
+        box.addView(action("云工作区 · 用原站账号进入",()->{if(!busy)startActivity(new Intent(this,CloudDesk.class));}));
         if(pc&&!vault.exists()){optional.setVisibility(View.VISIBLE);more.setText("收起设置  ⌃");}
         optional.addView(action(pc ? "选择电脑导出的加密包" : "恢复手机独立库备份", () -> {
             if (busy) return;

@@ -965,7 +965,7 @@ class AgentHandler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", (asset.get("tags") or ["application/octet-stream"])[0])
                 self.send_header("Content-Length", str(len(content)))
-                self.send_header("Content-Disposition", f'attachment; filename="{display_name}"')
+                self.send_header("Content-Disposition", "attachment; filename=download; filename*=UTF-8''" + quote(display_name, safe=""))
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 self.wfile.write(content)
