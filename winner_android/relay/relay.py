@@ -18,7 +18,37 @@ def server(db, ticket, port=0):
     with closing(sqlite3.connect(db)) as con:
         con.execute("CREATE TABLE IF NOT EXISTS snapshots(slot TEXT,rev INTEGER,data BLOB,PRIMARY KEY(slot,rev))")
 
+        con.execute("CREATE TABLE IF NOT EXISTS deltas(space TEXT,seq INTEGER,body BLOB,PRIMARY KEY(space,seq))")
+
     class Handler(BaseHTTPRequestHandler):
+        def delta(self, space, cursor):
+            data = None
+            if self.command == "PUT":
+                lengths = self.headers.get_all("Content-Length", [])
+                if self.headers.get("Transfer-Encoding") or len(lengths)!=1 or not re.fullmatch(r"[0-9]{1,7}",lengths[0]):
+                    return self.reply(400)
+                n = int(lengths[0])
+                if not 32 <= n <= 4*1024*1024:
+                    return self.reply(413)
+                data = self.rfile.read(n)
+                if len(data)!=n or not data.startswith(b"W44:") or hashlib.sha256(data).hexdigest()!=self.headers.get("X-Digest"):
+                    return self.reply(422)
+            with closing(sqlite3.connect(db)) as con:
+                con.execute("BEGIN IMMEDIATE" if data else "BEGIN")
+                last = con.execute("SELECT coalesce(max(seq),0) FROM deltas WHERE space=?", (space,)).fetchone()[0]
+                if cursor>last or (data and cursor!=last):
+                    return self.reply(409, revision=last)
+                if data:
+                    if con.execute("SELECT coalesce(sum(length(body)),0) FROM deltas").fetchone()[0]+len(data)>512*1024*1024:
+                        return self.reply(507)
+                    con.execute("INSERT INTO deltas VALUES(?,?,?)",(space,last+1,data))
+                    con.commit()
+                    return self.reply(201,revision=last+1)
+                if cursor==last or self.command=="HEAD":
+                    return self.reply(200,revision=last)
+                row=con.execute("SELECT body FROM deltas WHERE space=? AND seq=?",(space,cursor+1)).fetchone()
+                return self.reply(200,row[0],cursor+1)
+
         def log_message(self, *args):
             pass
 
@@ -39,6 +69,9 @@ def server(db, ticket, port=0):
             self.connection.settimeout(40)
             if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), ("Bearer "+ticket).encode()):
                 return self.reply(401)
+            match=re.fullmatch(PREFIX+r"delta/([a-f0-9]{64})/([0-9]{1,12})",self.path)
+            if match:
+                return self.delta(match[1],int(match[2]))
             target = self.path.removeprefix(PREFIX)
             if not self.path.startswith(PREFIX) or target not in ("local", "pc", "local/previous", "pc/previous"):
                 return self.reply(404)

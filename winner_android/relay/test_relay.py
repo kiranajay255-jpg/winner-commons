@@ -23,6 +23,16 @@ class RelayTest(unittest.TestCase):
                 c.close()
                 return result
             try:
+                path="delta/"+secrets.token_hex(32)+"/"
+                one=b"W44:"+secrets.token_bytes(50)
+                self.assertEqual(call("GET",path+"0"),(200,b"","0"))
+                self.assertEqual(call("PUT",path+"0",one,ticket="bad")[0],401)
+                self.assertEqual(call("PUT",path+"0",b"?"*50)[0],422)
+                self.assertEqual(call("PUT",path+"0",one)[0],201)
+                self.assertEqual(call("PUT",path+"0",one)[0],409)
+                self.assertEqual(call("GET",path+"0"),(200,one,"1"))
+                self.assertEqual(call("GET",path+"1"),(200,b"","1"))
+                self.assertEqual(call("GET",path+"2")[0],409)
                 a, b = [b"WINM1"+secrets.token_bytes(60) for _ in range(2)]
                 self.assertEqual(call("GET",ticket="bad")[0],401)
                 self.assertEqual(call("GET","unknown")[0],404)

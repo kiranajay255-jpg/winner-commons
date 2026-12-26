@@ -1068,3 +1068,131 @@ def daily_brief(board):
     return {"today":board["today"], "sections":[
         {"title":name,"count":len(rows),"lines":[text for _,text in sorted(rows)[:12]]}
         for name,rows in groups.items() if rows]}
+
+
+# Device-only session receipt. Never added to export_data or sent to the relay.
+def remember44(token):
+    auth = server.auth_manager
+    user = auth.verify_token(token)
+    if not user:
+        return ""
+    return json.dumps([host, user.username, transfer.digest([user.password_hash, user.role]),
+                       auth.sessions[token]["expire_at"]])
+
+
+def resume44(receipt):
+    try:
+        owner, name, binding, expiry = json.loads(receipt)
+        auth = server.auth_manager
+        user = auth.users[name]
+        if (owner != host or not time.time() < expiry <= time.time()+auth.session_timeout
+                or binding != transfer.digest([user.password_hash, user.role])):
+            return ""
+        token = secrets.token_hex(32)
+        auth.sessions[token] = dict(username=name, expire_at=expiry)
+        return json.dumps(dict(token=token, user=auth.get_user_by_token(token)))
+    except Exception:
+        return ""
+
+
+def cloud44(token, op, profile, payload="", sink=None):
+    """Run only on the serialized vault worker. Transport never holds the database lock."""
+    import hmac
+    global history
+    user = server.auth_manager.verify_token(token)
+    if not user or user.role != "社长":
+        raise PermissionError("请使用社长账号")
+    key = hmac.digest(wire_key, b"winner-delta-44", "sha256")
+    space = hmac.digest(key, b"records", "sha256").hex()
+    previous = execution.get("delta44", {})
+    state = json.loads(json.dumps(previous)) if previous.get("profile")==profile else {}
+    state.update(profile=profile)
+    seq = state.get("seq", 0)
+    seen = state.setdefault("seen", {})
+    pending = state.setdefault("pending", {})
+    audit = state.setdefault("audit", [])
+    data = {k:v for k,v in wire.rows(db).items() if not k.startswith("forum/")}
+    index = wire.versions(data, history)
+
+    def log(action, name, version):
+        audit.insert(0, time.strftime("%m-%d %H:%M")+" · "+user.username+" · "+action+" · "+name+" · v"+str(version))
+        del audit[50:]
+
+    def result(**kw):
+        return json.dumps(dict(path="delta/"+space+"/"+str(seq), seq=seq, count=len(pending), **kw))
+
+    if op=="state":
+        return result()
+    if op=="review":
+        items=[]
+        for name,(row,remote,source) in pending.items():
+            if name in data:
+                items.append([name, wire.compare(name,data[name],row), index[name][1], remote[1], source])
+        return result(items=items, audit=audit)
+    if op=="push":
+        changed = sorted(k for k in index if k not in pending and seen.get(k)!=index[k][1])
+        if not changed:
+            return result()
+        chunk = {}
+        size = 0
+        for k in changed[:100]:
+            item = [data[k],index[k]]
+            size += len(transfer.encode(item))+len(k.encode())+16
+            if size>3000000:
+                if not chunk:
+                    raise ValueError("单条记录过大")
+                break
+            chunk[k] = item
+        iv = os.urandom(12)
+        plain = transfer.encode([seq+1,transfer.digest(policy),chunk])
+        body = b"W44:"+iv+wire.crypt(key,iv,plain,True)
+        return result(packet=base64.b64encode(body).decode())
+    old_history = history
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if op=="merge":
+            body = base64.b64decode(payload,validate=True)
+            if not body.startswith(b"W44:"):
+                raise ValueError("无效格式")
+            rev, rights, chunk = json.loads(wire.crypt(key,body[4:16],body[16:],False))
+            if rev!=seq+1 or rights!=transfer.digest(policy) or not 1<=len(chunk)<=100:
+                raise ValueError("版本或权限不一致")
+            for name,(row,remote) in chunk.items():
+                if name.split("/")[0] not in wire.TYPES or transfer.digest(row)!=remote[0]:
+                    raise ValueError("无效记录")
+                local = index.get(name)
+                if not local and name in seen:
+                    raise ValueError("本机记录已删除，请手动核对")
+                seen[name] = remote[1]
+                if not local or (local[0]!=remote[0] and local[1] in remote[2:]):
+                    wire.apply_rows(db,{name:row},[name],{name:remote})
+                    index[name] = remote
+                    pending.pop(name,None)
+                elif local[0]==remote[0] or remote[1] in local[2:]:
+                    if local[0]==remote[0]:
+                        seen[name]=local[1]
+                    pending.pop(name,None)
+                else:
+                    pending[name]=[row,remote,rev]
+                    log("待核对",name,rev)
+            seq=state["seq"]=rev
+            history={**history,**index}
+        elif op=="choose":
+            name, local_id, remote_id, accept = json.loads(payload)
+            row,remote,source=pending[name]
+            if index[name][1]!=local_id or remote[1]!=remote_id or type(accept)!=bool:
+                raise ValueError("内容已变化")
+            history=wire.resolve(db,{**history,**index},[name,index[name],row,remote],accept)
+            del pending[name]
+            log("采用云端" if accept else "保留本机",name,source)
+        else:
+            raise ValueError("未知操作")
+        execution["delta44"]=state
+        sink.store(export_data())
+        db.commit()
+        return result()
+    except Exception:
+        db.rollback()
+        history=old_history
+        execution["delta44"]=previous
+        raise

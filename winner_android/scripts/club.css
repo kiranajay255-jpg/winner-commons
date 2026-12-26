@@ -161,3 +161,15 @@ body:has(.flow-night) #dynamicModal :is(label,h3,.modal-close){color:#d8f5ef!imp
  #mainApp.hub-modern .page.active :is(.btn,button):active{transform:scale(.97)}
  #mainApp.hub-modern .page.active details[open]>:not(summary){animation:deskEnter42 .2s ease-out}
 }
+
+.login-container{padding:20px!important;background:radial-gradient(ellipse at top right,#327d75,transparent 68%),linear-gradient(160deg,#132e40,#0b4c47)!important}
+.login-box{border:1px solid #ffffff66;max-width:min(420px,100%);box-shadow:0 20px 50px #06232633!important}
+.login-box input{background:#f5f9f8!important;color:#183e40!important;border:1px solid #cde1dd!important;padding-inline:14px!important}
+.login-box input:focus{outline:3px solid #97d8c6!important;outline-offset:2px}
+.login-box button{min-height:48px;letter-spacing:.05em}
+#mainApp.hub-modern .page.active :is(.card,.v2-task-card,.resource-card,.v2-project-card){scroll-margin-block:12vh}
+#mainApp.hub-modern .page.active :is(.card,.v2-task-card,.v2-project-card) :is(p,li){line-height:1.65;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){
+ .login-box{animation:deskEnter42 .32s cubic-bezier(.16,1,.3,1)}
+ .login-box input{transition:background-color .16s,outline-offset .18s}
+}

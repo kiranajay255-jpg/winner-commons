@@ -24,6 +24,159 @@ public final class ClubActivity extends LocalActivity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private ClubVault vault;
     private CloudShelf shelf;
+    private final ScheduledExecutorService relayThread=Executors.newSingleThreadScheduledExecutor();
+    private volatile String active44="",receipt44="",summary44="仅本机 · 数据已加密";
+    private boolean rememberLogin;
+    private volatile boolean alive44=true;
+    private TextView badge44;
+    private DraftStore local44(){return new DraftStore(this,"login44");}
+    private Relay44 profile44() throws Exception {
+        return new Relay44(new DraftStore(this,"sync-profile43").load("profile"));
+    }
+    private String scope44(Relay44 relay,String user) throws Exception {
+        return DraftStore.hash(relay.id+":"+vault.focusNamespace()+":"+lastExportKey+":"+user);
+    }
+    private void status44(String msg){
+        summary44=msg;
+        runOnUiThread(()->{if(badge44!=null)badge44.setText(msg+"    ›");});
+    }
+    private JSONObject op44(String token,String op,String profile,String arg) throws Exception{
+        if(!alive44||failed||token.isEmpty()||!active44.equals(token))throw new IllegalStateException();
+        return new JSONObject(engine.callAttr("cloud44",token,op,profile,arg,new WireSink("")).toString());
+    }
+    private void center44(){
+        final String token=active44;
+        if(token.isEmpty()){Toast.makeText(this,"登录后可管理协同",Toast.LENGTH_SHORT).show();return;}
+        worker.execute(()->{
+            try{
+                Relay44 relay=profile44();
+                String who=engine.callAttr("remember44",token).toString();
+                String scope=scope44(relay,new org.json.JSONArray(who).getString(1));
+                JSONObject review=op44(token,"review",relay.id,"");
+                runOnUiThread(()->{if(!isFinishing()&&active44.equals(token))panel44(relay,scope,review,token);});
+            }catch(Exception e){
+                runOnUiThread(()->{if(!isFinishing())new AlertDialog.Builder(this).setTitle("连接与同步")
+                    .setMessage("本机可离线使用。自动协同需要社长账号和已验证的管理员连接串。")
+                    .setPositiveButton("配置云服务",(d,w)->cloud()).setNeutralButton("局域网",(d,w)->wireMenu())
+                    .setNegativeButton("返回",null).show();});
+            }
+        });
+    }
+    private void panel44(Relay44 relay,String scope,JSONObject review,String token){
+        SharedPreferences prefs=getPreferences(0);
+        LinearLayout list=new LinearLayout(this);list.setOrientation(1);list.setPadding(dp(20),dp(8),dp(20),dp(18));
+        ScrollView scroll=new ScrollView(this);scroll.addView(list);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("协同中心").setView(scroll).setNegativeButton("返回",null).create();
+        list.addView(label(relay.origin+"\n"+summary44+" · 版本 "+review.optInt("seq"),14));
+        CheckBox sync=new CheckBox(this),backup=new CheckBox(this);
+        sync.setText("自动交换社团记录");backup.setText("此设备负责整库云备份");
+        sync.setChecked(prefs.getBoolean(scope,false));backup.setChecked(prefs.getBoolean(scope+"b",false));
+        for(CheckBox cb:new CheckBox[]{sync,backup}){cb.setMinHeight(dp(50));cb.setTextColor(0xff13655d);list.addView(cb);}
+        list.addView(label("保持管理室开启，联网后自动重试。增量包含项目、成员、赛事和待办等。整库备份还包含所有账号和库内其他业务，仅在获授权的可信服务启用。已有云版本不会被自动接管。",14));
+        Button save=action("应用并检查",()->{
+            if(!active44.equals(token))return;
+            prefs.edit().putBoolean(scope,sync.isChecked()).putBoolean(scope+"b",backup.isChecked()).apply();
+            dialog.dismiss();status44(sync.isChecked()||backup.isChecked()?"待同步 · 检查网络":"仅本机 · 自动协同已关闭");
+            relayThread.execute(this::cycle44);
+        });primary(save);list.addView(save);
+        list.addView(action("局域网与配对",()->{dialog.dismiss();wireMenu();}));
+        list.addView(action("加密版本与恢复",()->{dialog.dismiss();cloud();}));
+        org.json.JSONArray items=review.optJSONArray("items"),log=review.optJSONArray("audit");
+        list.addView(label("待核对  "+items.length(),17));
+        for(int i=0;i<items.length();i++){
+            final org.json.JSONArray item=items.optJSONArray(i);
+            list.addView(action(item.optString(0)+" · v"+item.optInt(4),()->{
+                new AlertDialog.Builder(this).setTitle("核对差异").setMessage(item.optString(1))
+                .setNegativeButton("稍后",null)
+                .setNeutralButton("保留本机",(d,w)->{dialog.dismiss();choose44(token,relay,item,false);})
+                .setPositiveButton("采用云端",(d,w)->{dialog.dismiss();choose44(token,relay,item,true);}).show();
+            }));
+        }
+        list.addView(label("最近处理记录",17));
+        for(int i=0;i<log.length();i++)list.addView(label(log.optString(i),13));
+        dialog.show();
+    }
+    private void choose44(String token,Relay44 relay,org.json.JSONArray item,boolean remote){
+        worker.execute(()->{
+            try{
+                String arg=new org.json.JSONArray().put(item.getString(0)).put(item.getString(2)).put(item.getString(3)).put(remote).toString();
+                op44(token,"choose",relay.id,arg);
+                status44("已记录选择 · 重开业务页查看");
+                relayThread.execute(this::cycle44);
+            }catch(Exception e){status44("版本已变化 · 请重新核对");}
+        });
+    }
+    private void guard44(String token,Relay44 relay,String scope,String flag) throws Exception{
+        if(!alive44||!token.equals(active44)||!profile44().id.equals(relay.id)||!getPreferences(0).getBoolean(scope+flag,false))
+            throw new IllegalStateException();
+    }
+    private void cycle44(){
+        String token=active44;
+        if(!alive44||token.isEmpty()||failed)return;
+        try{
+            Relay44 relay=profile44();
+            String who=worker.submit(()->engine.callAttr("remember44",token).toString()).get();
+            if(who.isEmpty()){active44="";status44("登录已过期 · 重新登录后继续");return;}
+            String scope=scope44(relay,new org.json.JSONArray(who).getString(1));
+            SharedPreferences prefs=getPreferences(0);
+            boolean auto=prefs.getBoolean(scope,false),copy=prefs.getBoolean(scope+"b",false);
+            if(!auto&&!copy)return;
+            JSONObject state=worker.submit(()->op44(token,"state",relay.id,"")).get();
+            String msg="本机";
+            if(auto){
+                int exchanged=0;
+                for(;exchanged<12;exchanged++){
+                    guard44(token,relay,scope,"");
+                    String path=state.getString("path");
+                    int seq=state.getInt("seq");
+                    Relay44.Result next=relay.call(path,null,seq);
+                    String packet;
+                    if(next.bytes.length==0){
+                        if(next.revision!=seq)throw new IOException();
+                        JSONObject push=worker.submit(()->op44(token,"push",relay.id,"")).get();
+                        if(!push.has("packet"))break;
+                        packet=push.getString("packet");
+                        guard44(token,relay,scope,"");
+                        relay.call(path,android.util.Base64.decode(packet,2),seq);
+                    }else{
+                        if(next.revision!=seq+1)throw new IOException();
+                        packet=android.util.Base64.encodeToString(next.bytes,2);
+                    }
+                    state=worker.submit(()->{guard44(token,relay,scope,"");return op44(token,"merge",relay.id,packet);}).get();
+                }
+                msg=exchanged==12?"正在追赶版本":exchanged>0?"已交换 · 重开业务页查看":"已同步";
+                if(state.getInt("count")>0)msg+=" · "+state.getInt("count")+" 条待核对";
+            }
+            if(copy){
+                int last=prefs.getInt(scope+"rev",0);
+                if(System.currentTimeMillis()-prefs.getLong(scope+"time",0)>=900000L){
+                    String logicalHash=worker.submit(()->DraftStore.hash(lastSaved)).get();
+                    if(!logicalHash.equals(prefs.getString(scope+"logical",""))){
+                    byte[] data=worker.submit(()->{
+                        op44(token,"state",relay.id,"");
+                        ByteArrayOutputStream out=new ByteArrayOutputStream();vault.export(out);return out.toByteArray();
+                    }).get();
+                    String hash=PublicLibrary.digest(data);
+                    if(!hash.equals(prefs.getString(scope+"hash",""))){
+                        guard44(token,relay,scope,"b");
+                        try{
+                            int rev=relay.call(lastExportKey.equals("pcExport")?"pc":"local",data,last).revision;
+                            prefs.edit().putInt(scope+"rev",rev).putString(scope+"hash",hash).putString(scope+"logical",logicalHash).putLong(scope+"time",System.currentTimeMillis()).commit();
+                            last=rev;
+                        }catch(ConcurrentModificationException e){
+                            prefs.edit().putBoolean(scope+"b",false).apply();status44(msg+" · 云备份有新版本，已暂停");return;
+                        }
+                    }
+                }
+                }
+                msg+=" · 备份 v"+last;
+            }
+            status44(msg);
+        }catch(ConcurrentModificationException e){status44("云端有更新 · 等待重试");}
+        catch(SecurityException e){status44("请重新验证云服务");}
+        catch(IOException e){status44("离线或服务不可用 · 稍后重试");}
+        catch(Exception e){if(!token.isEmpty()&&active44.equals(token)&&e instanceof ExecutionException)status44("协同暂停 · 核对账号与版本");}
+    }
     private void cloud(){
         shelf=new CloudShelf(this,worker,lastExportKey,(intent,code)->{
             picking=true;
@@ -75,6 +228,7 @@ public final class ClubActivity extends LocalActivity {
         b.setTextColor(0xff105e58);
         b.setTextSize(15);
         b.setMinWidth(0);
+        b.setMinHeight(dp(48));
         b.setMinimumWidth(0);
         b.setPadding(dp(6),dp(8),dp(6),dp(8));
         b.setBackgroundResource(android.R.drawable.list_selector_background);
@@ -99,11 +253,14 @@ public final class ClubActivity extends LocalActivity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(22), dp(38), dp(22), dp(30));
-        scroll.setBackgroundColor(0xfff3f7f7);
+        scroll.setBackground(new android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xffdaf2eb,0xfff7fbfa,0xffedf4fa}));
         scroll.addView(box);
-        box.addView(label("WINNER    /    本机管理室", 13));
+        TextView eyebrow=label("WINNER    /    本机管理室",13);
+        eyebrow.setLetterSpacing(.09f);eyebrow.setTextColor(0xff126857);box.addView(eyebrow);
         box.addView(label(pc ? "电脑同步库" : "手机独立库", 30));
-        box.addView(label(vault.exists() ? "输入本机库口令解锁，随后用业务账号登录。" :
+        box.addView(label(vault.exists() ? "解锁本机库，离线也能继续工作。" :
                 pc ? "请先选择电脑导出的加密包，输入两遍交换口令。登录沿用原账号密码。" :
                 "新建后管理员为 admin，初始密码同库口令。已有电脑账号请切换到电脑同步库。", 16));
         EditText secret = new EditText(this);
@@ -117,7 +274,15 @@ public final class ClubActivity extends LocalActivity {
         repeat.setInputType(secret.getInputType());
         repeat.setHint("确认新口令");
         repeat.setSaveEnabled(false);
-        if (!vault.exists()) box.addView(repeat);
+        for(EditText input:new EditText[]{secret,repeat}){
+            android.graphics.drawable.GradientDrawable field=new android.graphics.drawable.GradientDrawable();
+            field.setColor(0xfaffffff);field.setCornerRadius(dp(16));field.setStroke(dp(1),0xffb6d6d1);
+            input.setBackground(field);input.setMinHeight(dp(54));input.setTextColor(0xff163539);
+            input.setHintTextColor(0xff58716e);input.setTextSize(16);input.setPadding(dp(14),dp(10),dp(14),dp(10));
+        }
+        if (!vault.exists()){
+            LinearLayout.LayoutParams r=new LinearLayout.LayoutParams(-1,-2);r.topMargin=dp(8);box.addView(repeat,r);
+        }
         status = label("口令无法找回。换机或清除应用前，请先导出加密包。", 14);
         CheckBox enable=new CheckBox(this);
         enable.setText("口令验证后启用指纹或安全人脸");
@@ -127,13 +292,32 @@ public final class ClubActivity extends LocalActivity {
         boolean paired=VaultBiometric.enabled(this,lastExportKey);
         if(supported&&!paired){
             box.addView(enable);
-            box.addView(label("仅限本人设备。任何已录入且符合系统要求的生物特征都可解锁本库。业务账号仍需登录。",13));
+            box.addView(label("仅限本人设备。任何已录入且符合系统要求的生物特征都可解锁本库。首次仍需登录业务账号。",13));
         }
         CheckBox auto = new CheckBox(this);
         auto.setText("解锁后自动联网核对赛事官网（每项每天一次）");
         String setting = pc ? "pcRefresh" : "localRefresh";
         auto.setChecked(getPreferences(0).getBoolean(setting, false));
-        box.addView(auto);
+        CheckBox keep=new CheckBox(this);
+        keep.setText("解锁后继续本机登录 · 仅限个人设备");
+        keep.setTextColor(0xff15574e);keep.setMinHeight(dp(48));
+        rememberLogin=getPreferences(0).getBoolean(lastExportKey+"keep44",false);
+        keep.setChecked(rememberLogin);
+        keep.setOnCheckedChangeListener((v,enabled)->{
+            rememberLogin=enabled;
+            getPreferences(0).edit().putBoolean(lastExportKey+"keep44",enabled).apply();
+            if(!enabled)try{local44().remove(lastExportKey);}catch(Exception ignored){}
+        });
+        box.addView(keep);
+        auto.setTextColor(0xff15574e);
+        LinearLayout optional=new LinearLayout(this);optional.setOrientation(1);optional.setVisibility(View.GONE);
+        optional.addView(auto);
+        Button more=action("备份、切换库与偏好  ⌄",()->{});
+        more.setOnClickListener(v->{
+            boolean fold=optional.getVisibility()==View.VISIBLE;
+            optional.setVisibility(fold?View.GONE:View.VISIBLE);
+            more.setText(fold?"备份、切换库与偏好  ⌄":"收起设置  ⌃");
+        });
         if(paired&&vault.exists()){
             if(supported){
                 Button bio=action("使用指纹或安全人脸",()->{
@@ -185,7 +369,8 @@ public final class ClubActivity extends LocalActivity {
         primary(open);
         open.setTextColor(Color.WHITE);
         box.addView(open);
-        box.addView(action(pc ? "选择电脑导出的加密包" : "恢复手机独立库备份", () -> {
+        if(pc&&!vault.exists()){optional.setVisibility(View.VISIBLE);more.setText("收起设置  ⌃");}
+        optional.addView(action(pc ? "选择电脑导出的加密包" : "恢复手机独立库备份", () -> {
             if (busy) return;
             Runnable pick = () -> {
                 picking = true;
@@ -197,17 +382,17 @@ public final class ClubActivity extends LocalActivity {
                     .setMessage("请先导出手机加密包。未传回电脑的修改会被替换。只接受同一主机和相同口令。")
                     .setNegativeButton("取消", null).setPositiveButton("继续选文件", (d,w) -> pick.run()).show();
         }));
-        box.addView(action(pc ? "切换到手机独立库" : "已有电脑账号 · 切换到电脑同步库", () -> {
+        optional.addView(action(pc ? "切换到手机独立库" : "已有电脑账号 · 切换到电脑同步库", () -> {
             if (!busy) renderLock(!pc);
         }));
-        if (vault.hasBackup()) box.addView(action("导出上次无线同步前的副本", () -> {
+        if (vault.hasBackup()) optional.addView(action("导出上次无线同步前的副本", () -> {
             if (busy) return;
             picking = true;
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream")
                     .putExtra(Intent.EXTRA_TITLE,"Winner-before-"+System.currentTimeMillis()+".winnerphone"),73);
         }));
         box.addView(action("云同步 · 加密版本",()->{if(!busy)cloud();}));
-        box.addView(status);
+        box.addView(more);box.addView(optional);box.addView(status);
         setContentView(scroll);
     }
 
@@ -225,6 +410,10 @@ public final class ClubActivity extends LocalActivity {
             if (new JSONObject(initial).getString("base").isEmpty() == pcSlot) throw new IOException();
             vault.save(initial);
             lastSaved = initial;
+            try{
+                if(incoming!=null||!rememberLogin)local44().remove(lastExportKey);
+                else receipt44=engine.callAttr("resume44",local44().load(lastExportKey)).toString();
+            }catch(Exception ignored){receipt44="";}
             getPreferences(0).edit().putBoolean("lastPc",pcSlot).apply();
             runOnUiThread(()->{
                 if(isFinishing()||isDestroyed())return;
@@ -684,6 +873,11 @@ public final class ClubActivity extends LocalActivity {
         box.setOrientation(LinearLayout.VERTICAL);
         LinearLayout bar = new LinearLayout(this);
         box.addView(bar);
+        badge44=label("仅本机 · 连接与同步    ›",14);
+        badge44.setGravity(Gravity.CENTER);badge44.setMinHeight(dp(44));
+        badge44.setBackgroundColor(0xffdef3ec);badge44.setTextColor(0xff10594c);
+        badge44.setOnClickListener(v->center44());box.addView(badge44);
+        relayThread.scheduleWithFixedDelay(this::cycle44,8,35,TimeUnit.SECONDS);
         bar.setPadding(dp(4),dp(4),dp(4),dp(4));
         bar.setBackgroundColor(0xfff3f8f7);
         bar.addView(action("锁定",this::finish),new LinearLayout.LayoutParams(0,-2,0.8f));
@@ -703,7 +897,7 @@ public final class ClubActivity extends LocalActivity {
                 if(prepared)web.evaluateJavascript("window.mobileDesk.select(-1)",null);
                 else Toast.makeText(this,"登录后可查找管理功能",Toast.LENGTH_SHORT).show();
             }),new LinearLayout.LayoutParams(0,-2,1.35f));
-            bar.addView(action("同步",this::wireMenu),new LinearLayout.LayoutParams(0,-2,0.9f));
+            bar.addView(action("同步",this::center44),new LinearLayout.LayoutParams(0,-2,0.9f));
             bar.addView(action("更多",this::clubTools),new LinearLayout.LayoutParams(0,-2,0.9f));
         }
         web = new WebView(this);
@@ -833,6 +1027,23 @@ public final class ClubActivity extends LocalActivity {
         if(agendaPanel!=null){agendaPanel.dismiss();agendaPanel=null;}
     }
     private final class Bridge {
+        @JavascriptInterface public synchronized String resumeSession(){
+            String value=receipt44;receipt44="";return value;
+        }
+        @JavascriptInterface public void sessionChanged(String token){
+            if(token==null||token.length()>128||worker.isShutdown())return;
+            active44="";
+            worker.execute(()->{
+                try{
+                    local44().remove(lastExportKey);
+                    String receipt=engine.callAttr("remember44",token).toString();
+                    if(receipt.isEmpty()){status44("仅本机 · 连接与同步");return;}
+                    active44=token;
+                    if(rememberLogin)local44().save(lastExportKey,receipt);
+                    relayThread.execute(ClubActivity.this::cycle44);
+                }catch(Exception ignored){}
+            });
+        }
         @JavascriptInterface public void agendaReady(){
             runOnUiThread(()->{
                 if(!prepared||classic||web==null||isFinishing()||isDestroyed())return;
@@ -1022,12 +1233,14 @@ public final class ClubActivity extends LocalActivity {
     }
 
     @Override protected void onStop() {
+        if(!picking&&!roomPicking)alive44=false;
         if(authentication!=null){android.os.CancellationSignal s=authentication;authentication=null;s.cancel();}
         super.onStop();
         if (!picking && !roomPicking && !isChangingConfigurations()) finish();
     }
 
     @Override protected void onDestroy() {
+        alive44=false;active44="";relayThread.shutdownNow();
         closeAgenda();dismissDraft();clearSheet();
         if (progress != null) progress.dismiss();
         if (web != null) { web.destroy(); web = null; }

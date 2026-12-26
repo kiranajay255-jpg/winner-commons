@@ -1,10 +1,18 @@
 (() => {
   const values = new Map();
+  const session44 = value => window.WinnerLocal?.sessionChanged?.(value);
+  try {
+    const saved=JSON.parse(window.WinnerLocal?.resumeSession?.()||'null');
+    if(saved?.token && saved.user){
+      values.set('token',saved.token); values.set('user',JSON.stringify(saved.user));
+      session44(saved.token);
+    }
+  } catch (_) { session44('') }
   Object.defineProperty(window, 'localStorage', {value: {
     getItem: key => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, String(value)),
-    removeItem: key => values.delete(key),
-    clear: () => values.clear()
+    setItem: (key, value) => {values.set(key,String(value));if(key==='token')session44(String(value))},
+    removeItem: key => {values.delete(key);if(key==='token')session44('')},
+    clear: () => {values.clear();session44('')}
   }});
   const pending = new Map();
   let seq = 0;
