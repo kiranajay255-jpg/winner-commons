@@ -36,7 +36,7 @@ public final class CloudJob extends JobService {
         return due50(now,last)||(now-last>=60000L&&(s.optInt("missed")>0||s.optInt("partial")>0));
     }
     static void catchUp(Context c,JSONObject s){
-        if(Live47.active||!s.optBoolean("auto")||!missedWindow(s,System.currentTimeMillis()))return;
+        if(!s.optBoolean("auto")||!missedWindow(s,System.currentTimeMillis()))return;
         JobScheduler js=c.getSystemService(JobScheduler.class);
         if(js.getPendingJob(RECOVER)==null)js.schedule(new JobInfo.Builder(RECOVER,new ComponentName(c,CloudJob.class))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(2000)
@@ -256,11 +256,11 @@ public final class CloudJob extends JobService {
                     if(params.getJobId()==Queue46.RETRY){
                         if(Queue46.flush(this,s)){
                             refresh(this,s);
-                            if(s.optBoolean("auto")&&!Live47.active)Live47.scheduled(this,s);
+                            if(s.optBoolean("auto")&&!Live47.healthy())Live47.scheduled(this,s);
                         }
-                    }else if(s.optBoolean("auto")&&(!Live47.active||due50(System.currentTimeMillis(),s.optLong("at")))&&(params.getJobId()!=RECOVER||missedWindow(s,System.currentTimeMillis()))){
+                    }else if(s.optBoolean("auto")&&(!Live47.healthy()||missedWindow(s,System.currentTimeMillis()))&&(params.getJobId()!=RECOVER||missedWindow(s,System.currentTimeMillis()))){
                         refresh(this,s);
-                        if(!Live47.active)Live47.scheduled(this,s);
+                        if(!Live47.healthy())Live47.scheduled(this,s);
                     }
                 }
             }catch(Expired e){

@@ -10,6 +10,13 @@ import java.util.concurrent.*;
 public final class Live47 extends Service {
     static final int RUN=47001, NEWS=47002;
     static volatile boolean active;
+    // A foreground notification can survive a suspended socket. Only recent
+    // successful watches may suppress the scheduled inbox check.
+    private static volatile long lastWatch;
+    static boolean recent(boolean running,long now,long last){
+        return running&&last>0&&now>=last&&now-last<45000L;
+    }
+    static boolean healthy(){return recent(active,SystemClock.elapsedRealtime(),lastWatch);}
     static volatile long revision;
     private final ExecutorService receiver=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -85,6 +92,17 @@ public final class Live47 extends Service {
         return count;
     }
     static void scheduled(Context c,JSONObject s)throws Exception{
+        long last=s.optLong("cursor47",-1);
+        try{
+            commit(c,s,cursor(events(s,last,false),last),s.optInt("changes")>0&&last>=0);
+        }catch(CloudJob.Expired|CloudJob.Denied auth){throw auth;}
+        catch(Exception unavailable){
+            rooms(c,s);
+            throw unavailable;
+        }
+        rooms(c,s);
+    }
+    private static void rooms(Context c,JSONObject s)throws Exception{
         try{
             JSONObject data=new JSONObject(new String(CloudJob.request(s.getString("site"),"/api/community",
                 s.getString("token"),null,"",CloudJob.MAX),"UTF-8")).getJSONObject("data");
@@ -95,9 +113,6 @@ public final class Live47 extends Service {
                 CloudJob.store(c).save("account",s.toString());
             if(changed){revision++;notifyUpdate(c);}
         }catch(CloudJob.Expired e){throw e;}catch(Exception ignored){}
-        if(active)return;
-        long last=s.optLong("cursor47",-1);
-        commit(c,s,cursor(events(s,last,false),last),s.optInt("changes")>0&&last>=0);
     }
     @Override public IBinder onBind(Intent intent){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int id){
@@ -106,7 +121,7 @@ public final class Live47 extends Service {
         }
         if(active)return START_NOT_STICKY;
         try{startForeground(RUN,card(this,true));}catch(RuntimeException unavailable){stopSelf();return START_NOT_STICKY;}
-        active=true;
+        lastWatch=0;active=true;
         main.postDelayed(()->stopSelf(),3600000L);
         receiver.execute(this::listen);
         return START_NOT_STICKY;
@@ -128,14 +143,18 @@ public final class Live47 extends Service {
                     CloudJob.queue.submit(()->{
                         JSONObject s=CloudJob.load(this);
                         if(!closed&&s!=null&&session.equals(s.optString("token"))){
+                            // A large or failed attachment refresh must not delay a received note.
+                            boolean fresh=s.optLong("cursor47",-1)>=0&&high>s.optLong("cursor47",-1);
+                            commit(this,s,high,false);
                             CloudJob.refresh(this,s);
-                            commit(this,s,high,s.optInt("changes")>0);
-                            scheduled(this,s);
+                            if(!fresh&&s.optInt("changes")>0)commit(this,s,high,true);
+                            rooms(this,s);
                         }
                         return true;
                     }).get();
                     next=SystemClock.elapsedRealtime()+60000;
                 }
+                if(!closed)lastWatch=SystemClock.elapsedRealtime();
                 backoff=2;
                 Thread.sleep(500);
             }catch(Exception failure){
@@ -156,7 +175,7 @@ public final class Live47 extends Service {
     }
     @Override public void onTimeout(int startId,int type){stopSelf();}
     @Override public void onDestroy(){
-        closed=true;active=false;main.removeCallbacksAndMessages(null);receiver.shutdownNow();
+        closed=true;active=false;lastWatch=0;main.removeCallbacksAndMessages(null);receiver.shutdownNow();
         stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
     }
 }
