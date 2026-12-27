@@ -15,7 +15,7 @@ def test_club_files():
         assert path.is_file()
         assert path.suffix in {".py", ".html", ".js", ".css", ".json"}
         assert "tests" not in path.relative_to(ROOT).parts
-    assert {"web_server.py", "v2.0/index.html", "core/engine.py"} <= set(files)
+    assert {"web_server.py", "v2.0/index.html", "core/engine.py", "v2.0/connect48.css", "v2.0/connect48.js", "v2.0/notify48.js"} <= set(files)
 
 
 def test_android_dependencies():

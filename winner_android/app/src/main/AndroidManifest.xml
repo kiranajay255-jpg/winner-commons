@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.winnerclub.assistant.pilot" android:versionCode="50" android:versionName="0.47.0-pilot">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.winnerclub.assistant.pilot" android:versionCode="51" android:versionName="0.48.0-pilot">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

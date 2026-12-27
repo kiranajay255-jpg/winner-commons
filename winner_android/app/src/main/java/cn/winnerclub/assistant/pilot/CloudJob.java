@@ -89,9 +89,10 @@ public final class CloudJob extends JobService {
     static void schedule(Context c,boolean enable){
         JobScheduler scheduler=c.getSystemService(JobScheduler.class);
         if(!enable){scheduler.cancel(ID);return;}
-        if(scheduler.getPendingJob(ID)==null){
+        JobInfo pending=scheduler.getPendingJob(ID);
+        if(pending==null||!pending.isPersisted()||pending.getIntervalMillis()!=900000L){
             JobInfo job=new JobInfo.Builder(ID,new ComponentName(c,CloudJob.class))
-              .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(30*60*1000L).build();
+              .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).setPeriodic(15*60*1000L).build();
             if(scheduler.schedule(job)!=JobScheduler.RESULT_SUCCESS)throw new IllegalStateException();
         }
     }

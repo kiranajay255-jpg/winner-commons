@@ -78,9 +78,14 @@ def server(db, ticket, port=0):
             slot = target.split("/")[0]
             put = self.command == "PUT"
             if put:
-                if "/" in target or self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1:
+                if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length", [])) != 1:
                     return self.reply(400)
                 size = self.headers["Content-Length"]
+                if "/" in target:
+                    # Consume small authenticated rejected writes before closing on Windows.
+                    if re.fullmatch(r"[0-9]{1,5}",size) and int(size)<=65536:
+                        self.rfile.read(int(size))
+                    return self.reply(400)
                 if not re.fullmatch(r"[0-9]{1,8}", size) or not 49 <= int(size) <= LIMIT:
                     return self.reply(413)
                 data = self.rfile.read(int(size))

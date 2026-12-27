@@ -68,6 +68,22 @@ def api(path,auth,body=None,kind="application/json",request_id=""):
         conn.close()
 
 
+def push_bridge(user,op,url=""):
+    credentials=os.environ.get("CREDENTIALS_DIRECTORY")
+    if not credentials:
+        return {}
+    conn=http.client.HTTPConnection("127.0.0.1",19348,timeout=2)
+    try:
+        secret=(Path(credentials)/"bridge").read_text().strip()
+        conn.request("POST","/",encode(dict(owner=user,op=op,url=url)),{"Authorization":secret})
+        r=conn.getresponse()
+        return json.loads(r.read(8192)) if r.status==200 else {}
+    except (OSError,ValueError,http.client.HTTPException):
+        return {}
+    finally:
+        conn.close()
+
+
 class Desk:
     def __init__(self,path,key,backend=api):
         self.path,self.box,self.api=path,AESGCM(key),backend
@@ -102,6 +118,9 @@ class Desk:
         if not user:
             return 401,{}
         op=obj.get("op")
+        if op in ("subscribe","unsubscribe","pushKey"):
+            data=push_bridge(user,op,obj.get("endpoint",""))
+            return (200,data) if data else (503,{})
         if op=="watch":
             after=int(obj["after"])
             with self.notify:
@@ -116,9 +135,13 @@ class Desk:
         if not re.fullmatch("[0-9a-f]{32}",rid):
             return 400,{}
         with self.lock, closing(sqlite3.connect(self.path)) as db:
+            before=db.execute("SELECT max(seq) FROM message WHERE owner=?",(user,)).fetchone()[0]
             result=self.perform(db,user,auth,rid,op,obj)
+            changed=op!="part" and before!=db.execute("SELECT max(seq) FROM message WHERE owner=?",(user,)).fetchone()[0]
         with self.notify:
             self.notify.notify_all()
+        if changed:
+            push_bridge(user,"signal")
         return 200,dict(status=result)
 
     def event(self,db,user,rid,body):

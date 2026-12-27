@@ -57,6 +57,7 @@ public final class CloudDesk extends LocalActivity {
         }body.addView(line);
     }
     private void page(String title,String hint){
+        if(recovery!=null){recovery.save();recovery=null;}
         epoch46++;stream46=false;atHome=false;
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xffd7f1e8,0xfff4f7f6,0xffeaf0f8}));
@@ -126,6 +127,77 @@ public final class CloudDesk extends LocalActivity {
             });
         });
     }
+    private Resume48 recovery;
+    private void track48(int i,JSONObject row,JSONObject prior,String title,String[] keys,EditText[] values){
+        try{
+            JSONObject info=new JSONObject().put("id",Queue46.id()).put("index",i).put("label",title);
+            if(prior!=null){
+                info.put("id",prior.optString("id"));
+                if(prior.has("resumeId"))info.put("resumeId",prior.getString("resumeId"));
+            }
+            if(row!=null){
+                JSONObject base=new JSONObject().put("id",row.getString("id"));
+                for(String k:keys)base.put(k,value46(row,k));
+                info.put("original",base);
+            }
+            TextView status=text("",13,GREEN);
+            body.addView(status);
+            recovery=new Resume48(this,state,info,keys,values,status);
+        }catch(Exception err){message.setText("请先手动保存草稿");}
+    }
+    private void continue48(){
+        int epoch=epoch46;
+        JSONObject account=state;
+        Button resume=btn("继续上次编辑",false,()->{});
+        resume.setVisibility(View.GONE);body.addView(resume);
+        Resume48.io.execute(()->{
+            try{
+                Resume48.Shelf shelf=new Resume48.Shelf(this,account);
+                JSONObject data=shelf.read();
+                List<String> ids=CloudJob.keys(data);
+                ids.sort((x,y)->Long.compare(data.optJSONObject(y).optLong("time"),data.optJSONObject(x).optLong("time")));
+                if(ids.isEmpty())return;
+                String[] labels=new String[ids.size()];
+                for(int n=0;n<ids.size();n++){
+                    JSONObject item=data.getJSONObject(ids.get(n));
+                    int i=item.optInt("index",-1);
+                    String name=item.optJSONObject("fields").optString(i<0?"text":Queue46.forms[i].split(" ")[0]);
+                    labels[n]=android.text.format.DateFormat.format("MM-dd HH:mm",item.optLong("time"))+"   "+item.optString("label")+" · "+name.substring(0,Math.min(24,name.length()));
+                }
+                runOnUiThread(()->{
+                    if(epoch!=epoch46||!unlocked)return;
+                    resume.setText("继续编辑   ·   "+ids.size()+" 份自动保存   ›");resume.setVisibility(View.VISIBLE);
+                    resume.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("本机自动保存")
+                        .setItems(labels,(box,n)->{
+                            String id=ids.get(n);JSONObject saved=data.optJSONObject(id);
+                            new AlertDialog.Builder(this).setTitle(labels[n]).setMessage("将恢复当时的输入。确认提交后仍会核对云端版本。")
+                            .setNegativeButton("返回",null).setNeutralButton("丢弃这份",(d,w)->Resume48.io.execute(()->{
+                                try{shelf.drop(id);runOnUiThread(()->{if(unlocked&&epoch==epoch46)home("");});}
+                                catch(Exception err){runOnUiThread(()->message.setText("清理失败"));}}))
+                            .setPositiveButton("继续编辑",(d,w)->{
+                                int i=saved.optInt("index",-1);
+                                if(i<0)plan47(saved.optString("label"),saved.optJSONObject("fields").optString("text"),saved);
+                                else if(!account.optJSONObject("rows").has(CloudJob.paths[i]))message.setText("模块暂不可用，请核对权限或刷新");
+                                else editor46(i,saved.optJSONObject("original"),saved);
+                            }).show();
+                        }).show());
+                });
+            }catch(Exception ignored){}
+        });
+    }
+    @Override protected void onPause(){if(recovery!=null)recovery.save();super.onPause();}
+    private void more48(){
+        String[] titles={"立即刷新","同步和附件","在浏览器管理推送","打开完整管理站","退出并清除云副本"};
+        new AlertDialog.Builder(this).setTitle("工作区选项").setItems(titles,(d,n)->{
+            if(n==0)work("核对版本…",s->CloudJob.refresh(this,s));
+            if(n==1)settings();
+            if(n==2)try{
+                startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(CloudJob.origin(state.getString("site"))+"/#connect48")));
+            }catch(Exception noBrowser){message.setText("请在浏览器打开管理站，进入设备互联");}
+            if(n==3)online();
+            if(n==4)logout();
+        }).show();
+    }
     private void toggleLive(){
         Intent service=new Intent(this,Live47.class);
         if(Live47.active){
@@ -184,6 +256,8 @@ public final class CloudDesk extends LocalActivity {
         input.setSingleLine(false);input.setMinLines(7);input.setMaxLines(14);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1000)});
         input.setText(initial);body.addView(input);
+        track48(-1,null,prior,title,new String[]{"text"},new EditText[]{input});
+        Resume48 planRecovery=recovery;
         java.util.function.Consumer<Boolean> save=send->{
             String value=input.getText().toString().trim();
             if(value.isEmpty()){message.setText("请输入办理内容");return;}
@@ -191,6 +265,7 @@ public final class CloudDesk extends LocalActivity {
                 Queue46 q=new Queue46(this,s);
                 q.add(new JSONObject().put("id",Queue46.id()).put("op","note").put("text",value).put("plan",title),title,send);
                 if(prior!=null)q.change(prior.getString("id"),true);
+                if(planRecovery!=null)planRecovery.done();
             });
         };
         pair(btn("存草稿",false,()->save.accept(false)),btn("同步给自己",true,()->save.accept(true)));
@@ -218,8 +293,8 @@ public final class CloudDesk extends LocalActivity {
         if(state.optInt("partial")>0)body.addView(text("部分模块暂不可用，请稍后刷新",14,MUTED));
         overview46();
         if(state.optInt("missed")>0)body.addView(text("有 "+state.optInt("missed")+" 份附件未缓存，查看同步设置",14,MUTED));
-        pair(btn("刷新资料",false,()->work("正在核对版本…",s->CloudJob.refresh(this,s))),btn("同步设置",false,this::settings));
-        pair(btn("＋ 离线新建",true,this::compose46),btn("完整管理站",false,this::online));
+        continue48();
+        pair(btn("＋ 离线新建",true,this::compose46),btn("刷新与更多  ···",false,this::more48));
         pair(btn("留言与回执",false,this::inbox46),btn(Live47.active?"●  停止互联":"开启实时互联",false,this::toggleLive));
         EditText search=field("查找项目、比赛、成员…");body.addView(search);
         follow47(search,epoch46,Live47.revision,Live47.active);
@@ -254,7 +329,7 @@ public final class CloudDesk extends LocalActivity {
             public void onTextChanged(CharSequence s,int st,int b,int n){}
             public void afterTextChanged(Editable e){draw.run();}
         });draw.run();
-        body.addView(btn("退出并移除本机云资料",false,this::logout));
+        body.addView(btn("打开完整管理站  ›",false,this::online));
     }
     private String title(JSONObject obj){
         for(String key:new String[]{"title","name","partner_name","description","topic","official_name","subject","product_name","reason","id"})
@@ -299,7 +374,7 @@ public final class CloudDesk extends LocalActivity {
     private void settings(){
         LinearLayout box=column();box.setPadding(dp(20),dp(8),dp(20),0);
         CheckBox bg=new CheckBox(this),pin=new CheckBox(this);
-        bg.setText("后台更新 · 由系统安排");bg.setChecked(state.optBoolean("auto"));
+        bg.setText("全天后台更新 · 由系统安排");bg.setChecked(state.optBoolean("auto"));
         pin.setText("离线保存新增和变化的附件");pin.setChecked(state.optBoolean("pin"));
         box.addView(bg);box.addView(pin);
         box.addView(text("已保存 "+state.optJSONObject("saved").length()+" 份 · 未完成 "+state.optInt("missed")+" 份。后台更新可能使用流量，单文件最多 48 MiB，总计 96 MiB，支持分块续传。关闭附件同步不会删除现有副本。",14,MUTED));
@@ -333,10 +408,12 @@ public final class CloudDesk extends LocalActivity {
             for(int i=0;i<keys.length;i++){
                 inputs[i]=field(labels[i]);inputs[i].setText(saved.optString(keys[i]));body.addView(inputs[i]);
             }
+            track48(0,null,null,"随手记",keys,inputs);
+            Resume48 quickRecovery=recovery;
             Runnable save=()->{
                 try{
                     for(int i=0;i<keys.length;i++)saved.put(keys[i],inputs[i].getText().toString().trim());
-                    notes.save(id,saved.toString());message.setText("已保存到此设备");
+                    notes.save(id,saved.toString());if(quickRecovery!=null)quickRecovery.done();message.setText("已保存到此设备");
                 }catch(Exception e){message.setText("保存失败，请保留当前内容");}
             };
             body.addView(btn("离线保存",false,save));
@@ -351,7 +428,7 @@ public final class CloudDesk extends LocalActivity {
                  })).show();
             }));
             body.addView(btn("删除本机草稿",false,()->new AlertDialog.Builder(this).setMessage("删除此账号待办草稿？")
-              .setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->work("删除中…",s->notes.remove(id))).show()));
+              .setNegativeButton("取消",null).setPositiveButton("删除",(d,w)->work("删除中…",s->{notes.remove(id);if(quickRecovery!=null)quickRecovery.done();})).show()));
         }catch(Exception e){message.setText("尚无法读取草稿");}
     }
     private void pick(int code,Intent intent){
@@ -475,7 +552,7 @@ public final class CloudDesk extends LocalActivity {
                 v.setSingleLine(false);v.setMaxLines(6);v.setMinLines(2);
             }
             body.addView(text(labels[n],13,MUTED));
-            if(edit&&prior!=null&&prior.optJSONObject("fields").has(key)
+            if(edit&&prior!=null&&!prior.has("resumeId")&&prior.optJSONObject("fields").has(key)
                     &&!value46(prior.optJSONObject("base"),key).equals(value46(record,key))&&!value.equals(value46(record,key))){
                 String latest=value46(record,key);
                 String mine=value;
@@ -485,6 +562,8 @@ public final class CloudDesk extends LocalActivity {
             }
             body.addView(v);
         }
+        track48(i,record,prior,(edit?"编辑":"新建")+CloudJob.titles[i],keys,inputs);
+        Resume48 formRecovery=recovery;
         java.util.function.Consumer<Boolean> save=send->{
             try{
                 JSONObject fields=new JSONObject(),base=new JSONObject();
@@ -508,6 +587,7 @@ public final class CloudDesk extends LocalActivity {
                     Queue46 q=new Queue46(this,s);
                     q.add(job,label.substring(0,Math.min(66,label.length())),send);
                     if(prior!=null)q.change(prior.getString("id"),true);
+                    if(formRecovery!=null)formRecovery.done();
                 });
                 if(!send){add.run();return;}
                 new AlertDialog.Builder(this).setTitle("确认联网后提交？").setMessage(label+"\n将以当前账号提交，需通过原站权限和数据校验。")

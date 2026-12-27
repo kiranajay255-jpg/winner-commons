@@ -52,7 +52,7 @@ final class Queue46 {
     static void schedule(Context c){
         JobScheduler js=c.getSystemService(JobScheduler.class);
         if(js.getPendingJob(RETRY)==null)js.schedule(new JobInfo.Builder(RETRY,new ComponentName(c,CloudJob.class))
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setBackoffCriteria(30000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build());
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true).setBackoffCriteria(30000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build());
     }
     void persist()throws Exception{disk.save("jobs",entries.toString());}
     void add(JSONObject job,String label,boolean send)throws Exception{

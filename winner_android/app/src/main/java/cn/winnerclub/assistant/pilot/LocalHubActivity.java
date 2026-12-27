@@ -53,7 +53,15 @@ public final class LocalHubActivity extends LocalActivity {
     }
     private LinearLayout line(String key,String heading,String sub,Runnable callback){
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(58));row.setPadding(dp(15),dp(11),dp(14),dp(11));
+        row.setMinimumHeight(dp(64));row.setPadding(dp(16),dp(13),dp(16),dp(13));
+        if(android.animation.ValueAnimator.areAnimatorsEnabled()){
+            row.setOnTouchListener((v,event)->{
+                boolean down=event.getActionMasked()==android.view.MotionEvent.ACTION_DOWN;
+                if(event.getActionMasked()!=android.view.MotionEvent.ACTION_MOVE)
+                    v.animate().scaleX(down?.985f:1f).scaleY(down?.985f:1f).setDuration(down?80:150).start();
+                return false;
+            });
+        }
         LinearLayout col=new LinearLayout(this);col.setOrientation(1);
         col.addView(text(heading,16,0xff152e32,false));
         if(!sub.isEmpty()){
@@ -542,6 +550,7 @@ public final class LocalHubActivity extends LocalActivity {
         TextView identity=link(memberFirst?"个人优先  ⌄":"管理优先  ⌄",()->choose("首页偏好与空间",false,"layout","plan","club"));
         identity.setGravity(Gravity.CENTER_VERTICAL);
         top.addView(identity,new LinearLayout.LayoutParams(0,-2,1));
+        if(tab==0)top.addView(link("云端",()->launch(CloudDesk.class)));
         top.addView(link("消息",()->openDesk("center")));
         top.addView(link("搜索",()->route("all")));
         top.addView(link("更多",()->choose("快捷操作",false,"add","devices","theme","classic")));
@@ -562,7 +571,7 @@ public final class LocalHubActivity extends LocalActivity {
             }));
             if(!simple||expanded)body.addView(link("自定义首页 · "+order.length()+" 个组件",this::editHome));
         }else if(tab==1){
-            card(body,"云工作区","离线编辑 · 设备互联 · 消息提醒",()->launch(CloudDesk.class));
+            card(body,"云工作区","继续编辑 · 设备留言 · 同步设置",()->launch(CloudDesk.class));
             rows("match","minutes","groups","temp","community");
             section(body,"团队工作");rows("projects","competitions","governance");
             section(body,"消息");rows("notify");inbox();
