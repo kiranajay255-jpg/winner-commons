@@ -38,6 +38,19 @@ class CommunityTests(unittest.TestCase):
         self.write(self.bob,action="read",room="forum",seq=replies[0])
         self.assertEqual(unread(),0)
 
+    def test_unread_replacement_after_sleep(self):
+        def snapshot():
+            return next(row for row in self.center.snapshot(self.bob)["rooms"] if row["id"]=="general")
+        first=self.write(action="publish",room="general",body="one")["seq"]
+        self.assertEqual(snapshot()["unread_seq"],first)
+        self.write(self.bob,action="read",room="general",seq=first)
+        self.assertEqual(snapshot()["unread_seq"],0)
+        second=self.write(action="publish",room="general",body="two")["seq"]
+        self.assertEqual(snapshot()["unread"],1)
+        self.assertEqual(snapshot()["unread_seq"],second)
+        self.write(self.bob,action="publish",room="general",body="mine")
+        self.assertEqual(snapshot()["unread_seq"],second)
+
     def test_mobile_reconnect_and_read_cursor(self):
         def publish(i):
             return self.center.dispatch(dict(action="publish",room="general",parent=0,title="",

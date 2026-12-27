@@ -1,5 +1,7 @@
 # Winner Commons
 
+[0.50.2 maintenance release](docs/mobile-0502.md) addresses catch-up scheduling, notification channel checks and new unread messages when counts stay constant.
+
 [0.50.1 maintenance release](docs/mobile-0501.md) fixes job cancellation, read cursors, chat recovery and rotation.
 
 [Android and web 0.50.0](docs/mobile-050.md) adds native discussions and chat, encrypted drafts, sync recovery and workspace unread counts. Vendor delivery still requires provider enrollment.

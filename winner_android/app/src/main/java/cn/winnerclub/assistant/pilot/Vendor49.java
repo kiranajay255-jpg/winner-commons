@@ -55,7 +55,8 @@ final class Vendor49 {
         JSONObject current=new JSONObject(raw);
         if(!current.getString("binding").equals(binding)||!current.getString("provider").equals(provider))return false;
         long now=System.currentTimeMillis();
-        if(event.equals(current.optString("last"))||now-current.optLong("at")<15000)return false;
+        long elapsed=now-current.optLong("at");
+        if(event.equals(current.optString("last"))||(elapsed>=0&&elapsed<15000))return false;
         store.save("binding",current.put("last",event).put("at",now).toString());
         return true;
     }

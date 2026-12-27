@@ -51,8 +51,33 @@ public final class Live47 extends Service {
         }
         if(changed || (old>=0&&high>old)){
             revision++;
-            if(permitted(c))c.getSystemService(NotificationManager.class).notify(NEWS,card(c,false));
+            notifyUpdate(c);
         }
+    }
+    static boolean channelAllowed(Context c,String name){
+        try{
+            NotificationChannel channel=c.getSystemService(NotificationManager.class).getNotificationChannel(name);
+            return channel==null||channel.getImportance()!=NotificationManager.IMPORTANCE_NONE;
+        }catch(RuntimeException unavailable){return false;}
+    }
+    static void notifyUpdate(Context c){
+        try{
+            if(permitted(c)&&channelAllowed(c,"updates47"))
+                c.getSystemService(NotificationManager.class).notify(NEWS,card(c,false));
+        }catch(RuntimeException ignored){ /* Losing notification permission must not abort sync. */ }
+    }
+    static boolean observe(JSONObject s,JSONArray rooms)throws Exception{
+        int old=s.optInt("unread50",-1),count=unread50(rooms);
+        long last=s.optLong("unreadSeq52",-1),high=last;
+        boolean supported=false;
+        for(int i=0;i<rooms.length();i++){
+            JSONObject room=rooms.getJSONObject(i);
+            supported|=room.has("unread_seq");
+            high=Math.max(high,room.optLong("unread_seq",0));
+        }
+        s.put("unread50",count);
+        if(supported)s.put("unreadSeq52",Math.max(0,high));
+        return old>=0&&count>0&&(supported&&last>=0?high>last:count>old);
     }
     static int unread50(JSONArray rooms)throws Exception{
         int count=0;
@@ -63,13 +88,12 @@ public final class Live47 extends Service {
         try{
             JSONObject data=new JSONObject(new String(CloudJob.request(s.getString("site"),"/api/community",
                 s.getString("token"),null,"",CloudJob.MAX),"UTF-8")).getJSONObject("data");
-            int unread=unread50(data.getJSONArray("rooms"));
             int old=s.optInt("unread50",-1);
-            if(old!=unread){
-                s.put("unread50",unread);
+            long previous=s.optLong("unreadSeq52",-1);
+            boolean changed=observe(s,data.getJSONArray("rooms"));
+            if(old!=s.optInt("unread50")||previous!=s.optLong("unreadSeq52",-1))
                 CloudJob.store(c).save("account",s.toString());
-                if(old>=0&&unread>old&&permitted(c))c.getSystemService(NotificationManager.class).notify(NEWS,card(c,false));
-            }
+            if(changed){revision++;notifyUpdate(c);}
         }catch(CloudJob.Expired e){throw e;}catch(Exception ignored){}
         if(active)return;
         long last=s.optLong("cursor47",-1);
@@ -88,17 +112,17 @@ public final class Live47 extends Service {
         return START_NOT_STICKY;
     }
     private void listen(){
-        long next=0;
+        long next=0,deadline=SystemClock.elapsedRealtime()+3600000L;
         int backoff=2;
-        while(!closed){
+        while(!closed&&SystemClock.elapsedRealtime()<deadline){
             try{
                 JSONObject snapshot=CloudJob.queue.submit(()->CloudJob.load(this)).get();
-                if(snapshot==null||!permitted(this))break;
+                if(snapshot==null||!permitted(this)||!channelAllowed(this,"live47"))break;
                 if(session==null)session=snapshot.getString("token");
                 if(!session.equals(snapshot.optString("token")))break;
                 long last=snapshot.optLong("cursor47",-1);
                 long high=cursor(events(snapshot,last,next>0),last);
-                if(closed)break;
+                if(closed||SystemClock.elapsedRealtime()>=deadline)break;
                 boolean pull=high>last||SystemClock.elapsedRealtime()>=next;
                 if(pull){
                     CloudJob.queue.submit(()->{
@@ -106,7 +130,7 @@ public final class Live47 extends Service {
                         if(!closed&&s!=null&&session.equals(s.optString("token"))){
                             CloudJob.refresh(this,s);
                             commit(this,s,high,s.optInt("changes")>0);
-                            if(permitted(this))scheduled(this,s);
+                            scheduled(this,s);
                         }
                         return true;
                     }).get();

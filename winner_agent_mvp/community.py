@@ -100,13 +100,13 @@ CREATE TABLE IF NOT EXISTS community_history(id INTEGER PRIMARY KEY, seq INTEGER
                 read = c.execute('SELECT seq FROM community_reads WHERE room=? AND username=?', (row['id'], username)).fetchone()
                 floor = read[0] if read else 0
                 if row['kind'] == 'forum':
-                    room['unread'] = c.execute('''SELECT COUNT(*) FROM community_entries e
+                    room['unread'],room['unread_seq'] = c.execute('''SELECT COUNT(*),coalesce(max(e.seq),0) FROM community_entries e
                         WHERE e.room=? AND e.seq>? AND e.author<>? AND e.deleted=0
                         AND NOT EXISTS(SELECT 1 FROM community_reads r WHERE r.username=?
                             AND r.room=e.room||'/'||CASE WHEN e.parent=0 THEN e.seq ELSE e.parent END
-                            AND r.seq>=e.seq)''',(row['id'],floor,username,username)).fetchone()[0]
+                            AND r.seq>=e.seq)''',(row['id'],floor,username,username)).fetchone()
                 else:
-                    room['unread'] = c.execute('SELECT COUNT(*) FROM community_entries WHERE room=? AND seq>? AND author<>? AND deleted=0', (row['id'], floor, username)).fetchone()[0]
+                    room['unread'],room['unread_seq'] = c.execute('SELECT COUNT(*),coalesce(max(seq),0) FROM community_entries WHERE room=? AND seq>? AND author<>? AND deleted=0', (row['id'], floor, username)).fetchone()
                 rooms.append(room)
         directory = [{'username': key, 'name': value.get('name') or key} for key, value in self.users().items()]
         return dict(rooms=rooms, members=directory, viewer=username)

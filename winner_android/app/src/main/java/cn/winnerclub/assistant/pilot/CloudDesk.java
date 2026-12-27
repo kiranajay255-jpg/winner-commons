@@ -211,6 +211,9 @@ public final class CloudDesk extends LocalActivity {
             }
             message.setText("请先在系统设置里允许 Winner 通知");return;
         }
+        if(!Live47.channelAllowed(this,"live47")||!Live47.channelAllowed(this,"updates47")){
+            message.setText("请在系统通知设置中检查「实时协同状态」与「设备消息与资料更新」。后台同步仍可单独使用。");return;
+        }
         new AlertDialog.Builder(this).setTitle("开启一小时实时互联？")
           .setMessage("在其他应用中也能收到本账号的消息提醒。会使用流量与电量，可从通知栏提前停止。")
           .setNegativeButton("取消",null).setPositiveButton("开启",(d,w)->{
@@ -918,7 +921,7 @@ public final class CloudDesk extends LocalActivity {
         timer.removeCallbacks(beat49);timer.postDelayed(beat49,45000L);
     }
     private final Runnable beat49=this::pulse49;
-    @Override protected void onStart(){super.onStart();Devices49.visible=true;}
+    @Override protected void onStart(){super.onStart();Devices49.visible=true;CloudJob.restoreJob(this);}
     private void online(){open49("");}
     private void open49(String destination){
         busy=true;message.setText("打开授权管理站…");
