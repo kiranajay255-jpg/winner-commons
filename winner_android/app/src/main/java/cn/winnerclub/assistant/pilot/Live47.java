@@ -92,7 +92,7 @@ public final class Live47 extends Service {
                         }
                         return true;
                     }).get();
-                    next=SystemClock.elapsedRealtime()+120000;
+                    next=SystemClock.elapsedRealtime()+60000;
                 }
                 backoff=2;
                 Thread.sleep(500);

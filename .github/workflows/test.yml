@@ -35,6 +35,7 @@ jobs:
       - run: python -m pytest -q winner_android/relay/test_relay.py winner_android/relay/test_mobile45.py winner_android/relay/test_collab46.py winner_android/relay/test_push48.py winner_android/tests/test_collab44.py
       - run: node --check winner_agent_mvp/v2.0/connect48.js
       - run: node --check winner_agent_mvp/v2.0/notify48.js
+      - run: node --check winner_agent_mvp/v2.0/workspace49.js
       - run: python -B -X utf8 winner_android/tests/test_operations.py
       - run: node winner_android/tests/test_workbench.cjs
       - run: node winner_android/tests/test_platform_drafts.cjs

@@ -41,6 +41,17 @@ class QueueTests(unittest.TestCase):
     def status(self,obj,user="a"):
         return self.desk.request(user,obj)[1]["status"]
 
+    def test_device_presence(self):
+        body=dict(op="presence",device="a"*32,platform="Android",mode="live",network="wifi",pending=1,synced=True)
+        req=self.desk.request
+        self.assertEqual(req("expired",body)[0],401)
+        self.assertEqual(req("a",dict(body,pending=True))[0],400)
+        first=req("a",body)[1]["devices"][0]
+        self.assertGreater(first["synced"],0)
+        self.assertEqual(req("a",dict(body,synced=False))[1]["devices"][0]["synced"],first["synced"])
+        self.assertEqual(len(req("a",dict(body,device="b"*32))[1]["devices"]),2)
+        self.assertEqual(req("a",dict(body,op="forgetDevice"))[1]["devices"][0]["id"],"b"*32)
+
     def test_retry_after_restart(self):
         self.assertEqual(self.status(self.action),"done")
         self.desk=Desk(self.path,self.key,self.backend)

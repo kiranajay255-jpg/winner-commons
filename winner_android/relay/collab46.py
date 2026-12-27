@@ -94,6 +94,7 @@ class Desk:
             CREATE TABLE IF NOT EXISTS receipt(owner TEXT,rid TEXT,digest TEXT,result TEXT,PRIMARY KEY(owner,rid));
             CREATE TABLE IF NOT EXISTS message(seq INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,rid TEXT,body BLOB,created INTEGER,UNIQUE(owner,rid));
             CREATE INDEX IF NOT EXISTS by_owner ON message(owner,seq);
+            CREATE TABLE IF NOT EXISTS device49(owner TEXT,id TEXT,platform TEXT,mode TEXT,network TEXT,pending INT,seen INT,synced INT,PRIMARY KEY(owner,id));
             CREATE TABLE IF NOT EXISTS parts(owner TEXT,rid TEXT,idx INTEGER,meta TEXT,data BLOB,stamp INTEGER,PRIMARY KEY(owner,rid,idx));
             """)
 
@@ -113,11 +114,43 @@ class Desk:
                 rows=db.execute("SELECT seq,body,created FROM message WHERE owner=? AND seq>? ORDER BY seq LIMIT 40",(user,after)).fetchall()
             return [[seq,self.box.decrypt(raw[:12],raw[12:],user.encode()).decode(),stamp] for seq,raw,stamp in rows]
 
+    def devices(self, owner, obj):
+        """No hardware identifiers. Retain only one recent observation per client."""
+        now=int(time.time())
+        with closing(sqlite3.connect(self.path)) as db,db:
+            db.execute("DELETE FROM device49 WHERE seen<?",(now-604800,))
+            op=obj["op"]
+            if op!="devices":
+                device=obj.get("device","")
+                if not isinstance(device,str) or not re.fullmatch("[0-9a-f]{32}",device):
+                    return 400,{}
+                if op=="forgetDevice":
+                    db.execute("DELETE FROM device49 WHERE owner=? AND id=?",(owner,device))
+                else:
+                    platform=obj.get("platform")
+                    mode=obj.get("mode")
+                    net=obj.get("network")
+                    count=obj.get("pending")
+                    if platform not in ("Android","Web","iOS Web","Mobile Web") or mode not in ("active","background","live","sync","away") or net not in ("wifi","mobile","online","ethernet") or type(count)!=int or not -1<=count<=120:
+                        return 400,{}
+                    synced=now if obj.get("synced") is True else 0
+                    db.execute("""INSERT INTO device49 VALUES(?,?,?,?,?,?,?,?)
+                        ON CONFLICT(owner,id) DO UPDATE SET platform=excluded.platform, mode=excluded.mode,
+                        network=excluded.network, pending=excluded.pending, seen=excluded.seen,
+                        synced=max(device49.synced,excluded.synced)""",(owner,device,platform,mode,net,count,now,synced))
+                    db.execute("""DELETE FROM device49 WHERE owner=? AND id NOT IN
+                        (SELECT id FROM device49 WHERE owner=? ORDER BY seen DESC,id LIMIT 20)""",(owner,owner))
+            db.row_factory=sqlite3.Row
+            rows=db.execute("SELECT id,platform,mode,network,pending,seen,synced FROM device49 WHERE owner=? ORDER BY seen DESC",(owner,))
+            return 200,dict(now=now,devices=[dict(row) for row in rows])
+
     def request(self,auth,obj):
         user=self.identity(auth)
         if not user:
             return 401,{}
         op=obj.get("op")
+        if op in ("presence","devices","forgetDevice"):
+            return self.devices(user,obj)
         if op in ("subscribe","unsubscribe","pushKey"):
             data=push_bridge(user,op,obj.get("endpoint",""))
             return (200,data) if data else (503,{})

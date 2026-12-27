@@ -289,13 +289,15 @@ public final class CloudDesk extends LocalActivity {
         long at=state.optLong("at");
         String when=at==0?"等待首次同步":android.text.format.DateFormat.format("MM-dd HH:mm",at)+" 更新 · "+state.optInt("changes")+" 项变化";
         page(who.optString("name",who.optString("username"))+" 的工作区",note.isEmpty()?who.optString("role")+"  /  "+when:note);
-        atHome=true;
+        atHome=true;pulse49();
         if(state.optInt("partial")>0)body.addView(text("部分模块暂不可用，请稍后刷新",14,MUTED));
         overview46();
         if(state.optInt("missed")>0)body.addView(text("有 "+state.optInt("missed")+" 份附件未缓存，查看同步设置",14,MUTED));
         continue48();
         pair(btn("＋ 离线新建",true,this::compose46),btn("刷新与更多  ···",false,this::more48));
         pair(btn("留言与回执",false,this::inbox46),btn(Live47.active?"●  停止互联":"开启实时互联",false,this::toggleLive));
+        pair(btn("学习资源",false,()->open49("learning")),btn("论坛与群聊",false,()->open49("community")));
+        body.addView(btn("我的设备   ·   状态与最近同步  ›",false,this::devicePanel49));
         EditText search=field("查找项目、比赛、成员…");body.addView(search);
         follow47(search,epoch46,Live47.revision,Live47.active);
         LinearLayout list=column();body.addView(list);
@@ -376,13 +378,18 @@ public final class CloudDesk extends LocalActivity {
         CheckBox bg=new CheckBox(this),pin=new CheckBox(this);
         bg.setText("全天后台更新 · 由系统安排");bg.setChecked(state.optBoolean("auto"));
         pin.setText("离线保存新增和变化的附件");pin.setChecked(state.optBoolean("pin"));
-        box.addView(bg);box.addView(pin);
+        CheckBox presence=new CheckBox(this);
+        presence.setText("向本人其他设备显示工作区状态");presence.setChecked(state.optBoolean("presence49",true));
+        box.addView(bg);box.addView(pin);box.addView(presence);
         box.addView(text("已保存 "+state.optJSONObject("saved").length()+" 份 · 未完成 "+state.optInt("missed")+" 份。后台更新可能使用流量，单文件最多 48 MiB，总计 96 MiB，支持分块续传。关闭附件同步不会删除现有副本。",14,MUTED));
         new AlertDialog.Builder(this).setTitle("同步与离线").setView(box).setNegativeButton("取消",null)
           .setPositiveButton("保存并刷新",(d,w)->{
-              boolean auto=bg.isChecked(),keep=pin.isChecked();
+              boolean auto=bg.isChecked(),keep=pin.isChecked(),share=presence.isChecked();
               work("应用设置…",s->{
-                  s.put("auto",auto).put("pin",keep);CloudJob.store(this).save("account",s.toString());
+                  s.put("auto",auto).put("pin",keep).put("presence49",share);CloudJob.store(this).save("account",s.toString());
+                  if(!share)Devices49.worker.execute(()->{try{
+                      Queue46.send(s,new JSONObject().put("op","forgetDevice").put("device",Devices49.id(this,s)));
+                  }catch(Exception ignored){}});
                   CloudJob.schedule(this,auto);CloudJob.refresh(this,s);
               });
           }).show();
@@ -477,7 +484,7 @@ public final class CloudDesk extends LocalActivity {
         int generation=epoch46;
         TextView summary=text("正在核对本机操作…",15,Color.WHITE);
         summary.setPadding(dp(18),dp(18),dp(18),dp(18));
-        GradientDrawable glow=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff112d40,0xff075856,0xff167360});
+        GradientDrawable glow=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff122c48,0xff135768,0xff137563});
         glow.setCornerRadius(dp(22));summary.setBackground(glow);
         summary.setOnClickListener(v->{if(!busy)outbox46();});body.addView(summary);
         JSONObject current=state;
@@ -703,7 +710,47 @@ public final class CloudDesk extends LocalActivity {
             }
         });
     }
-    private void online(){
+    private long lastPulse49;
+    private void devicePanel49(){
+        page("我的设备","仅显示这个账号最近七天的工作区活动，时间按服务端回报计算。");
+        int epoch=epoch46;
+        JSONObject account=state;
+        pair(btn("刷新状态",true,this::devicePanel49),btn("同步设置",false,this::settings));
+        body.addView(text(Vendor49.hint(),14,MUTED));
+        TextView hint=text("正在核对…",14,MUTED);body.addView(hint);
+        LinearLayout cards=column();body.addView(cards);
+        body.addView(btn("‹ 返回工作区",false,()->home("")));
+        Devices49.worker.execute(()->{
+            try{
+                String local=Devices49.id(this,account);
+                JSONObject data=Queue46.send(account,new JSONObject().put("op","devices"));
+                JSONArray list=data.getJSONArray("devices");
+                runOnUiThread(()->{
+                    if(!unlocked||epoch!=epoch46)return;
+                    hint.setText(list.length()+" 台近期设备 · 上报延迟不代表设备关机");
+                    for(int i=0;i<list.length();i++){
+                        JSONObject row=list.optJSONObject(i);
+                        String id=row.optString("id");
+                        TextView label=text((id.equals(local)?"本机  ·  ":"")+id.substring(0,Math.min(6,id.length()))+"   /   "+Devices49.label(row,data.optLong("now")),15,INK);
+                        label.setBackground(shape(Color.WHITE,18));label.setPadding(dp(16),dp(17),dp(16),dp(17));
+                        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);cards.addView(label,lp);
+                    }
+                });
+            }catch(Exception e){runOnUiThread(()->{if(epoch==epoch46)hint.setText("暂时无法连接，请检查网络或重新登录");});}
+        });
+    }
+    private void pulse49(){
+        if(!unlocked||isFinishing()||state==null)return;
+        long now=SystemClock.elapsedRealtime();
+        if(lastPulse49==0||now-lastPulse49>=40000L){
+            lastPulse49=now;Devices49.pulse(this,state,"active",false);
+        }
+        timer.removeCallbacks(beat49);timer.postDelayed(beat49,45000L);
+    }
+    private final Runnable beat49=this::pulse49;
+    @Override protected void onStart(){super.onStart();Devices49.visible=true;}
+    private void online(){open49("");}
+    private void open49(String destination){
         busy=true;message.setText("打开授权管理站…");
         CloudJob.queue.execute(()->{
             try{
@@ -717,7 +764,8 @@ public final class CloudDesk extends LocalActivity {
                 if(head<0)throw new IOException();
                 String seed=android.util.Base64.encodeToString(me.toString().getBytes(StandardCharsets.UTF_8),2);
                 String js="<script>(()=>{const m=new Map([['token','"+s.getString("token")+"'],['user',new TextDecoder().decode(Uint8Array.from(atob('"+seed+"'),x=>x.charCodeAt(0)))]]);Object.defineProperty(window,'localStorage',{value:{getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k),clear:()=>m.clear()}})})()</script>";
-                String page=html.substring(0,head+6)+js+html.substring(head+6);
+                String jump="<script>window.winnerStart49='"+destination+"'</script>";
+                String page=html.substring(0,head+6)+js+jump+html.substring(head+6);
                 runOnUiThread(()->{busy=false;if(unlocked&&!isFinishing())openWeb(origin,page);});
             }catch(Exception e){
                 runOnUiThread(()->{busy=false;if(unlocked&&!isFinishing())work("核对登录状态…",s->CloudJob.refresh(this,s));});
@@ -732,7 +780,16 @@ public final class CloudDesk extends LocalActivity {
         cfg.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         v.setWebChromeClient(new WebChromeClient());
         v.setWebViewClient(new WebViewClient(){
-            @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){return true;}
+            @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){
+                Uri target=req.getUrl();
+                if(req.hasGesture()&&"https".equals(target.getScheme())&&target.getHost()!=null&&target.getUserInfo()==null&&!target.toString().startsWith(site+"/")){
+                    new AlertDialog.Builder(CloudDesk.this).setTitle("在浏览器打开学习链接？").setMessage(target.getHost())
+                        .setNegativeButton("取消",null).setPositiveButton("打开",(d,w)->{
+                            try{startActivity(new Intent(Intent.ACTION_VIEW,target));}catch(Exception ignored){}
+                        }).show();
+                }
+                return true;
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest req){
                 Uri u=req.getUrl();
                 if(!u.toString().startsWith(site+"/"))return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
@@ -755,6 +812,6 @@ public final class CloudDesk extends LocalActivity {
         if(state!=null&&body!=null&&!atHome){home("");return;}
         finish();
     }
-    @Override protected void onStop(){super.onStop();if(!picking){unlocked=false;finish();}}
+    @Override protected void onStop(){super.onStop();Devices49.visible=false;timer.removeCallbacks(beat49);if(state!=null&&unlocked)Devices49.pulse(this,state,Live47.active?"live":"away",false);if(!picking){unlocked=false;finish();}}
     @Override protected void onDestroy(){watcher.shutdownNow();unlocked=false;timer.removeCallbacksAndMessages(null);disposeWeb();super.onDestroy();}
 }

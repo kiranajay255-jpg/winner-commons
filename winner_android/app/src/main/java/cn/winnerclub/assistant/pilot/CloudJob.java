@@ -202,6 +202,7 @@ public final class CloudJob extends JobService {
                 s.put("missed",missed);
                 store(c).save("account",s.toString());
             }
+            if(source.chunked())Devices49.pulse(c,s,Devices49.visible?"active":Live47.active?"live":"sync",true);
             return s;
         }catch(Expired|Denied e){forget(c,s);throw new Expired();}
     }

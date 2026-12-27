@@ -25,7 +25,7 @@ by("w48-date").textContent=new Intl.DateTimeFormat("zh-CN",{month:"long",day:"nu
 const brand=main.querySelector(".header h1");
 if(brand)brand.textContent="Winner · 团队工作台";
 const detail=main.querySelector(".header .subtitle");
-if(detail)detail.textContent="云端协作  /  0.48";
+if(detail)detail.textContent="云端协作  /  0.49";
 const bar=mk("div","w48-bar"), apps=mk("button","","全部应用"), connect=mk("button","","设备互联"), status=mk("span","w48-muted","在线");
 bar.append(apps,connect,status);dash.parentElement.prepend(bar);
 const dlg=mk("dialog","w48-dlg");
@@ -76,7 +76,7 @@ async function refresh(){
  try{
   const r=await post("/winner-sync/v2/feed",hashes);
   for(const [k,v] of Object.entries(r.changed))stats[k]=v.length;
-  hashes=r.hashes;
+  hashes=r.hashes;document.dispatchEvent(new Event("winner-feed49"));
   const out=by("w48-stats");out.replaceChildren();
   for(const [k,label] of Object.entries(names))if(k in hashes){
     const b=mk("button","",label+"  "+stats[k]);
