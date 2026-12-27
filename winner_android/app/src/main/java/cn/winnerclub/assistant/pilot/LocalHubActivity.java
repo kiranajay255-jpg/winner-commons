@@ -250,6 +250,7 @@ public final class LocalHubActivity extends LocalActivity {
     private TextView pulse;
     @Override protected void onResume(){
         super.onResume();
+        CloudJob.restoreJob(this);
         if(momentRefresh!=null)momentRefresh.run();
         PersonalSnapshots.schedule(this);
         if(!pool.isShutdown())pool.execute(()->{
@@ -571,7 +572,7 @@ public final class LocalHubActivity extends LocalActivity {
             }));
             if(!simple||expanded)body.addView(link("自定义首页 · "+order.length()+" 个组件",this::editHome));
         }else if(tab==1){
-            card(body,"云工作区","学习资源 · 论坛与群聊 · 设备状态",()->launch(CloudDesk.class));
+            card(body,"云工作区","原生论坛与群聊 · 学习资源 · 设备状态",()->launch(CloudDesk.class));
             rows("match","minutes","groups","temp","community");
             section(body,"团队工作");rows("projects","competitions","governance");
             section(body,"消息");rows("notify");inbox();

@@ -31,8 +31,12 @@ final class Vendor49 {
         }
         String binding=Queue46.id();
         provider.bind(device,registration,binding);
-        store.save("binding",new JSONObject().put("provider",provider.name()).put("registration",registration)
-            .put("binding",binding).toString());
+        try{store.save("binding",new JSONObject().put("provider",provider.name()).put("registration",registration)
+            .put("binding",binding).toString());}
+        catch(Exception e){provider.unbind(device,registration);throw e;}
+    }
+    static synchronized void invalidate(Context c,JSONObject s){
+        try{tokens(c,s).remove("binding");}catch(Exception ignored){}
     }
     static synchronized void revoke(Context c,JSONObject s,Provider provider)throws Exception{
         DraftStore store=tokens(c,s);
@@ -40,8 +44,8 @@ final class Vendor49 {
         if(raw.isEmpty())return;
         JSONObject previous=new JSONObject(raw);
         if(!provider.name().equals(previous.getString("provider")))throw new IllegalStateException();
-        provider.unbind(Devices49.id(c,s),previous.getString("registration"));
         store.remove("binding");
+        provider.unbind(Devices49.id(c,s),previous.getString("registration"));
     }
     static synchronized boolean accept(Context c,JSONObject s,String provider,String binding,String event)throws Exception{
         if(event==null||!event.matches("[0-9a-f]{32}"))return false;

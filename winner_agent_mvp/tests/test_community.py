@@ -24,6 +24,28 @@ class CommunityTests(unittest.TestCase):
         self.outsider=SimpleNamespace(username='outsider',role='成员')
         self.chief=SimpleNamespace(username='chief',role='社长')
 
+    def test_mobile_reconnect_and_read_cursor(self):
+        def publish(i):
+            return self.center.dispatch(dict(action="publish",room="general",parent=0,title="",
+                                             body=str(i),request_id="mobile-"+str(i)), self.alice)
+        def pending():
+            return next(room["unread"] for room in self.center.snapshot(self.bob)["rooms"] if room["id"]=="general")
+        self.assertEqual(publish(0),publish(0))
+        for i in range(1,52):
+            publish(i)
+        page=self.center.entries(self.bob,dict(room=["general"],before=["0"],parent=["0"]))
+        self.assertTrue(page["more"])
+        self.assertEqual(len(page["items"]),50)
+        end=page["items"][-1]["seq"]
+        older=self.center.entries(self.bob,dict(room=["general"],before=[str(page["items"][0]["seq"])]))
+        self.assertEqual(len(older["items"]),2)
+        self.assertEqual(pending(),52)
+        self.write(self.bob,action="read",room="general",seq=end)
+        self.write(self.bob,action="read",room="general",seq=older["items"][0]["seq"])
+        self.assertEqual(pending(),0)
+        publish(52)
+        self.assertEqual(pending(),1)
+
     def write(self,user=None,**data):
         return self.center.dispatch(dict(request_id=str(uuid.uuid4()),**data),user or self.alice)
 

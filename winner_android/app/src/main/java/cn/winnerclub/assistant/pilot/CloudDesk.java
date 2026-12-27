@@ -58,7 +58,8 @@ public final class CloudDesk extends LocalActivity {
     }
     private void page(String title,String hint){
         if(recovery!=null){recovery.save();recovery=null;}
-        epoch46++;stream46=false;atHome=false;
+        if(draft50!=null){draft50.run();draft50=null;}
+        back50=null;epoch46++;stream46=false;atHome=false;
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xffd7f1e8,0xfff4f7f6,0xffeaf0f8}));
         body=column();body.setPadding(dp(16),dp(18),dp(16),dp(32));scroll.addView(body);setContentView(scroll);
@@ -185,7 +186,7 @@ public final class CloudDesk extends LocalActivity {
             }catch(Exception ignored){}
         });
     }
-    @Override protected void onPause(){if(recovery!=null)recovery.save();super.onPause();}
+    @Override protected void onPause(){if(draft50!=null)draft50.run();if(recovery!=null)recovery.save();super.onPause();}
     private void more48(){
         String[] titles={"立即刷新","同步和附件","在浏览器管理推送","打开完整管理站","退出并清除云副本"};
         new AlertDialog.Builder(this).setTitle("工作区选项").setItems(titles,(d,n)->{
@@ -290,13 +291,15 @@ public final class CloudDesk extends LocalActivity {
         String when=at==0?"等待首次同步":android.text.format.DateFormat.format("MM-dd HH:mm",at)+" 更新 · "+state.optInt("changes")+" 项变化";
         page(who.optString("name",who.optString("username"))+" 的工作区",note.isEmpty()?who.optString("role")+"  /  "+when:note);
         atHome=true;pulse49();
+        String until=android.text.format.DateFormat.format("HH:mm",state.optLong("issued")+86400000L).toString();
+        body.addView(text((state.optBoolean("auto")?"自动协同":"手动同步")+"   ·   会话剩余 "+Math.max(1,remaining/60000)+" 分钟   ·   "+until+" 到期",13,GREEN));
         if(state.optInt("partial")>0)body.addView(text("部分模块暂不可用，请稍后刷新",14,MUTED));
         overview46();
         if(state.optInt("missed")>0)body.addView(text("有 "+state.optInt("missed")+" 份附件未缓存，查看同步设置",14,MUTED));
         continue48();
         pair(btn("＋ 离线新建",true,this::compose46),btn("刷新与更多  ···",false,this::more48));
         pair(btn("留言与回执",false,this::inbox46),btn(Live47.active?"●  停止互联":"开启实时互联",false,this::toggleLive));
-        pair(btn("学习资源",false,()->open49("learning")),btn("论坛与群聊",false,()->open49("community")));
+        pair(btn("学习资源",false,()->open49("learning")),btn(state.optInt("unread50")>0?"交流 · "+state.optInt("unread50")+" 未读":"论坛与群聊",true,this::rooms50));
         body.addView(btn("我的设备   ·   状态与最近同步  ›",false,this::devicePanel49));
         EditText search=field("查找项目、比赛、成员…");body.addView(search);
         follow47(search,epoch46,Live47.revision,Live47.active);
@@ -711,6 +714,165 @@ public final class CloudDesk extends LocalActivity {
         });
     }
     private long lastPulse49;
+    private Runnable back50,draft50;
+    private final java.util.concurrent.ExecutorService social50=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private JSONObject talk50(JSONObject s,String path,JSONObject data)throws Exception{
+        JSONObject current=CloudJob.load(this);
+        if(current==null||!current.getString("token").equals(s.getString("token")))throw new CloudJob.Expired();
+        JSONObject r=data==null?new JSONObject(new String(CloudJob.request(s.getString("site"),path,
+            s.getString("token"),null,"",CloudJob.MAX),StandardCharsets.UTF_8)):
+            CloudJob.post(s.getString("site"),path,s.getString("token"),data);
+        if(!r.optBoolean("success"))throw new IOException();
+        return r.getJSONObject("data");
+    }
+    private boolean here50(int e){return e==epoch46&&unlocked&&!isDestroyed()&&!isFinishing();}
+    private void rooms50(){
+        page("交流","选择一个话题，或回到最近的对话。");
+        int e=epoch46;JSONObject s=state;
+        pair(btn("社团论坛",true,()->thread50("forum","社团论坛",0,0)),btn("全员群聊",false,()->thread50("general","全员交流",0,0)));
+        body.addView(btn("建群与更多管理  ↗",false,()->open49("community")));
+        social50.execute(()->{
+            try{
+                JSONArray rooms=talk50(s,"/api/community",null).getJSONArray("rooms");
+                runOnUiThread(()->{
+                    if(!here50(e))return;
+                    for(int i=0;i<rooms.length();i++){
+                        JSONObject row=rooms.optJSONObject(i);
+                        String id=row.optString("id"),name=row.optString("name");
+                        int unread=row.optInt("unread");
+                        if(unread==0&&(id.equals("general")||id.equals("forum")))continue;
+                        body.addView(btn(name+(unread>0?"   ·   "+unread+" 未读":""),false,()->thread50(id,name,0,0)));
+                    }
+                });
+            }catch(Exception ex){runOnUiThread(()->{if(here50(e))message.setText("会话列表加载失败，返回后重试。");});}
+        });
+    }
+    private void thread50(String room,String name,long parent,long before){
+        boolean topics="forum".equals(room)&&parent==0;
+        page(parent>0?"讨论详情":name,"正在读取…");
+        int e=epoch46;JSONObject s=state;
+        back50=parent>0?()->thread50(room,name,0,0):this::rooms50;
+        pair(btn("‹ 返回",false,back50),btn(before>0?"最新消息":"所有会话",false,before>0?()->thread50(room,name,parent,0):this::rooms50));
+        LinearLayout feed=column();
+        EditText title=field("主题"),input=field(topics?"分享一个想法…":"写下消息…");
+        input.setSingleLine(false);input.setMaxLines(5);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8000)});
+        title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});
+        final String path="/api/community/entries?room="+Uri.encode(room)+"&parent="+parent+"&before="+before;
+        class ThreadView {
+            boolean sending,fetching;
+            final Runnable auto=this::refresh;
+            String previous="",fingerprint="",key="";
+            void refresh(){
+                if(!here50(e)||fetching)return;
+                timer.removeCallbacks(auto);fetching=true;
+                social50.execute(()->{
+                    JSONObject result=null;
+                    try{result=talk50(s,path,null);}catch(Exception ignored){}
+                    JSONObject r=result;
+                    runOnUiThread(()->{
+                        if(!here50(e))return;
+                        fetching=false;
+                        if(r==null)message.setText("连接中断，稍后自动重试。");
+                        else if(!r.toString().equals(previous)&&r.optJSONArray("items")!=null){
+                            previous=r.toString();feed.removeAllViews();
+                            JSONArray items=r.optJSONArray("items");
+                            if(!sending)message.setText(before>0?"历史消息":items.length()==0?"还没有内容，来发第一条吧。":"最新动态 · "+items.length()+" 条");
+                            JSONObject topic=r.optJSONObject("topic");
+                            if(topic!=null)feed.addView(text(topic.optString("title")+"\n"+topic.optString("body"),17,INK));
+                            long oldest=Long.MAX_VALUE,latest=0;
+                            for(int i=0;i<items.length();i++){
+                                JSONObject row=items.optJSONObject(topics?i:items.length()-1-i);
+                                if(row==null)continue;
+                                long seq=row.optLong("seq");oldest=Math.min(oldest,seq);latest=Math.max(latest,seq);
+                                String author=row.optString("author"),when=row.optString("created").replace("T"," ");
+                                boolean mine=author.equals(r.optString("viewer"));
+                                LinearLayout card=column();card.setPadding(dp(12),dp(7),dp(12),dp(8));
+                                card.setBackground(shape(mine?0xffd5f4e8:Color.WHITE,20));
+                                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+                                lp.setMargins(mine?dp(22):0,dp(5),mine?0:dp(22),dp(5));
+                                card.addView(text((mine?"我":author)+"    "+when.substring(0,Math.min(16,when.length())),12,MUTED));
+                                if(topics)card.addView(text((row.optInt("pinned")==1?"置顶 · ":"")+row.optString("title"),18,GREEN));
+                                TextView content=text(row.optString("body"),16,INK);content.setTextIsSelectable(true);card.addView(content);
+                                if(topics&&row.optInt("deleted")==0)card.addView(btn(row.optInt("replies")+" 条回复   ›",false,()->thread50(room,name,seq,0)));
+                                feed.addView(card,lp);
+                            }
+                            long cursor=oldest,read=latest;
+                            if(read>0&&before==0&&!topics) social50.execute(()->{
+                                try{talk50(s,"/api/community/action",new JSONObject().put("room",room).put("action","read")
+                                    .put("seq",read).put("request_id",Queue46.id()));}catch(Exception ignored){}
+                            });
+                            if(r.optBoolean("more")&&cursor!=Long.MAX_VALUE)feed.addView(btn("更早内容",false,()->thread50(room,name,parent,cursor)));
+                        }
+                        if(before==0)timer.postDelayed(auto,r==null?20000:8000);
+                    });
+                });
+            }
+            final String scope=room+"/"+parent;
+            DraftStore drafts()throws Exception{return new DraftStore(CloudDesk.this,"cloud45-chat-"+Queue46.identity(s));}
+            boolean restored;
+            void saveDraft(){
+                if(sending||before!=0)return;
+                String a=title.getText().toString(),b=input.getText().toString();
+                if(!restored&&a.isEmpty()&&b.isEmpty())return;
+                String retry=(a.trim()+"\n"+b.trim()).equals(fingerprint)?key:"";
+                social50.execute(()->{
+                    try{
+                        if(a.isEmpty()&&b.isEmpty())drafts().remove(scope);
+                        else drafts().save(scope,new JSONObject().put("title",a).put("body",b).put("key",retry).toString());
+                    }catch(Exception ex){runOnUiThread(()->{if(here50(e))message.setText("草稿暂未保存，请保留原文。");});}
+                });
+            }
+            void restore(){
+                if(before!=0)return;
+                draft50=this::saveDraft;
+                social50.execute(()->{
+                    try{
+                        String raw=drafts().load(scope);
+                        if(raw.isEmpty())return;
+                        JSONObject data=new JSONObject(raw);
+                        runOnUiThread(()->{
+                            if(!here50(e)||sending||title.length()+input.length()>0)return;
+                            restored=true;title.setText(data.optString("title"));input.setText(data.optString("body"));
+                            key=data.optString("key");
+                            if(!key.isEmpty())fingerprint=title.getText().toString().trim()+"\n"+input.getText().toString().trim();
+                        });
+                    }catch(Exception ignored){}
+                });
+            }
+            void send(){
+                String a=title.getText().toString().trim(),b=input.getText().toString().trim();
+                if(sending)return;
+                if(b.isEmpty()||(topics&&a.isEmpty())){message.setText("请补全内容");return;}
+                String f=a+"\n"+b;
+                if(!f.equals(fingerprint)){fingerprint=f;key=Queue46.id();}
+                sending=true;title.setEnabled(false);input.setEnabled(false);message.setText("正在发送…");
+                social50.execute(()->{
+                    boolean done=false;
+                    try{
+                        drafts().save(scope,new JSONObject().put("title",a).put("body",b).put("key",key).toString());
+                        talk50(s,"/api/community/action",new JSONObject().put("request_id",key).put("action","publish")
+                            .put("room",room).put("parent",parent).put("title",a).put("body",b));
+                        drafts().remove(scope);
+                        done=true;
+                    }catch(Exception ignored){}
+                    boolean ok=done;
+                    runOnUiThread(()->{
+                        if(!here50(e))return;
+                        title.setEnabled(true);input.setEnabled(true);sending=false;
+                        if(ok){restored=true;title.setText("");input.setText("");key=fingerprint="";message.setText("已发送");refresh();}
+                        else message.setText("暂未确认，原文重试会自动去重。");
+                    });
+                });
+            }
+        }
+        ThreadView view=new ThreadView();
+        if(before==0){
+            if(topics)body.addView(title);
+            body.addView(input);body.addView(btn(topics?"发布话题":parent>0?"回复":"发送",true,view::send));
+        }
+        body.addView(feed);view.restore();view.refresh();
+    }
     private void devicePanel49(){
         page("我的设备","仅显示这个账号最近七天的工作区活动，时间按服务端回报计算。");
         int epoch=epoch46;
@@ -809,9 +971,10 @@ public final class CloudDesk extends LocalActivity {
     private void closeWeb(){disposeWeb();home("");work("正在更新…",s->CloudJob.refresh(this,s));}
     @Override public void onBackPressed(){
         if(browser!=null){closeWeb();return;}
+        if(back50!=null){back50.run();return;}
         if(state!=null&&body!=null&&!atHome){home("");return;}
         finish();
     }
     @Override protected void onStop(){super.onStop();Devices49.visible=false;timer.removeCallbacks(beat49);if(state!=null&&unlocked)Devices49.pulse(this,state,Live47.active?"live":"away",false);if(!picking){unlocked=false;finish();}}
-    @Override protected void onDestroy(){watcher.shutdownNow();unlocked=false;timer.removeCallbacksAndMessages(null);disposeWeb();super.onDestroy();}
+    @Override protected void onDestroy(){social50.shutdown();watcher.shutdownNow();unlocked=false;timer.removeCallbacksAndMessages(null);disposeWeb();super.onDestroy();}
 }

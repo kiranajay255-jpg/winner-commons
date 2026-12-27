@@ -1,5 +1,7 @@
 # Winner Commons
 
+[Android and web 0.50.0](docs/mobile-050.md) adds native discussions and chat, encrypted drafts, sync recovery and workspace unread counts. Vendor delivery still requires provider enrollment.
+
 [Android and web 0.49.0 pilot](docs/mobile-049.md) adds account-scoped device activity, learning links and shortcuts for forums and group chat. Native vendor delivery is pending provider setup.
 
 [Android and web 0.48.0 pilot](docs/mobile-048.md) adds encrypted draft recovery, persistent jobs, opt-in Web Push and a responsive dashboard. [Android 0.47.0 pilot](docs/mobile-047.md) adds more offline editors, live sessions, private notifications and conflict review. [Android 0.46.0 pilot](docs/mobile-046.md) adds account-scoped drafts, a retryable outbox, device messages and resumable file transfers. [Android 0.45.0 pilot](docs/mobile-045.md) adds an account workspace, encrypted offline views, scheduled refresh and attachment caching.

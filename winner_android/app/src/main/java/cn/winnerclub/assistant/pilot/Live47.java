@@ -54,7 +54,24 @@ public final class Live47 extends Service {
             if(permitted(c))c.getSystemService(NotificationManager.class).notify(NEWS,card(c,false));
         }
     }
+    static int unread50(JSONArray rooms)throws Exception{
+        int count=0;
+        for(int i=0;i<rooms.length();i++)count+=Math.max(0,rooms.getJSONObject(i).optInt("unread"));
+        return count;
+    }
     static void scheduled(Context c,JSONObject s)throws Exception{
+        try{
+            JSONObject data=new JSONObject(new String(CloudJob.request(s.getString("site"),"/api/community",
+                s.getString("token"),null,"",CloudJob.MAX),"UTF-8")).getJSONObject("data");
+            int unread=unread50(data.getJSONArray("rooms"));
+            int old=s.optInt("unread50",-1);
+            if(old!=unread){
+                s.put("unread50",unread);
+                CloudJob.store(c).save("account",s.toString());
+                if(old>=0&&unread>old&&permitted(c))c.getSystemService(NotificationManager.class).notify(NEWS,card(c,false));
+            }
+        }catch(CloudJob.Expired e){throw e;}catch(Exception ignored){}
+        if(active)return;
         long last=s.optLong("cursor47",-1);
         commit(c,s,cursor(events(s,last,false),last),s.optInt("changes")>0&&last>=0);
     }

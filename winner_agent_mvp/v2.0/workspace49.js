@@ -87,11 +87,38 @@ async function presence(synced=false,op="presence"){
 }
 privacy.hidden=native;
 report.onchange=()=>{localStorage.setItem(pref,report.checked?"on":"off");presence(false,report.checked?"presence":"forgetDevice")};
+const line=make("div","w50-status"),signal=make("span");
+const check=button("检查更新",()=>update50(true));
+line.append(signal,check);tools.after(line);
+let last50=0,run50=0;
+async function update50(force=false){
+ const token=auth();
+ if(!token||document.hidden||!desk.classList.contains("active"))return;
+ if(!force&&Date.now()-last50<60000)return;
+ last50=Date.now();
+ const n=++run50,ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),12000);
+ signal.textContent="正在核对会话…";check.disabled=true;
+ try{
+  const res=await fetch("/api/community",{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal:ctrl.signal});
+  if(n!==run50||token!==auth())return;
+  if(res.status===401){signal.textContent="会话已到期，请重新登录";return}
+  const {data}=await res.json();
+  if(n!==run50||token!==auth())return;
+  let forum=0,chats=0;
+  for(const r of data.rooms)if(r.id==="forum")forum+=r.unread;else chats+=r.unread;
+  signal.textContent="交流 · "+(forum+chats?forum+" 条论坛动态，"+chats+" 条聊天未读":"暂无未读消息")+"   /   "+new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"});
+  if(force)presence(false);
+ }catch{if(n===run50&&token===auth())signal.textContent=navigator.onLine?"未能刷新交流状态，请重试":"网络已断开，联网后自动刷新"}
+ finally{clearTimeout(timeout);if(n===run50)check.disabled=false}
+}
+window.addEventListener("online",()=>update50(true));
+window.addEventListener("offline",()=>{signal.textContent="网络已断开，联网后自动刷新"});
+setInterval(()=>update50(),10000);
 async function account(){
  const t=auth();
- if(!t||t!==session){serial++;rows.replaceChildren();device="";profile="";session=t}
+ if(t!==session){last50=0;run50++;check.disabled=false;signal.textContent="";peers.querySelector("small").textContent="最近状态";serial++;rows.replaceChildren();device="";profile="";session=t}
  if(!t||!currentUser||profile===t)return;
- profile=t;
+ profile=t;update50(true);
  const dest=window.winnerStart49;
  if(["learning","community"].includes(dest))go(dest);
  if(!online)return;

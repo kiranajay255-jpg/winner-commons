@@ -143,6 +143,9 @@ def request(method, path, token, content_type, encoded):
         raise ValueError("不支持的请求")
     if any(c in path + token + content_type for c in "\r\n"):
         raise ValueError("无效请求")
+    if path.split("?",1)[0] in ("/api/activity-proposals", "/api/activity-proposal/update"):
+        return json.dumps(dict(status=403, body=base64.b64encode(
+            '{"success":false,"message":"活动提案使用独立数据源，请在云工作区或联机管理站查看"}'.encode()).decode()))
     if path.startswith(("/api/backup", "/api/restore", "/api/attachment/", "/api/key",
                         "/api/permissions/update", "/api/records/export",
                         "/api/ai/config", "/api/settings", "/api/export", "/api/public/")):

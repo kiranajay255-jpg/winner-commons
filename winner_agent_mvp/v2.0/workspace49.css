@@ -14,3 +14,24 @@
 .w49-tile{padding:20px;overflow-wrap:anywhere}.w49-tile b{display:block;margin:9px 0}
 .w49-devices{padding:14px;max-height:42vh;overflow:auto}.w49-devices article{padding:12px 0;border-top:1px solid #cadae0}.w49-devices label{display:block;margin:12px 0;font-size:14px}.w49-devices input{width:auto}
 @media(max-width:600px){.w49-tools{grid-template-columns:1fr 1fr;gap:8px}.w49-tools .w49-button{padding:12px;font-size:14px}.w49-tools svg{width:19px}.w49-tools small{font-size:12px}}
+
+/* 0.50 shared work surfaces */
+.w48-hero{isolation:isolate;box-shadow:0 14px 28px #10384612}
+.w49-tools .w49-button{border-radius:20px;min-height:75px;box-shadow:0 4px 12px #123c4305}
+.w49-tools .w49-button>span:first-child{display:grid;place-items:center;width:36px;height:36px;border-radius:13px;background:#e4f4ef}
+.w49-tools .w49-button:nth-child(2n)>span:first-child{background:#edf0ff;color:#4559a3}
+.w49-tools .w49-button:nth-child(2n) svg{color:inherit}
+.w49-tools .w49-button:last-child:nth-child(5){background:linear-gradient(120deg,#fff9ec,#fff);border-color:#eadfc5}
+.w49-tools .w49-button:focus-visible,.w49-tile:focus-visible,#page-community button:focus-visible{outline:3px solid #328a81;outline-offset:3px}
+.w49-devices article{background:white;padding:12px;border-radius:15px;border:0;margin:8px 0}
+#page-community .card{border-radius:22px;border:1px solid #d9e7e5;box-shadow:none}
+#page-community .community-thread{padding:16px 18px;margin:12px 0;background:#f3f8f7;border-radius:18px;border:0;color:#14394a}
+#page-community .community-side .selected{background:#105e59;color:white;outline:none}
+#page-community .community-editor :is(input,textarea,select){border-radius:14px;border-color:#c3d9d3;font-size:16px;background:#fafdfc;color:#143344}
+#page-community button{border-radius:14px;min-height:42px}
+#page-community .community-editor{padding-top:10px;border-top:1px solid #deebeb}
+.w50-status{display:flex;align-items:center;gap:10px;justify-content:space-between;font-size:13px;color:#376261;padding:6px 4px 12px;flex-wrap:wrap}
+.w50-status button{border:0;background:transparent;color:#085e55;cursor:pointer;font:inherit;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:600px){.w49-tools .w49-button:last-child:nth-child(5){grid-column:1/-1}.w49-tools .w49-button{padding:9px;gap:7px}.w49-tools .w49-button>span:first-child{width:28px;height:32px}.w49-tools small{font-size:11px}.w49-tools .w49-button{min-height:64px}#page-community .card{padding:12px}}
+@media(prefers-reduced-motion:no-preference){.w49-tools .w49-button,.w49-tile{transition:transform .2s ease,background .2s ease}.w49-tools .w49-button:active,.w49-tile:active{transform:scale(.98)}}
+@media(prefers-reduced-motion:reduce){.w49-button,.w49-tile{transition:none}}

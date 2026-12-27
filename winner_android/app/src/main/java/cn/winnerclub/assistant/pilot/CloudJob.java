@@ -19,13 +19,24 @@ public final class CloudJob extends JobService {
         queue.execute(()->{try{
             JSONObject s=load(app);
             if(s!=null){
-                if(s.optBoolean("auto"))schedule(app,true);
+                if(s.optBoolean("auto")){schedule(app,true);catchUp(app,s);}
                 if(s.getJSONObject("user").has("created_at")){
                     JSONArray q=new Queue46(app,s).entries;
                     for(int i=0;i<q.length();i++)if("waiting".equals(q.getJSONObject(i).optString("status"))){Queue46.schedule(app);break;}
                 }
             }
         }catch(Exception ignored){}});
+    }
+    static final int RECOVER=50017;
+    static boolean due50(long now,long last){
+        return last<=0||last>now||now-last>=300000L;
+    }
+    static void catchUp(Context c,JSONObject s){
+        if(!s.optBoolean("auto")||!due50(System.currentTimeMillis(),s.optLong("at")))return;
+        JobScheduler js=c.getSystemService(JobScheduler.class);
+        if(js.getPendingJob(RECOVER)==null)js.schedule(new JobInfo.Builder(RECOVER,new ComponentName(c,CloudJob.class))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(2000)
+            .setBackoffCriteria(60000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build());
     }
     static final int ID=45017;
     static final ExecutorService queue=Executors.newSingleThreadExecutor();
@@ -83,12 +94,14 @@ public final class CloudJob extends JobService {
         c.getSystemService(JobScheduler.class).cancel(Queue46.RETRY);
         c.stopService(new Intent(c,Live47.class));
         c.getSystemService(android.app.NotificationManager.class).cancel(Live47.NEWS);
+        c.getSystemService(JobScheduler.class).cancel(RECOVER);
+        if(state!=null)Vendor49.invalidate(c,state);
         store(c).remove("account");
         if(state!=null)files(c,state).clear();
     }
     static void schedule(Context c,boolean enable){
         JobScheduler scheduler=c.getSystemService(JobScheduler.class);
-        if(!enable){scheduler.cancel(ID);return;}
+        if(!enable){scheduler.cancel(RECOVER);scheduler.cancel(ID);return;}
         JobInfo pending=scheduler.getPendingJob(ID);
         if(pending==null||!pending.isPersisted()||pending.getIntervalMillis()!=900000L){
             JobInfo job=new JobInfo.Builder(ID,new ComponentName(c,CloudJob.class))
@@ -224,9 +237,9 @@ public final class CloudJob extends JobService {
                 if(s!=null){
                     if(params.getJobId()==Queue46.RETRY){
                         if(Queue46.flush(this,s))refresh(this,s);
-                    }else if(s.optBoolean("auto")){
+                    }else if(s.optBoolean("auto")&&(params.getJobId()!=RECOVER||due50(System.currentTimeMillis(),s.optLong("at")))){
                         refresh(this,s);
-                        if(!Live47.active&&Live47.permitted(this))Live47.scheduled(this,s);
+                        if(Live47.permitted(this))Live47.scheduled(this,s);
                     }
                 }
             }catch(Expired e){
