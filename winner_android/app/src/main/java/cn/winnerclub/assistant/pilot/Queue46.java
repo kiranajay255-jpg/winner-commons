@@ -18,15 +18,17 @@ final class Queue46 {
         "name goal sole_leader stage deliverables risks",
         "official_name organizer official_source internal_deadline materials eligibility",
         "title content","name department position","name title profile guidance","title content","","description assignee expected_delivery",
-        "topic decision facts_and_sources options"
+        "topic decision facts_and_sources options",
+        "partner_name goal contact_person mutual_commitments next_step deadline output risks review"
     };
     static final String[] captions={
         "任务名称 负责人 协作人 截止日期 交付物 验收标准 依赖 风险",
         "项目名称 目标 负责人 阶段 交付物 风险",
         "赛事名称 主办单位 通知网址 内部截止 材料 参赛资格",
-        "公告标题 正文","姓名 部门 职务","导师姓名 职称 简介 指导方向","资料标题 正文","","工单描述 经办人 交付时间","议题 决策 事实与来源 可选方案"
+        "公告标题 正文","姓名 部门 职务","导师姓名 职称 简介 指导方向","资料标题 正文","","工单描述 经办人 交付时间","议题 决策 事实与来源 可选方案",
+        "合作方 目标 联系人 双方承诺 下一步 截止日期 产出 风险 复盘"
     };
-    static boolean canEdit(int i){return i==0||i==1||i==2||i==4||i==9;}
+    static boolean canEdit(int i){return i>=0&&i<forms.length&&i!=7;}
     static String identity(JSONObject s)throws Exception{
         JSONObject user=s.getJSONObject("user");
         if(!user.has("created_at"))throw new IOException("首次同步后可用");

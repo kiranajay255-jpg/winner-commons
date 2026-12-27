@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.winnerclub.assistant.pilot" android:versionCode="49" android:versionName="0.46.0-pilot">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.winnerclub.assistant.pilot" android:versionCode="50" android:versionName="0.47.0-pilot">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
@@ -31,6 +32,7 @@
         <service android:name=".PickerService$Host" android:process=":club" android:exported="false" android:foregroundServiceType="shortService" />
         <service android:name=".MissionJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <activity android:name=".CloudDesk" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <service android:name=".Live47" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".CloudJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <service android:name=".WorkspaceJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
         <provider android:name=".PhotoGrant" android:authorities="cn.winnerclub.assistant.pilot.shot" android:exported="false" android:grantUriPermissions="true" />

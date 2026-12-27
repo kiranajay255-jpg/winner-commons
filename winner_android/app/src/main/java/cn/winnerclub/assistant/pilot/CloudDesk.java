@@ -111,7 +111,7 @@ public final class CloudDesk extends LocalActivity {
             JSONObject s=null;
             try{
                 s=CloudJob.load(this);
-                if(state!=null&&(s==null||!s.getString("token").equals(state.optString("token"))))throw new CloudJob.Expired();
+                if(state!=null&&(s==null||!s.getString("token").equals(state.optString("token")))){runOnUiThread(this::finish);return;}
                 op.apply(s);
             }catch(CloudJob.Expired e){
                 try{if(s!=null)CloudJob.forget(this,s);}catch(Exception ignored){}
@@ -126,10 +126,90 @@ public final class CloudDesk extends LocalActivity {
             });
         });
     }
+    private void toggleLive(){
+        Intent service=new Intent(this,Live47.class);
+        if(Live47.active){
+            stopService(service);
+            timer.postDelayed(()->{if(unlocked&&atHome)home("已停止实时互联");},400);return;
+        }
+        if(!Live47.permitted(this)){
+            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0){
+                picking=true;requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},470);return;
+            }
+            message.setText("请先在系统设置里允许 Winner 通知");return;
+        }
+        new AlertDialog.Builder(this).setTitle("开启一小时实时互联？")
+          .setMessage("在其他应用中也能收到本账号的消息提醒。会使用流量与电量，可从通知栏提前停止。")
+          .setNegativeButton("取消",null).setPositiveButton("开启",(d,w)->{
+              try{
+                  startForegroundService(service);
+                  timer.postDelayed(()->{if(unlocked&&atHome)home(Live47.active?"实时互联已开启":"请检查通知和后台运行权限");},600);
+              }catch(RuntimeException err){message.setText("系统限制后台运行，请稍后尝试");}
+          }).show();
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] names,int[] result){
+        super.onRequestPermissionsResult(code,names,result);
+        if(code==470){
+            picking=false;
+            if(!unlocked||!atHome)return;
+            if(Live47.permitted(this))toggleLive();
+            else message.setText("通知未开启，仍可手动刷新");
+        }
+    }
+    private void follow47(EditText search,int epoch,long seen,boolean running){
+        timer.postDelayed(()->{
+            if(!unlocked||epoch!=epoch46||!atHome)return;
+            if(!busy&&(seen!=Live47.revision||running!=Live47.active)){
+                if(search.hasFocus()||search.length()>0)message.setText("已有更新 · 查找结束后点刷新");
+                else{
+                    CloudJob.queue.execute(()->{
+                        try{
+                            JSONObject fresh=CloudJob.load(this);
+                            runOnUiThread(()->{
+                                if(!unlocked||epoch!=epoch46||busy)return;
+                                if(fresh==null||!fresh.optString("token").equals(state.optString("token"))){finish();return;}
+                                state=fresh;home("");
+                            });
+                        }catch(Exception err){runOnUiThread(this::finish);}
+                    });
+                    return;
+                }
+            }
+            follow47(search,epoch,seen,running);
+        },2400);
+    }
+    private void plan47(String title,String initial,JSONObject prior){
+        page(title,"只同步到本人设备，不改变正式记录。办理时请进入完整管理站。");
+        EditText input=field("办理内容、依据与下一步");
+        input.setSingleLine(false);input.setMinLines(7);input.setMaxLines(14);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1000)});
+        input.setText(initial);body.addView(input);
+        java.util.function.Consumer<Boolean> save=send->{
+            String value=input.getText().toString().trim();
+            if(value.isEmpty()){message.setText("请输入办理内容");return;}
+            work("正在保存…",s->{
+                Queue46 q=new Queue46(this,s);
+                q.add(new JSONObject().put("id",Queue46.id()).put("op","note").put("text",value).put("plan",title),title,send);
+                if(prior!=null)q.change(prior.getString("id"),true);
+            });
+        };
+        pair(btn("存草稿",false,()->save.accept(false)),btn("同步给自己",true,()->save.accept(true)));
+        body.addView(btn("打开完整管理站",false,()->new AlertDialog.Builder(this).setMessage("未保存的内容会丢失，继续打开？")
+            .setPositiveButton("打开",(d,w)->online()).setNegativeButton("返回",null).show()));
+    }
+    private void prepare47(String path,JSONObject item){
+        int index=Arrays.asList(CloudJob.paths).indexOf(path);
+        String title=CloudJob.titles[index]+" · 办理草案";
+        String[] prompts={"附件用途\n关联记录\n版本说明","商品说明\n库存调整建议\n依据","订单编号\n履约进度\n办理说明",
+            "复核事项\n变动依据\n证明材料","提案意见\n调整建议\n下一步","成果清单\n验收依据\n待补材料","认领意向\n交付时间\n工作安排"};
+        int offset=index==7?0:index-10;
+        String ref=item==null?"":item.optString("id","").trim();
+        plan47(title,"【"+title+"】 "+ref+"\n"+prompts[offset],null);
+    }
     private void home(String note){
         timer.removeCallbacksAndMessages(null);
         long remaining=state.optLong("issued")+86400000L-System.currentTimeMillis();
-        if(remaining<=0){finish();return;}timer.postDelayed(this::finish,remaining);
+        if(remaining<=0||remaining>86400000L){finish();return;}timer.postDelayed(this::finish,remaining);
         JSONObject who=state.optJSONObject("user"),rows=state.optJSONObject("rows");
         long at=state.optLong("at");
         String when=at==0?"等待首次同步":android.text.format.DateFormat.format("MM-dd HH:mm",at)+" 更新 · "+state.optInt("changes")+" 项变化";
@@ -140,8 +220,9 @@ public final class CloudDesk extends LocalActivity {
         if(state.optInt("missed")>0)body.addView(text("有 "+state.optInt("missed")+" 份附件未缓存，查看同步设置",14,MUTED));
         pair(btn("刷新资料",false,()->work("正在核对版本…",s->CloudJob.refresh(this,s))),btn("同步设置",false,this::settings));
         pair(btn("＋ 离线新建",true,this::compose46),btn("完整管理站",false,this::online));
-        body.addView(btn("我的设备 · 留言与回执  ›",false,this::inbox46));
+        pair(btn("留言与回执",false,this::inbox46),btn(Live47.active?"●  停止互联":"开启实时互联",false,this::toggleLive));
         EditText search=field("查找项目、比赛、成员…");body.addView(search);
+        follow47(search,epoch46,Live47.revision,Live47.active);
         LinearLayout list=column();body.addView(list);
         Runnable draw=()->{
             list.removeAllViews();String query=search.getText().toString().trim().toLowerCase(Locale.ROOT);
@@ -158,10 +239,10 @@ public final class CloudDesk extends LocalActivity {
                     if(item!=null&&(query.isEmpty()||item.toString().toLowerCase(Locale.ROOT).contains(query)))hits.put(item);
                 }
                 if(hits.length()==0&&!query.isEmpty())continue;
-                if(query.isEmpty()&&hits.length()==0&&!path.equals("attachments")&&form46(path)<0)continue;
-                Button b=btn(title+"   ›\n"+hits.length()+" 条",false,()->list(title,path,hits,0));
+                String action=hits.length()>0?hits.length()+" 条":path.equals("attachments")?"上传附件":form46(path)<0?"起草办理":"新建记录";
+                Button b=btn(title+"   ›\n"+action,false,()->list(title,path,hits,0));
                 b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);b.setMinHeight(dp(78));
-                b.setContentDescription(title+"，"+hits.length()+" 条，轻触查看");
+                b.setContentDescription(title+"，"+action+"，轻触查看");
                 GridLayout.LayoutParams lp=new GridLayout.LayoutParams(GridLayout.spec(count/columns),GridLayout.spec(count%columns,1f));
                 lp.width=0;lp.setMargins(dp(4),dp(4),dp(4),dp(4));lp.setGravity(Gravity.FILL);
                 board.addView(b,lp);count++;
@@ -176,7 +257,7 @@ public final class CloudDesk extends LocalActivity {
         body.addView(btn("退出并移除本机云资料",false,this::logout));
     }
     private String title(JSONObject obj){
-        for(String key:new String[]{"title","name","official_name","subject","product_name","reason","id"})
+        for(String key:new String[]{"title","name","partner_name","description","topic","official_name","subject","product_name","reason","id"})
             if(!obj.optString(key).isEmpty())return obj.optString(key);
         return "查看记录";
     }
@@ -184,6 +265,7 @@ public final class CloudDesk extends LocalActivity {
         page(name,rows.length()+" 条 · 本机副本");
         body.addView(btn("‹ 返回工作区",false,()->home("")));
         int form=form46(path);
+        if(form<0)body.addView(btn("起草办理内容",false,()->prepare47(path,null)));
         if(form>=0)body.addView(btn("＋ 新建"+name,true,()->editor46(form,null,null)));
         if(path.equals("attachments"))body.addView(btn("选择附件上传",true,()->pick(452,new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE))));
         for(int i=start;i<Math.min(rows.length(),start+30);i++){
@@ -205,6 +287,7 @@ public final class CloudDesk extends LocalActivity {
         dlg.setNeutralButton("个人批注",(d,w)->annotate46(path,item));
         int index=form46(path);
         if(Queue46.canEdit(index)&&item.has("id"))dlg.setPositiveButton("离线编辑",(d,w)->editor46(index,item,null));
+        if(index<0&&!path.equals("attachments"))dlg.setPositiveButton("办理草案",(d,w)->prepare47(path,item));
         if(path.equals("attachments"))try{
             String key=CloudJob.fileKey(item);
             if(state.optJSONObject("saved").has(key))dlg.setPositiveButton("另存离线文件",(d,w)->{
@@ -317,7 +400,7 @@ public final class CloudDesk extends LocalActivity {
         int generation=epoch46;
         TextView summary=text("正在核对本机操作…",15,Color.WHITE);
         summary.setPadding(dp(18),dp(18),dp(18),dp(18));
-        GradientDrawable glow=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff143846,0xff0d7060});
+        GradientDrawable glow=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff112d40,0xff075856,0xff167360});
         glow.setCornerRadius(dp(22));summary.setBackground(glow);
         summary.setOnClickListener(v->{if(!busy)outbox46();});body.addView(summary);
         JSONObject current=state;
@@ -377,27 +460,42 @@ public final class CloudDesk extends LocalActivity {
         boolean edit=record!=null;
         String[] keys=Queue46.forms[i].split(" "),labels=Queue46.captions[i].split(" ");
         page((edit?"编辑":"新建")+CloudJob.titles[i],edit?"只提交改动的字段。原值已变化时，先核对再提交。":"可保存多份草稿，确认排队后联网自动提交。");
+        if(edit&&i==6)body.addView(text("提交完整新版正文，保留原标题。修订需按知识库流程审核。",15,GREEN));
         EditText[] inputs=new EditText[keys.length];
         for(int n=0;n<keys.length;n++){
             String key=keys[n];EditText v=field(labels[n]);inputs[n]=v;
             v.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6000)});
             String value=value46(record,key);
             if(prior!=null&&prior.optJSONObject("fields").has(key))value=prior.optJSONObject("fields").optString(key);
+            if(edit&&i==6&&n==0)v.setEnabled(false);
+            if(edit&&i==6&&n==1)v.setHint("请填写完整新正文，旧版保留");
+            if(value.length()>6000){message.setText("原文较长，请到完整管理站编辑，避免内容被截断。");return;}
             v.setText(value);
-            if(value.length()>120||key.equals("content")||key.equals("description")||key.equals("goal")){
+            if(value.length()>120||Arrays.asList("profile","risks","review","deliverables","mutual_commitments","facts_and_sources").contains(key)||key.equals("content")||key.equals("description")||key.equals("goal")){
                 v.setSingleLine(false);v.setMaxLines(6);v.setMinLines(2);
             }
-            body.addView(text(labels[n],13,MUTED));body.addView(v);
+            body.addView(text(labels[n],13,MUTED));
+            if(edit&&prior!=null&&prior.optJSONObject("fields").has(key)
+                    &&!value46(prior.optJSONObject("base"),key).equals(value46(record,key))&&!value.equals(value46(record,key))){
+                String latest=value46(record,key);
+                String mine=value;
+                body.addView(text("此字段已更新 · 请选择保留哪一版，或在下方合并",14,GREEN));
+                body.addView(text("云端副本\n"+latest,14,MUTED));
+                pair(btn("用云端",false,()->v.setText(latest)),btn("用草稿",false,()->v.setText(mine)));
+            }
+            body.addView(v);
         }
         java.util.function.Consumer<Boolean> save=send->{
             try{
                 JSONObject fields=new JSONObject(),base=new JSONObject();
                 for(int n=0;n<keys.length;n++){
                     String key=keys[n],value=inputs[n].getText().toString().trim(),before=value46(record,key);
+                    if(edit&&i==6&&n==0)continue;
                     if(edit&&before.trim().equals(value))continue;
                     if(!edit&&value.isEmpty())continue;
                     fields.put(key,value);base.put(key,before);
                 }
+                if(send&&i==6&&edit&&!fields.has("content")){message.setText("请填写完整新版正文");return;}
                 if(fields.length()==0){message.setText("请先填写或修改内容");return;}
                 if(send&&!edit&&(!fields.has(keys[0])||(i==0&&fields.length()!=keys.length)||((i==3||i==6||i==9)&&!fields.has(keys[1])))){
                     message.setText("请填写必要信息。待办需填全，公告、决策和资料需要正文。");return;
@@ -475,6 +573,8 @@ public final class CloudDesk extends LocalActivity {
         if(index>=0&&(!job.has("target")||row!=null)&&Arrays.asList("draft","invalid","conflict","denied").contains(status)){
             alert.setPositiveButton("复核编辑",(d,w)->editor46(index,row,job));
         }
+        if(job.has("plan")&&status.equals("draft"))
+            alert.setPositiveButton("继续填写",(d,w)->plan47(job.optString("plan"),job.optString("text"),job));
         alert.setNeutralButton("移除",(d,w)->new AlertDialog.Builder(this).setMessage("仅移除本机条目及暂存文件。已经提交或正在传输的内容仍可能生效。")
            .setPositiveButton("移除",(x,y)->work("移除中…",s->new Queue46(this,s).change(id,true))).setNegativeButton("取消",null).show());
         alert.show();
@@ -505,6 +605,10 @@ public final class CloudDesk extends LocalActivity {
                         TextView item=text(android.text.format.DateFormat.format("MM-dd HH:mm",event.optLong(2)*1000L)+"\n"+event.optString(1),16,INK);
                         item.setPadding(dp(14),dp(12),dp(14),dp(12));item.setBackground(shape(Color.WHITE,16));
                         LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-1,-2);layout.topMargin=dp(8);
+                        if(event.optString(1).startsWith("【")&&event.optString(1).contains("办理草案】")){
+                            item.append("\n继续编辑  ›");
+                            item.setOnClickListener(v->plan47("办理草案",event.optString(1),null));
+                        }
                         feed.addView(item,0,layout);if(feed.getChildCount()>80)feed.removeViewAt(80);
                     }
                     final long cursor=last;

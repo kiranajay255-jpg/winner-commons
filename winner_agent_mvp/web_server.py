@@ -191,6 +191,11 @@ class AgentHandler(BaseHTTPRequestHandler):
     ROLE_LEVELS = {"成员": 1, "部长": 2, "副社长": 3, "社长": 4}
     ROLE_REQUIRED = {
         "/api/mentor/create": "部长",
+        "/api/mentor/update": "部长",
+        "/api/notification/update": "副社长",
+        "/api/ticket/update": "部长",
+        "/api/cooperation/update": "部长",
+        "/api/cooperation/create": "部长",
         "/api/task/create": "部长",
         "/api/notification/create": "副社长",
         "/api/permissions": "社长",
@@ -1212,6 +1217,48 @@ class AgentHandler(BaseHTTPRequestHandler):
         self._send_json({"error": "API不存在"}, 404)
 
     def _handle_api_post(self, path, data):
+        extra = {
+            "/api/mentor/update": ("mentor", {"name":200,"title":200,"profile":2000,"guidance":500}),
+            "/api/notification/update": ("club_notification", {"title":200,"content":6000}),
+            "/api/ticket/update": ("ticket", {"description":6000,"assignee":200,"expected_delivery":200}),
+            "/api/cooperation/update": ("cooperation", {k:6000 for k in ("partner_name","goal","contact_person","mutual_commitments","next_step","deadline","output","risks","review")}),
+        }
+        if path == "/api/cooperation/create":
+            allowed = extra["/api/cooperation/update"][1]
+            fields = {k:v.strip() for k,v in data.items() if k in allowed and isinstance(v,str) and len(v)<=allowed[k]}
+            if not fields.get("partner_name"):
+                return self._send_json({"success":False},400)
+            rid = "coop-"+secrets.token_hex(10)
+            storage.add_record("cooperation", dict(fields,id=rid,creator=self.request_user.username))
+            audit_logger.log_create("合作",rid,fields["partner_name"],operator=self.request_user.username)
+            return self._send_json({"success":True,"id":rid})
+        types = {"/api/"+kind+"/update":kind for kind in ("project","member","competition","task","decision")}
+        types.update({url:spec[0] for url,spec in extra.items()})
+        if path in types and ("_base47" in data or path in extra):
+            # Same process lock as Storage.update. Keep the final comparison and write together.
+            kind, rid, expected = types[path], data.get("id"), data.pop("_base47",None)
+            if not isinstance(rid,str) or not isinstance(expected,dict) or not expected:
+                return self._send_json({"success":False},400)
+            with storage._lock:
+                current = storage.get(kind,rid)
+                def display(v):
+                    return ",".join(map(str,v)) if isinstance(v,list) else str(v or "")
+                if not current or current.get("status")=="已删除" or any(display(current.get(k))!=v for k,v in expected.items()):
+                    return self._send_json({"success":False,"conflict":True},409)
+                if path not in extra:
+                    return self._dispatch_post(path,data)
+                limits = extra[path][1]
+                patch = {k:v for k,v in data.items() if k in limits}
+                if set(patch)!=set(expected) or any(not isinstance(v,str) or len(v)>limits[k] or
+                        (k in ("title","name","partner_name","content","description") and not v.strip()) for k,v in patch.items()):
+                    return self._send_json({"success":False},400)
+                if not storage.update(kind,rid,patch):
+                    return self._send_json({"success":False},409)
+                audit_logger.log_update(kind,rid,"移动端修改",operator=self.request_user.username,changes=",".join(sorted(patch)))
+                return self._send_json({"success":True})
+        return self._dispatch_post(path,data)
+
+    def _dispatch_post(self, path, data):
         if path == '/api/offline/draft':
             try:self._send_json({'success':True,'data':offline_workspace.save_draft(data,self.request_user)})
             except OfflineError as exc:self._send_json({'success':False,'message':str(exc)},exc.status)

@@ -24,20 +24,21 @@ def verify(apk,sdk):
     network=run(tools/'aapt2.exe','dump','xmltree',apk,'--file','res/xml/network_security_config.xml')
     assert "name='cn.winnerclub.assistant.pilot'" in badging
     assert "minSdkVersion:'26'" in badging and "targetSdkVersion:'35'" in badging
-    assert re.findall(r"uses-permission: name='([^']+)'",badging)==['android.permission.INTERNET','android.permission.CAMERA','android.permission.ACCESS_NETWORK_STATE','android.permission.FOREGROUND_SERVICE','android.permission.POST_NOTIFICATIONS','android.permission.USE_BIOMETRIC']
+    assert re.findall(r"uses-permission: name='([^']+)'",badging)==['android.permission.INTERNET','android.permission.CAMERA','android.permission.ACCESS_NETWORK_STATE','android.permission.FOREGROUND_SERVICE','android.permission.FOREGROUND_SERVICE_DATA_SYNC','android.permission.POST_NOTIFICATIONS','android.permission.USE_BIOMETRIC']
     for field in ('debuggable','allowBackup','usesCleartextTraffic'):
         assert re.search(':'+field+r'\([^\n]+\)=false',manifest),field
     assert 'cleartextTrafficPermitted=false' in network
     assert '"system"' in network and '"user"' in network
     components=re.split(r'\n\s+E: (?:activity|service|receiver|provider) \(line=\d+\)',manifest)[1:]
-    assert len(components)==22
-    for name in ('.CloudJob','.CloudDesk','.CampusActivity','.FocusReminder','.PhotoGrant','.WorkspaceJob','.MissionJob','.DeskWidget'):
+    assert len(components)==23
+    for name in ('.Live47','.CloudJob','.CloudDesk','.CampusActivity','.FocusReminder','.PhotoGrant','.WorkspaceJob','.MissionJob','.DeskWidget'):
         assert sum(('"' + name + '"') in c for c in components)==1
     assert any('".MissionJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
     assert any('".CloudJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
     assert any('".WorkspaceJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
     assert any('".ReminderJob"' in c and 'android.permission.BIND_JOB_SERVICE' in c for c in components)
-    assert manifest.count(':foregroundServiceType(')==2
+    assert manifest.count(':foregroundServiceType(')==3
+    assert any('".Live47"' in c and ':foregroundServiceType(' in c for c in components)
     for component in components:
         launcher='".LocalHubActivity"' in component
         assert re.search(r':exported\([^\n]+\)='+('true' if launcher else 'false'),component)
@@ -63,7 +64,7 @@ def verify(apk,sdk):
     run(shutil.which('java'),'-jar',tools/'lib/apksigner.jar','verify','--verbose',apk)
     run(tools/'zipalign.exe','-c','-P','16','4',apk)
     report=dict(apk_sha256=hashlib.sha256(apk.read_bytes()).hexdigest(),package='cn.winnerclub.assistant.pilot',
-                android_target=35,permissions=['INTERNET','CAMERA','ACCESS_NETWORK_STATE','FOREGROUND_SERVICE','POST_NOTIFICATIONS','USE_BIOMETRIC'],native_libraries=True,signature_verified=True,
+                android_target=35,permissions=['INTERNET','CAMERA','ACCESS_NETWORK_STATE','FOREGROUND_SERVICE','FOREGROUND_SERVICE_DATA_SYNC','POST_NOTIFICATIONS','USE_BIOMETRIC'],native_libraries=True,signature_verified=True,
                 cleartext_disabled=True,debugging_disabled=True,backup_disabled=True,
                 primary_device='iQOO Neo10 Pro+ / OriginOS 6 / Android 16',physical_device_tested=False)
     (apk.parent/'apk-verification.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')

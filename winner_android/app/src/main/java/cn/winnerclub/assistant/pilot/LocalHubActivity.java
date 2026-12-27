@@ -562,7 +562,7 @@ public final class LocalHubActivity extends LocalActivity {
             }));
             if(!simple||expanded)body.addView(link("自定义首页 · "+order.length()+" 个组件",this::editHome));
         }else if(tab==1){
-            card(body,"云工作区","原账号登录 · 离线查阅与在线办理",()->launch(CloudDesk.class));
+            card(body,"云工作区","离线编辑 · 设备互联 · 消息提醒",()->launch(CloudDesk.class));
             rows("match","minutes","groups","temp","community");
             section(body,"团队工作");rows("projects","competitions","governance");
             section(body,"消息");rows("notify");inbox();

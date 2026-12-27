@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 BLOCK = 512*1024
 MAX = 48*1024*1024
 FORMS = {
+    "cooperations": ("cooperation","partner_name goal contact_person mutual_commitments next_step deadline output risks review"),
     "tasks": ("task","name leader collaborators deadline deliverable acceptance_criteria dependencies risks"),
     "projects": ("project","name goal sole_leader stage deliverables risks"),
     "competitions": ("competition","official_name organizer official_source internal_deadline materials eligibility"),
@@ -28,7 +29,27 @@ FORMS = {
     "knowledge/assets": ("knowledge","title content"),
     "tickets": ("ticket","description assignee expected_delivery"),
 }
-EDIT = {"tasks","projects","competitions","members","decisions"}
+EDIT = set(FORMS)
+
+
+def reconcile(base, local, cloud, multiline):
+    """Return a conservative merge, or None when an explicit choice is needed."""
+    if local == cloud or cloud == base:
+        return local
+    if local == base:
+        return cloud
+    if not multiline or not all(isinstance(s,str) and len(s)<=6000 for s in (base,local,cloud)):
+        return None
+    before, mine, theirs = [s.split("\n") for s in (base,local,cloud)]
+    if not len(before)==len(mine)==len(theirs):
+        return None
+    merged=[]
+    for old,a,b in zip(before,mine,theirs):
+        if a!=b and a!=old and b!=old:
+            return None
+        merged.append(b if a==old else a)
+    text="\n".join(merged)
+    return text if len(text)<=6000 else None
 
 
 def encode(obj):
@@ -166,12 +187,33 @@ class Desk:
                 def current(k):
                     value=row.get(k)
                     return ",".join(map(str,value)) if isinstance(value,list) else str(value or "")
-                if not row or not target or set(original)!=set(values) or any(current(k)!=original[k] for k in values):
+                if not row or not target or not isinstance(original,dict) or set(original)!=set(values):
                     return "conflict"
+                expected={}
+                for k in list(values):
+                    now=current(k)
+                    merged=reconcile(original[k],values[k],now,k in {"profile","description","content","goal","risks","review","deliverable","deliverables","facts_and_sources","mutual_commitments"})
+                    if merged is None:
+                        return "conflict"
+                    if merged==now:
+                        del values[k]
+                    else:
+                        values[k]=merged
+                        expected[k]=now
+                if not values:
+                    db.execute("INSERT INTO receipt VALUES(?,?,?,?)",(user,rid,digest,"done"))
+                    db.commit()
+                    return "done"
+                values["_base47"]=expected
                 values["id"]=target
                 if "collaborators" in values:
                     values["collaborators"]=[n.strip() for n in values["collaborators"].split(",") if n.strip()]
             path=prefix+"/"+op
+            if op=="update" and module=="knowledge/assets":
+                if set(expected)!={"content"}:
+                    return "invalid"
+                path="knowledge/revise"
+                values=dict(asset_id=target,content=values["content"],source="离线修订 · "+rid[:10])
             body,kind=encode(values),"application/json"
         else:
             return "invalid"
@@ -186,6 +228,8 @@ class Desk:
                 return "retry"
             if code in (401,403):
                 result="denied"
+            elif code==409 and r.get("conflict"):
+                result="conflict"
             elif code>=500:
                 result="uncertain"
             else:

@@ -56,6 +56,29 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(self.status(self.action),"conflict")
         self.assertFalse(self.writes)
 
+    def test_disjoint_lines_and_precondition(self):
+        self.item["risks"]="A\nremote"
+        job=dict(self.action,fields={"risks":"local\nB"},base={"risks":"A\nB"})
+        self.assertEqual(self.status(job),"done")
+        body=json.loads(self.writes[0][1])
+        self.assertEqual(body["risks"],"local\nremote")
+        self.assertEqual(body["_base47"],{"risks":"A\nremote"})
+
+    def test_ambiguous_and_convergent(self):
+        self.item["name"]="second"
+        self.assertEqual(self.status(self.action),"done")
+        self.item["risks"]="new\nB"
+        self.assertEqual(self.status(dict(self.action,id=secrets.token_hex(16),fields={"risks":"other\nB"},base={"risks":"A\nB"})),"conflict")
+        self.assertFalse(self.writes)
+
+    def test_more_editors(self):
+        for module,key,route in [("tickets","description","ticket/update"),("cooperations","goal","cooperation/update"),
+                                 ("mentors","profile","mentor/update"),("notifications","title","notification/update"),
+                                 ("knowledge/assets","content","knowledge/revise")]:
+            action=dict(self.action,id=secrets.token_hex(16),module=module,fields={key:"text"},base={key:""})
+            self.assertEqual(self.status(action),"done")
+            self.assertEqual(self.writes[-1][0],route)
+
     def test_lost_upstream_response(self):
         for _ in range(2):
             self.assertEqual(self.status(self.action,"lost"),"uncertain")

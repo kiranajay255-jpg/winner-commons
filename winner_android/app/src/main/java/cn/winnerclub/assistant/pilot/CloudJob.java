@@ -81,6 +81,8 @@ public final class CloudJob extends JobService {
     static void forget(Context c,JSONObject state)throws Exception{
         c.getSystemService(JobScheduler.class).cancel(ID);
         c.getSystemService(JobScheduler.class).cancel(Queue46.RETRY);
+        c.stopService(new Intent(c,Live47.class));
+        c.getSystemService(android.app.NotificationManager.class).cancel(Live47.NEWS);
         store(c).remove("account");
         if(state!=null)files(c,state).clear();
     }
@@ -141,7 +143,8 @@ public final class CloudJob extends JobService {
         try{
             JSONObject delta=source.feed(s);
             JSONObject user=delta.getJSONObject("user");
-            if(!s.getJSONObject("user").getString("username").equals(user.getString("username")))throw new Expired();
+            if(!s.getJSONObject("user").getString("username").equals(user.getString("username"))
+                    ||(s.getJSONObject("user").has("created_at")&&!s.getJSONObject("user").optString("created_at").equals(user.optString("created_at"))))throw new Expired();
             JSONObject hashes=delta.getJSONObject("hashes"),changed=delta.getJSONObject("changed"),rows=s.getJSONObject("rows");
             for(String path:paths){
                 if(!hashes.has(path))rows.remove(path);
@@ -210,23 +213,27 @@ public final class CloudJob extends JobService {
         if(!PublicLibrary.digest(data).equals(meta.getString("digest")))throw new IOException();
         return data;
     }
-    private volatile Future<?> task;
+    private final ConcurrentHashMap<Integer,Future<?>> jobs=new ConcurrentHashMap<>();
     @Override public boolean onStartJob(JobParameters params){
-        task=queue.submit(()->{
+        jobs.put(params.getJobId(),queue.submit(()->{
             boolean again=false;
             try{
                 JSONObject s=load(this);
                 if(s!=null){
                     if(params.getJobId()==Queue46.RETRY){
                         if(Queue46.flush(this,s))refresh(this,s);
-                    }else if(s.optBoolean("auto"))refresh(this,s);
+                    }else if(s.optBoolean("auto")){
+                        refresh(this,s);
+                        if(!Live47.active&&Live47.permitted(this))Live47.scheduled(this,s);
+                    }
                 }
             }catch(Expired e){
                 try{JSONObject old=load(this);if(old!=null)forget(this,old);}catch(Exception ignored){}
             }catch(Exception ignored){again=true;}finally{if(!Thread.currentThread().isInterrupted())jobFinished(params,again);}
-        });return true;
+        }));return true;
     }
     @Override public boolean onStopJob(JobParameters params){
+        Future<?> task=jobs.remove(params.getJobId());
         if(task!=null)task.cancel(true);
         return true;
     }
