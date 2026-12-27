@@ -40,7 +40,7 @@ final class Devices49 {
         String token=s.optString("token");
         CloudJob.queue.execute(()->{
             try{
-                JSONObject latest=CloudJob.load(app);
+                JSONObject latest=CloudJob.peek(app);
                 if(latest==null||!latest.optString("token").equals(token)||!latest.optBoolean("presence49",true))return;
                 JSONObject body=report(app,latest,mode,success);
                 worker.execute(()->{try{Queue46.send(latest,body);}catch(Exception ignored){}});

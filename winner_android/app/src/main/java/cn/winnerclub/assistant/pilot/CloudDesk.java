@@ -717,7 +717,7 @@ public final class CloudDesk extends LocalActivity {
     private Runnable back50,draft50;
     private final java.util.concurrent.ExecutorService social50=java.util.concurrent.Executors.newSingleThreadExecutor();
     private JSONObject talk50(JSONObject s,String path,JSONObject data)throws Exception{
-        JSONObject current=CloudJob.load(this);
+        JSONObject current=CloudJob.peek(this);
         if(current==null||!current.getString("token").equals(s.getString("token")))throw new CloudJob.Expired();
         JSONObject r=data==null?new JSONObject(new String(CloudJob.request(s.getString("site"),path,
             s.getString("token"),null,"",CloudJob.MAX),StandardCharsets.UTF_8)):
@@ -761,6 +761,7 @@ public final class CloudDesk extends LocalActivity {
         final String path="/api/community/entries?room="+Uri.encode(room)+"&parent="+parent+"&before="+before;
         class ThreadView {
             boolean sending,fetching;
+            long acknowledged;
             final Runnable auto=this::refresh;
             String previous="",fingerprint="",key="";
             void refresh(){
@@ -768,12 +769,16 @@ public final class CloudDesk extends LocalActivity {
                 timer.removeCallbacks(auto);fetching=true;
                 social50.execute(()->{
                     JSONObject result=null;
-                    try{result=talk50(s,path,null);}catch(Exception ignored){}
+                    try{result=talk50(s,path,null);}
+                    catch(CloudJob.Expired|CloudJob.Denied denied){
+                        runOnUiThread(()->{if(here50(e)){feed.removeAllViews();message.setText("会话已失效或权限有变，请返回重新登录。");input.setEnabled(false);title.setEnabled(false);}});
+                        return;
+                    }catch(Exception ignored){}
                     JSONObject r=result;
                     runOnUiThread(()->{
                         if(!here50(e))return;
                         fetching=false;
-                        if(r==null)message.setText("连接中断，稍后自动重试。");
+                        if(r==null){previous="";message.setText(before==0?"连接中断，稍后自动重试。":"暂时无法读取历史消息，请返回后重试。");}
                         else if(!r.toString().equals(previous)&&r.optJSONArray("items")!=null){
                             previous=r.toString();feed.removeAllViews();
                             JSONArray items=r.optJSONArray("items");
@@ -797,10 +802,12 @@ public final class CloudDesk extends LocalActivity {
                                 if(topics&&row.optInt("deleted")==0)card.addView(btn(row.optInt("replies")+" 条回复   ›",false,()->thread50(room,name,seq,0)));
                                 feed.addView(card,lp);
                             }
-                            long cursor=oldest,read=latest;
-                            if(read>0&&before==0&&!topics) social50.execute(()->{
+                            long cursor=oldest,read=Math.max(parent,latest);
+                            if(read>acknowledged&&before==0&&!topics) social50.execute(()->{
                                 try{talk50(s,"/api/community/action",new JSONObject().put("room",room).put("action","read")
-                                    .put("seq",read).put("request_id",Queue46.id()));}catch(Exception ignored){}
+                                    .put("seq",read).put("request_id",Queue46.id()));
+                                runOnUiThread(()->acknowledged=Math.max(acknowledged,read));
+                            }catch(Exception ex){runOnUiThread(()->previous="");}
                             });
                             if(r.optBoolean("more")&&cursor!=Long.MAX_VALUE)feed.addView(btn("更早内容",false,()->thread50(room,name,parent,cursor)));
                         }
@@ -844,6 +851,7 @@ public final class CloudDesk extends LocalActivity {
                 String a=title.getText().toString().trim(),b=input.getText().toString().trim();
                 if(sending)return;
                 if(b.isEmpty()||(topics&&a.isEmpty())){message.setText("请补全内容");return;}
+                if(!input.isEnabled())return;
                 String f=a+"\n"+b;
                 if(!f.equals(fingerprint)){fingerprint=f;key=Queue46.id();}
                 sending=true;title.setEnabled(false);input.setEnabled(false);message.setText("正在发送…");

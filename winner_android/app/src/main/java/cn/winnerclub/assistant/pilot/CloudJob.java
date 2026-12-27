@@ -79,13 +79,15 @@ public final class CloudJob extends JobService {
     static DraftStore files(Context c,JSONObject state)throws Exception{
         return new DraftStore(c,"cloud45-"+DraftStore.hash(state.getString("site")+"|"+state.getString("token")));
     }
-    static JSONObject load(Context c)throws Exception{
+    static JSONObject load(Context c)throws Exception{return readSession(c,true);}
+    static JSONObject peek(Context c)throws Exception{return readSession(c,false);}
+    private static JSONObject readSession(Context c,boolean cleanup)throws Exception{
         String raw=store(c).load("account");
         if(raw.isEmpty())return null;
         JSONObject state=new JSONObject(raw);
         long now=System.currentTimeMillis();
         if(now<state.getLong("issued")||now-state.getLong("issued")>=86400000L){
-            forget(c,state);throw new Expired();
+            if(cleanup)forget(c,state);throw new Expired();
         }
         return state;
     }
@@ -228,9 +230,21 @@ public final class CloudJob extends JobService {
         if(!PublicLibrary.digest(data).equals(meta.getString("digest")))throw new IOException();
         return data;
     }
-    private final ConcurrentHashMap<Integer,Future<?>> jobs=new ConcurrentHashMap<>();
+    private final Map<Integer,Future<?>> jobs=new HashMap<>();
+    private final Map<Integer,JobParameters> activeJobs=new HashMap<>();
+    private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+    private void complete(JobParameters p,boolean retry){
+        if(activeJobs.get(p.getJobId())!=p)return;
+        activeJobs.remove(p.getJobId());
+        jobs.remove(p.getJobId());
+        jobFinished(p,retry);
+    }
     @Override public boolean onStartJob(JobParameters params){
-        jobs.put(params.getJobId(),queue.submit(()->{
+        int id=params.getJobId();
+        activeJobs.put(id,params);
+        Future<?> previousJob=jobs.remove(id);
+        if(previousJob!=null)previousJob.cancel(true);
+        jobs.put(id,queue.submit(()->{
             boolean again=false;
             try{
                 JSONObject s=load(this);
@@ -244,10 +258,12 @@ public final class CloudJob extends JobService {
                 }
             }catch(Expired e){
                 try{JSONObject old=load(this);if(old!=null)forget(this,old);}catch(Exception ignored){}
-            }catch(Exception ignored){again=true;}finally{if(!Thread.currentThread().isInterrupted())jobFinished(params,again);}
+            }catch(Exception ignored){again=true;}finally{boolean retry=again;main.post(()->complete(params,retry));}
         }));return true;
     }
     @Override public boolean onStopJob(JobParameters params){
+        if(activeJobs.get(params.getJobId())!=params)return true;
+        activeJobs.remove(params.getJobId());
         Future<?> task=jobs.remove(params.getJobId());
         if(task!=null)task.cancel(true);
         return true;

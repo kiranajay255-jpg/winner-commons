@@ -24,6 +24,20 @@ class CommunityTests(unittest.TestCase):
         self.outsider=SimpleNamespace(username='outsider',role='成员')
         self.chief=SimpleNamespace(username='chief',role='社长')
 
+    def test_one_topic_read_does_not_hide_other_replies(self):
+        def unread():
+            return next(row["unread"] for row in self.center.snapshot(self.bob)["rooms"] if row["id"]=="forum")
+        topics=[self.write(action="publish",room="forum",title=t,body=t)["seq"] for t in ("A","B")]
+        replies=[self.write(action="publish",room="forum",parent=t,body="reply")["seq"] for t in topics]
+        self.assertEqual(unread(),4)
+        for _ in range(5):
+            self.write(self.bob,action="read",room="forum",seq=replies[1])
+        self.assertEqual(unread(),2)
+        with self.center.db() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM community_operations").fetchone()[0],4)
+        self.write(self.bob,action="read",room="forum",seq=replies[0])
+        self.assertEqual(unread(),0)
+
     def test_mobile_reconnect_and_read_cursor(self):
         def publish(i):
             return self.center.dispatch(dict(action="publish",room="general",parent=0,title="",

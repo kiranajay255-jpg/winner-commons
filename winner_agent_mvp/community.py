@@ -98,7 +98,15 @@ CREATE TABLE IF NOT EXISTS community_history(id INTEGER PRIMARY KEY, seq INTEGER
                 room = dict(row)
                 room['members'] = json.loads(room['members'])
                 read = c.execute('SELECT seq FROM community_reads WHERE room=? AND username=?', (row['id'], username)).fetchone()
-                room['unread'] = c.execute('SELECT COUNT(*) FROM community_entries WHERE room=? AND seq>? AND author<>? AND deleted=0', (row['id'], read[0] if read else 0, username)).fetchone()[0]
+                floor = read[0] if read else 0
+                if row['kind'] == 'forum':
+                    room['unread'] = c.execute('''SELECT COUNT(*) FROM community_entries e
+                        WHERE e.room=? AND e.seq>? AND e.author<>? AND e.deleted=0
+                        AND NOT EXISTS(SELECT 1 FROM community_reads r WHERE r.username=?
+                            AND r.room=e.room||'/'||CASE WHEN e.parent=0 THEN e.seq ELSE e.parent END
+                            AND r.seq>=e.seq)''',(row['id'],floor,username,username)).fetchone()[0]
+                else:
+                    room['unread'] = c.execute('SELECT COUNT(*) FROM community_entries WHERE room=? AND seq>? AND author<>? AND deleted=0', (row['id'], floor, username)).fetchone()[0]
                 rooms.append(room)
         directory = [{'username': key, 'name': value.get('name') or key} for key, value in self.users().items()]
         return dict(rooms=rooms, members=directory, viewer=username)
@@ -200,8 +208,11 @@ CREATE TABLE IF NOT EXISTS community_history(id INTEGER PRIMARY KEY, seq INTEGER
                 if seq:
                     item,item_room=self.entry(c,seq,username)
                     if item_room['id']!=room['id']: raise CommunityError('阅读位置无效')
-                c.execute('INSERT INTO community_reads VALUES(?,?,?) ON CONFLICT(room,username) DO UPDATE SET seq=MAX(seq,excluded.seq)',(room['id'],username,seq))
-                result=dict(read=True)
+                cursor = room['id']
+                if seq and room['kind']=='forum':
+                    cursor += '/'+str(item['parent'] or seq)
+                c.execute('INSERT INTO community_reads VALUES(?,?,?) ON CONFLICT(room,username) DO UPDATE SET seq=excluded.seq WHERE excluded.seq>community_reads.seq',(cursor,username,seq))
+                return dict(read=True)
             else: raise CommunityError('不支持的交流操作')
             c.execute('INSERT INTO community_operations VALUES(?,?,?,?)',(username,key,fingerprint,encode(result)))
             return result

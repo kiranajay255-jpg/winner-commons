@@ -1,5 +1,7 @@
 # Winner Commons
 
+[0.50.1 maintenance release](docs/mobile-0501.md) fixes job cancellation, read cursors, chat recovery and rotation.
+
 [Android and web 0.50.0](docs/mobile-050.md) adds native discussions and chat, encrypted drafts, sync recovery and workspace unread counts. Vendor delivery still requires provider enrollment.
 
 [Android and web 0.49.0 pilot](docs/mobile-049.md) adds account-scoped device activity, learning links and shortcuts for forums and group chat. Native vendor delivery is pending provider setup.

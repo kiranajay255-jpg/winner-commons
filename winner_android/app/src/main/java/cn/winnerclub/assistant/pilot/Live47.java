@@ -106,6 +106,7 @@ public final class Live47 extends Service {
                         if(!closed&&s!=null&&session.equals(s.optString("token"))){
                             CloudJob.refresh(this,s);
                             commit(this,s,high,s.optInt("changes")>0);
+                            if(permitted(this))scheduled(this,s);
                         }
                         return true;
                     }).get();
