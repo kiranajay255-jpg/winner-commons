@@ -138,7 +138,12 @@ public final class CloudDesk extends LocalActivity {
             }
             if(row!=null){
                 JSONObject base=new JSONObject().put("id",row.getString("id"));
-                for(String k:keys)base.put(k,value46(row,k));
+                for(String k:keys){
+                    String latest=value46(row,k);
+                    JSONObject old=prior==null?null:prior.optJSONObject(prior.has("resumeId")?"original":"base");
+                    base.put(k,old!=null&&old.has(k)&&Sync51.conflict(value46(old,k),value46(prior.optJSONObject("fields"),k),latest)
+                        ?value46(old,k):latest);
+                }
                 info.put("original",base);
             }
             TextView status=text("",13,GREEN);
@@ -179,7 +184,16 @@ public final class CloudDesk extends LocalActivity {
                                 int i=saved.optInt("index",-1);
                                 if(i<0)plan47(saved.optString("label"),saved.optJSONObject("fields").optString("text"),saved);
                                 else if(!account.optJSONObject("rows").has(CloudJob.paths[i]))message.setText("模块暂不可用，请核对权限或刷新");
-                                else editor46(i,saved.optJSONObject("original"),saved);
+                                else {
+                                    JSONObject base=saved.optJSONObject("original"),record=null;
+                                    JSONArray list=account.optJSONObject("rows").optJSONArray(CloudJob.paths[i]);
+                                    if(base!=null&&list!=null)for(int p=0;p<list.length();p++){
+                                        JSONObject candidate=list.optJSONObject(p);
+                                        if(candidate!=null&&base.optString("id").equals(candidate.optString("id"))){record=candidate;break;}
+                                    }
+                                    if(base!=null&&record==null){message.setText("本机副本中找不到原记录，请刷新后核对。草稿已保留。");return;}
+                                    editor46(i,record,saved);
+                                }
                             }).show();
                         }).show());
                 });
@@ -267,8 +281,7 @@ public final class CloudDesk extends LocalActivity {
             if(value.isEmpty()){message.setText("请输入办理内容");return;}
             work("正在保存…",s->{
                 Queue46 q=new Queue46(this,s);
-                q.add(new JSONObject().put("id",Queue46.id()).put("op","note").put("text",value).put("plan",title),title,send);
-                if(prior!=null)q.change(prior.getString("id"),true);
+                q.replaceDraft(new JSONObject().put("id",Queue46.id()).put("op","note").put("text",value).put("plan",title),title,send,prior);
                 if(planRecovery!=null)planRecovery.done();
             });
         };
@@ -486,6 +499,25 @@ public final class CloudDesk extends LocalActivity {
         for(int i=0;i<Queue46.forms.length;i++)if(CloudJob.paths[i].equals(path)&&!Queue46.forms[i].isEmpty())return i;
         return -1;
     }
+    private boolean offline51(){
+        try{return getSystemService(android.net.ConnectivityManager.class).getActiveNetwork()==null;}
+        catch(RuntimeException unavailable){return false;}
+    }
+    private final android.net.ConnectivityManager.NetworkCallback network51=new android.net.ConnectivityManager.NetworkCallback(){
+        @Override public void onAvailable(android.net.Network n){changed();}
+        @Override public void onLost(android.net.Network n){changed();}
+        private void changed(){timer.post(()->{
+            if(!observing51)return;
+            timer.removeCallbacks(reconnect51);timer.postDelayed(reconnect51,900);
+        });}
+    };
+    private boolean observing51;
+    private TextView banner51;
+    private final Runnable reconnect51=()->{
+        if(!observing51||!unlocked||state==null)return;
+        if(!offline51())CloudJob.restoreJob(this);
+        if(atHome&&banner51!=null)update51(banner51,epoch46);
+    };
     private void overview46(){
         int generation=epoch46;
         TextView summary=text("正在核对本机操作…",15,Color.WHITE);
@@ -493,6 +525,10 @@ public final class CloudDesk extends LocalActivity {
         GradientDrawable glow=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff122c48,0xff135768,0xff137563});
         glow.setCornerRadius(dp(22));summary.setBackground(glow);
         summary.setOnClickListener(v->{if(!busy)outbox46();});body.addView(summary);
+        banner51=summary;
+        update51(summary,generation);
+    }
+    private void update51(TextView summary,int generation){
         JSONObject current=state;
         CloudJob.queue.execute(()->{
             String line;
@@ -503,8 +539,9 @@ public final class CloudDesk extends LocalActivity {
                     String status=q.entries.getJSONObject(n).getString("status");
                     if(status.equals("draft"))drafts++;else if(status.equals("waiting"))waiting++;else if(!status.equals("done"))attention++;
                 }
-                line=(attention>0?"有 "+attention+" 项需要核对":waiting>0?"已保存在本机，等待联网":"没有待处理的提交")+
-                    "\n"+drafts+" 份草稿     "+waiting+" 项待提交     查看队列  ›";
+                long at=current.optLong("at");
+                String when=at>0&&at<=System.currentTimeMillis()?android.text.format.DateFormat.format("MM-dd HH:mm",at).toString():"";
+                line=Sync51.summary(offline51(),attention,waiting,drafts,current.optInt("partial")>0||current.optInt("missed")>0,when);
             }catch(Exception err){line="首次使用请联网刷新，确认账号后即可离线编辑。";}
             final String result=line;runOnUiThread(()->{if(generation==epoch46&&unlocked)summary.setText(result);});
         });
@@ -548,6 +585,9 @@ public final class CloudDesk extends LocalActivity {
     }
     private void editor46(int i,JSONObject record,JSONObject prior){
         boolean edit=record!=null;
+        JSONObject original=prior==null?null:prior.optJSONObject(prior.has("resumeId")?"original":"base");
+        Set<String> conflicts=new LinkedHashSet<>();
+        Set<String> reviewed=new HashSet<>();
         String[] keys=Queue46.forms[i].split(" "),labels=Queue46.captions[i].split(" ");
         page((edit?"编辑":"新建")+CloudJob.titles[i],edit?"只提交改动的字段。原值已变化时，先核对再提交。":"可保存多份草稿，确认排队后联网自动提交。");
         if(edit&&i==6)body.addView(text("提交完整新版正文，保留原标题。修订需按知识库流程审核。",15,GREEN));
@@ -557,6 +597,7 @@ public final class CloudDesk extends LocalActivity {
             v.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6000)});
             String value=value46(record,key);
             if(prior!=null&&prior.optJSONObject("fields").has(key))value=prior.optJSONObject("fields").optString(key);
+            if(edit&&original!=null&&original.has(key))value=Sync51.restore(value46(original,key),value,value46(record,key));
             if(edit&&i==6&&n==0)v.setEnabled(false);
             if(edit&&i==6&&n==1)v.setHint("请填写完整新正文，旧版保留");
             if(value.length()>6000){message.setText("原文较长，请到完整管理站编辑，避免内容被截断。");return;}
@@ -565,13 +606,17 @@ public final class CloudDesk extends LocalActivity {
                 v.setSingleLine(false);v.setMaxLines(6);v.setMinLines(2);
             }
             body.addView(text(labels[n],13,MUTED));
-            if(edit&&prior!=null&&!prior.has("resumeId")&&prior.optJSONObject("fields").has(key)
-                    &&!value46(prior.optJSONObject("base"),key).equals(value46(record,key))&&!value.equals(value46(record,key))){
+            if(edit&&original!=null&&original.has(key)&&Sync51.conflict(value46(original,key),value,value46(record,key))){
+                conflicts.add(key);
                 String latest=value46(record,key);
                 String mine=value;
                 body.addView(text("此字段已更新 · 请选择保留哪一版，或在下方合并",14,GREEN));
                 body.addView(text("云端副本\n"+latest,14,MUTED));
-                pair(btn("用云端",false,()->v.setText(latest)),btn("用草稿",false,()->v.setText(mine)));
+                CheckBox check=new CheckBox(this);check.setText("已核对下方内容");check.setTextColor(INK);
+                check.setOnCheckedChangeListener((button,yes)->{if(yes)reviewed.add(key);else reviewed.remove(key);});
+                pair(btn("用云端",false,()->{v.setText(latest);check.setChecked(true);}),
+                     btn("用草稿",false,()->{v.setText(mine);check.setChecked(true);}));
+                body.addView(check);
             }
             body.addView(v);
         }
@@ -585,7 +630,10 @@ public final class CloudDesk extends LocalActivity {
                     if(edit&&i==6&&n==0)continue;
                     if(edit&&before.trim().equals(value))continue;
                     if(!edit&&value.isEmpty())continue;
-                    fields.put(key,value);base.put(key,before);
+                    if(send&&conflicts.contains(key)&&!reviewed.contains(key)){
+                        message.setText("请先核对「"+labels[n]+"」的两个版本");inputs[n].requestFocus();return;
+                    }
+                    fields.put(key,value);base.put(key,!send&&conflicts.contains(key)?value46(original,key):before);
                 }
                 if(send&&i==6&&edit&&!fields.has("content")){message.setText("请填写完整新版正文");return;}
                 if(fields.length()==0){message.setText("请先填写或修改内容");return;}
@@ -598,8 +646,7 @@ public final class CloudDesk extends LocalActivity {
                 String label=CloudJob.titles[i]+" · "+inputs[0].getText().toString().trim();
                 Runnable add=()->work("保存到本机…",s->{
                     Queue46 q=new Queue46(this,s);
-                    q.add(job,label.substring(0,Math.min(66,label.length())),send);
-                    if(prior!=null)q.change(prior.getString("id"),true);
+                    q.replaceDraft(job,label.substring(0,Math.min(66,label.length())),send,prior);
                     if(formRecovery!=null)formRecovery.done();
                 });
                 if(!send){add.run();return;}
@@ -614,7 +661,7 @@ public final class CloudDesk extends LocalActivity {
         switch(status){
             case "draft":return "草稿";
             case "waiting":return "等待提交";
-            case "done":return "已完成";
+            case "done":return "服务器已确认";
             case "conflict":return "原字段已变化";
             case "uncertain":return "结果未知，请先查原站";
             case "denied":return "无权限或登录已过期";
@@ -836,6 +883,16 @@ public final class CloudDesk extends LocalActivity {
             void restore(){
                 if(before!=0)return;
                 draft50=this::saveDraft;
+                TextWatcher watch=new TextWatcher(){
+                    final Runnable flush=()->{if(here50(e))saveDraft();};
+                    public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+                    public void onTextChanged(CharSequence s,int a,int b,int c){}
+                    public void afterTextChanged(Editable value){
+                        if(title.length()+input.length()>0)restored=true;
+                        timer.removeCallbacks(flush);timer.postDelayed(flush,550);
+                    }
+                };
+                title.addTextChangedListener(watch);input.addTextChangedListener(watch);
                 social50.execute(()->{
                     try{
                         String raw=drafts().load(scope);
@@ -920,8 +977,14 @@ public final class CloudDesk extends LocalActivity {
         }
         timer.removeCallbacks(beat49);timer.postDelayed(beat49,45000L);
     }
-    private final Runnable beat49=this::pulse49;
-    @Override protected void onStart(){super.onStart();Devices49.visible=true;CloudJob.restoreJob(this);}
+    private final Runnable beat49=()->{
+        pulse49();
+        if(atHome&&unlocked&&banner51!=null)update51(banner51,epoch46);
+    };
+    @Override protected void onStart(){super.onStart();Devices49.visible=true;CloudJob.restoreJob(this);
+        try{getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(network51);observing51=true;}
+        catch(RuntimeException ignored){}
+    }
     private void online(){open49("");}
     private void open49(String destination){
         busy=true;message.setText("打开授权管理站…");
@@ -986,6 +1049,11 @@ public final class CloudDesk extends LocalActivity {
         if(state!=null&&body!=null&&!atHome){home("");return;}
         finish();
     }
-    @Override protected void onStop(){super.onStop();Devices49.visible=false;timer.removeCallbacks(beat49);if(state!=null&&unlocked)Devices49.pulse(this,state,Live47.active?"live":"away",false);if(!picking){unlocked=false;finish();}}
+    @Override protected void onStop(){super.onStop();
+        if(observing51){
+            observing51=false;timer.removeCallbacks(reconnect51);
+            try{getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(network51);}catch(RuntimeException ignored){}
+        }
+        Devices49.visible=false;timer.removeCallbacks(beat49);if(state!=null&&unlocked)Devices49.pulse(this,state,Live47.active?"live":"away",false);if(!picking){unlocked=false;finish();}}
     @Override protected void onDestroy(){social50.shutdown();watcher.shutdownNow();unlocked=false;timer.removeCallbacksAndMessages(null);disposeWeb();super.onDestroy();}
 }

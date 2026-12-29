@@ -254,12 +254,16 @@ public final class CloudJob extends JobService {
                 JSONObject s=load(this);
                 if(s!=null){
                     if(params.getJobId()==Queue46.RETRY){
-                        if(Queue46.flush(this,s)){
+                        boolean submitted=Queue46.flush(this,s);
+                        Live47.revision++;
+                        if(submitted){
                             refresh(this,s);
+                            Live47.revision++;
                             if(s.optBoolean("auto")&&!Live47.healthy())Live47.scheduled(this,s);
                         }
                     }else if(s.optBoolean("auto")&&(!Live47.healthy()||missedWindow(s,System.currentTimeMillis()))&&(params.getJobId()!=RECOVER||missedWindow(s,System.currentTimeMillis()))){
                         refresh(this,s);
+                        Live47.revision++;
                         if(!Live47.healthy())Live47.scheduled(this,s);
                     }
                 }

@@ -52,6 +52,18 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(len(req("a",dict(body,device="b"*32))[1]["devices"]),2)
         self.assertEqual(req("a",dict(body,op="forgetDevice"))[1]["devices"][0]["id"],"b"*32)
 
+    def test_offline_task_replay_and_second_device(self):
+        self.item["risks"]="changed remotely"
+        self.assertEqual(self.status(self.action),"done")
+        self.desk=Desk(self.path,self.key,self.backend)
+        self.assertEqual(self.status(self.action),"done")
+        self.assertEqual(len(self.writes),1)
+        self.assertEqual(self.item["risks"],"changed remotely")
+        self.assertEqual(self.item["name"],"second")
+        stale=dict(self.action,id=secrets.token_hex(16),fields={"name":"third"})
+        self.assertEqual(self.status(stale),"conflict")
+        self.assertEqual(len(self.writes),1)
+
     def test_retry_after_restart(self):
         self.assertEqual(self.status(self.action),"done")
         self.desk=Desk(self.path,self.key,self.backend)

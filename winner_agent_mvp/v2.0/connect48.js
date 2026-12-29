@@ -26,7 +26,8 @@ const brand=main.querySelector(".header h1");
 if(brand)brand.textContent="Winner · 团队工作台";
 const detail=main.querySelector(".header .subtitle");
 if(detail)detail.textContent="云端协作  /  0.50";
-const bar=mk("div","w48-bar"), apps=mk("button","","全部应用"), connect=mk("button","","设备互联"), status=mk("span","w48-muted","在线");
+const bar=mk("div","w48-bar"), apps=mk("button","","全部应用"), connect=mk("button","","设备互联"), status=mk("span","w48-muted","等待核对");
+status.setAttribute("role","status");
 bar.append(apps,connect,status);dash.parentElement.prepend(bar);
 const dlg=mk("dialog","w48-dlg");
 dlg.innerHTML='<div class="w48-head"><b>全部应用</b><button aria-label="关闭">关闭</button></div><section class="w48-search"><input placeholder="搜索应用或页面" aria-label="搜索应用"><div class="w48-grid"></div></section><section class="w48-room" hidden><div class="w48-flex"><button id="w48-push">打开浏览器提醒</button><button id="w48-refresh">核对资料</button></div><p id="w48-tip" role="status"></p><div id="w48-stats"></div><h3>我的设备 · 留言与回执</h3><div id="w48-feed" aria-live="polite"></div><form id="w48-compose"><textarea aria-label="给自己的设备留言" maxlength="1000" required placeholder="给自己的手机或电脑留个消息…"></textarea><button>发送</button></form><small>同一账号可见。通知只提示有更新。共享电脑请勿开启提醒。</small></section>';
@@ -99,35 +100,47 @@ function display(ev){
  }
  feed.prepend(item);while(feed.childElementCount>60)feed.lastElementChild.remove();
 }
-async function poll(seq){
+let cycle=0,pendingTimer;
+function reconnect(){
+ if(!active||!root)return;
+ clearTimeout(pendingTimer);cycle++;controller?.abort();
+ status.textContent=!navigator.onLine?"离线 · 等待联网":document.hidden?"已暂停":"正在重连…";
+ if(navigator.onLine&&!document.hidden){
+   poll(serial,cycle);
+   if(dlg.open&&!room.hidden)refresh();
+ }
+}
+async function poll(seq,round=cycle){
  let delay=750;
- if(seq!==serial||!active)return;
+ if(seq!==serial||round!==cycle||!active)return;
  if(!document.hidden&&navigator.onLine){
   try{
    const cursor=last;
    const r=await relay({op:"watch",after:last,wait:last>=0});
+   if(round!==cycle||seq!==serial)return;
    for(const ev of r.events)display(ev);
    if(last<0)last=0;
-   status.textContent="●  已连接";
+   status.textContent="收件箱 · "+new Date().toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"});
    if(last>cursor&&cursor>=0){
     connect.textContent=dlg.open&&!room.hidden?"设备互联":"设备互联 · 新消息";
     if(dlg.open&&!room.hidden)refresh();
    }
-  }catch{if(seq===serial){status.textContent="稍后重连";delay=12000}}
- }else{status.textContent="等待连接";delay=5000}
- if(seq===serial)setTimeout(()=>poll(seq),delay);
+  }catch{if(seq===serial&&round===cycle){status.textContent="收件暂未确认 · 重试中";delay=12000}}
+ }else{status.textContent=navigator.onLine?"已暂停":"离线 · 等待联网";return}
+ if(seq===serial&&round===cycle)pendingTimer=setTimeout(()=>poll(seq,round),delay);
 }
 by("w48-compose").onsubmit=async e=>{
  e.preventDefault();
- const text=input.value.trim();if(!text)return;
+ const session=serial,text=input.value.trim();if(!text)return;
  const b=e.target.querySelector("button");b.disabled=true;
  if(!requestId||attemptText!==text){attemptText=text;requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,"0")).join("")}
  try{
    const r=await relay({op:"note",id:requestId,text});
+   if(session!==serial)return;
    if(r.status!=="done")throw Error();
    if(input.value.trim()===text)input.value="";
-   requestId="";tip.textContent="已送达设备收件箱";
- }catch{tip.textContent="未确认送达，保留原文，可重试。"}finally{b.disabled=false}
+   requestId="";tip.textContent="服务器已收件 · 其他设备接收时间待确认";
+ }catch{if(session===serial)tip.textContent="未确认送达，保留原文，可重试。"}finally{if(session===serial)b.disabled=false}
 };
 let subscription=null;
 async function registration(){
@@ -176,7 +189,7 @@ function tick(){
  const t=main.style.display==="none"?"":token();
  if(t===active)return;
  if(active&&t&&t!==active){location.reload();return;}
- serial++;controller?.abort();dlg.close();feed.replaceChildren();by("w48-stats").replaceChildren();input.value="";tip.textContent="";
+ serial++;cycle++;clearTimeout(pendingTimer);by("w48-compose").querySelector("button").disabled=false;controller?.abort();dlg.close();feed.replaceChildren();by("w48-stats").replaceChildren();input.value="";tip.textContent="";
  requestId=attemptText="";updating=false;hashes={};stats={};last=-1;
  if(active&&subscription){
   subscription.unsubscribe().catch(()=>{});subscription=null;
@@ -187,10 +200,12 @@ function tick(){
  for(const [id,title] of [["tasks","查待办"],["projects","看项目"],["competitions","找比赛"]]){
   if(all().some(el=>key(el)===id)){const b=mk("button","",title);b.onclick=()=>go(id);shortcuts.append(b)}
  }
- if(root){poll(serial);inspectPush();if(location.hash==="#connect48")open(true)}
+ if(root){status.textContent="正在核对…";poll(serial);inspectPush();if(location.hash==="#connect48")open(true)}
  else{connect.hidden=true;status.textContent="本机工作区"}
 }
-document.addEventListener("visibilitychange",tick);
+document.addEventListener("visibilitychange",()=>{tick();reconnect()});
+window.addEventListener("online",reconnect);
+window.addEventListener("offline",reconnect);
 window.addEventListener("storage",tick);
 new MutationObserver(tick).observe(main,{attributes:true,attributeFilter:["style"]});
 setInterval(tick,1600);tick();

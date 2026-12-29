@@ -56,6 +56,19 @@ final class Queue46 {
     }
     void persist()throws Exception{disk.save("jobs",entries.toString());}
     void add(JSONObject job,String label,boolean send)throws Exception{
+        replaceDraft(job,label,send,null);
+    }
+    void replaceDraft(JSONObject job,String label,boolean send,JSONObject prior)throws Exception{
+        if(prior!=null){
+            String id=prior.getString("id");
+            for(int i=0;i<entries.length();i++){
+                JSONObject e=entries.getJSONObject(i),old=e.getJSONObject("job");
+                if(!id.equals(old.getString("id")))continue;
+                if(old.has("count")||!java.util.Arrays.asList("draft","invalid","conflict","denied").contains(e.getString("status")))
+                    throw new IOException("请先检查提交回执");
+                entries.remove(i);break;
+            }
+        }
         if(entries.length()>=120)throw new IOException("队列已满");
         entries.put(new JSONObject().put("job",job).put("title",label).put("time",System.currentTimeMillis()).put("status",send?"waiting":"draft"));
         persist();
