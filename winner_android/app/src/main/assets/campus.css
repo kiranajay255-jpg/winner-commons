@@ -1,4 +1,8 @@
 *{box-sizing:border-box} :root{--bg:#f2f6f5;--paper:white;--ink:#143433;--sub:#536b69;--teal:#086a5b;--mint:#daf1e9;--line:#d7e6e2;--warn:#9a4c10}
+.month52{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center;margin:20px 0}.month52 button{min-width:0;padding:12px 0;font-size:13px}
+main .hero{background:linear-gradient(125deg,#103e43,#117668);box-shadow:0 10px 26px #11534922;border-radius:24px}
+main .read52{font:19px/1.92 serif;white-space:pre-wrap;word-break:break-word;user-select:text;padding:12px}
+main .read52.large52{font-size:24px}main .paper52{background:#f8efd8;color:#433d2d}main .night52{background:#162626;color:#e3eee6}
 :root.dark{color-scheme:dark;--bg:#0e2325;--paper:#193638;--ink:#edf9f6;--sub:#b0c8c5;--teal:#9cebd7;--mint:#24504e;--line:#355855;--warn:#ffd297}
 body{margin:auto;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere;max-width:840px}
 button,input,textarea,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:13px;min-height:46px;padding:9px 12px;min-width:0}

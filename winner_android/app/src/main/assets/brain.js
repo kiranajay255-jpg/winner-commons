@@ -13,7 +13,8 @@ function toolsPanel(){
  return box
 }
 function shelf(course=''){
- view('课程书架');
+ view('阅读空间');
+ main.append(btn('打开 PDF 原件 · 续读与批注',()=>Campus.pdf52(),'primary'),info('在本机重新选择同一原件将恢复位置。文字提取仍在导入文件中。'));
  const pick=picker('按课程筛选',book.events,course);
  pick.controlEl.options[0].text='所有课程';
  pick.controlEl.onchange=()=>shelf(val(pick));
@@ -52,12 +53,21 @@ function documentForm(d,course='',name='',text=''){
   },()=>shelf(val(c)))
  },'primary'),btn('取消',()=>shelf(course))));
  if(d)main.append(btn('删除本机资料',()=>confirmAction('删除正文，已生成的卡片与考试记录仍保留。',()=>commit(b=>{
-  b.docs=b.docs.filter(x=>x.id!==d.id);
+  b.docs=b.docs.filter(x=>x.id!==d.id);if(b.read52)delete b.read52[d.id];
   for(const x of b.cards)if(x.doc===d.id)delete x.doc
  },()=>shelf())),'danger'))
 }
 function reader(d,page=d.page||0){
  view('阅读');
+ const marks=book.read52?.[d.id]||{},panel=card(el('pre',d.text.slice(page*1200,(page+1)*1200),'read52'));
+ const style=()=>{panel.className=''+(book.paper52||'');panel.firstChild.className='read52'+(book.large52?' large52':'')};
+ style();
+ const note=field('本页笔记',marks[page]||'','area',1200),tools=el('details');
+ tools.append(el('summary','书签与笔记 · '+Object.keys(marks).length),note,row(
+  btn('保存本页',()=>commit(b=>{b.read52??={};b.read52[d.id]??={};b.read52[d.id][page]=val(note)},()=>{reader(d,page);flash('已保存书签')})),
+  btn('移除书签',()=>commit(b=>{if(b.read52?.[d.id])delete b.read52[d.id][page]},()=>reader(d,page)),'soft')));
+ for(const [n,text] of Object.entries(marks))tools.append(btn('第 '+(+n+1)+' 屏　'+text.slice(0,30),()=>move(+n),'soft'));
+ main.append(row(btn('字号',()=>commit(b=>b.large52=!b.large52,style),'soft'),btn('纸色',()=>commit(b=>b.paper52=b.paper52==='paper52'?'night52':b.paper52?'':'paper52',style),'soft')),tools);
  const size=1200,pages=Math.ceil(d.text.length/size);
  const f=field('查找关键词');
  const move=i=>commit(b=>b.docs.find(x=>x.id===d.id).page=i,()=>reader(book.docs.find(x=>x.id===d.id),i));
@@ -67,7 +77,7 @@ function reader(d,page=d.page||0){
   const q=val(f);if(!q)return;
   let i=d.text.indexOf(q,(page+1)*size);if(i<0)i=d.text.indexOf(q);
   if(i<0)return flash('未找到');move(Math.floor(i/size));flash('已定位到第 '+(Math.floor(i/size)+1)+' 屏')
- })),row(prev,info((page+1)+' / '+pages),next),card(el('pre',d.text.slice(page*size,(page+1)*size),'reading')),
+ })),row(prev,info((page+1)+' / '+pages),next),panel,
  row(btn('本页出题',()=>generate(d,page),'primary'),btn('知识图谱',()=>graph(d.id)),btn('返回书架',()=>shelf())))
 }
 function prompts(text){

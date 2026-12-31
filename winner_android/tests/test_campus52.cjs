@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'../app/src/main/assets/campus.js'),'utf8');
+const slice=(start,end)=>src.slice(src.indexOf(start),src.indexOf(end,src.indexOf(start)));
+const api=Function(slice('const pad=','const key=')+slice('const hm=','let day=')+slice('function csv52','function import52')+slice('function gaps52','function quick52')+'return {parse52,gaps52,example52}')();
+const raw=api.example52+'\n'+api.example52.split('\n')[1].replace('基础,,,101','停课,6,,')+'\n'+api.example52.split('\n')[1].replace('基础,,,101','换教室,8,,203');
+const slots='08:00-08:45,08:45-09:30,10:00-10:45,10:45-11:30';
+const {events,stopped}=api.parse52(raw,slots);
+assert.deepEqual(events.map(e=>e.date),['2026-03-09','2026-03-23','2026-04-20','2026-05-04','2026-05-18']);
+assert.equal(events[2].place,'203');assert.equal(stopped.length,1);
+assert.throws(()=>api.parse52(raw.replace('SIT模拟','不支持'),slots));
+assert.throws(()=>api.parse52(raw.replace('2026-03-02','2026-03-03'),slots));
+assert.throws(()=>api.parse52(raw,slots.replace('08:45-09','08:42-09')));
+assert.equal(api.parse52(api.example52.replace('课程A','"化学,实验"'),slots).events[0].name,'化学,实验');
+assert.deepEqual(api.gaps52([{begin:'08:30',finish:'12:00'},{begin:'11:00',finish:'13:00'}],480,30),[['08:00','08:30',30],['13:00','13:30',540]]);
+console.log('Campus52 teaching weeks, exceptions, CSV and free intervals passed');

@@ -463,6 +463,11 @@ public final class CloudDesk extends LocalActivity {
     }
     @Override public void onActivityResult(int code,int result,Intent intent){
         super.onActivityResult(code,result,intent);picking=false;
+        if(code==552){
+            java.util.function.Consumer<Uri> selected=pickClip52;pickClip52=null;
+            if(result==RESULT_OK&&intent!=null&&intent.getData()!=null&&"content".equals(intent.getData().getScheme())&&selected!=null)selected.accept(intent.getData());
+            return;
+        }
         if(code==451){
             if(result!=RESULT_OK){finish();return;}
             unlocked=true;work("正在打开…",s->{if(s!=null){CloudJob.schedule(this,s.optBoolean("auto"));}});return;
@@ -797,6 +802,7 @@ public final class CloudDesk extends LocalActivity {
             }catch(Exception ex){runOnUiThread(()->{if(here50(e))message.setText("会话列表加载失败，返回后重试。");});}
         });
     }
+    private java.util.function.Consumer<Uri> pickClip52;
     private void thread50(String room,String name,long parent,long before){
         boolean topics="forum".equals(room)&&parent==0;
         page(parent>0?"讨论详情":name,"正在读取…");
@@ -811,6 +817,46 @@ public final class CloudDesk extends LocalActivity {
         final String path="/api/community/entries?room="+Uri.encode(room)+"&parent="+parent+"&before="+before;
         class ThreadView {
             boolean sending,fetching;
+            Uri selected;
+            String clip="";
+            final Button attach=btn("＋ 视频 · MP4",false,this::pick);
+            void pick(){
+                if(sending)return;
+                if(selected!=null||!clip.isEmpty()){
+                    new AlertDialog.Builder(CloudDesk.this).setMessage("取消当前视频？未发布的上传会过期。")
+                      .setPositiveButton("取消视频",(x,y)->{selected=null;clip="";attach.setText("＋ 视频 · MP4");saveDraft();})
+                      .setNegativeButton("保留",null).show();return;
+                }
+                picking=true;
+                pickClip52=u->{if(here50(e)){restored=true;selected=u;clip=Queue46.id();attach.setText("已选视频 · 点此移除");saveDraft();}};
+                try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/mp4"),552);}
+                catch(Exception ex){picking=false;pickClip52=null;message.setText("无法打开文件选择器");}
+            }
+            JSONObject api(JSONObject data)throws Exception{
+                if(!here50(e))throw new IOException();
+                return talk50(s,"/api/community/action",data);
+            }
+            void media(LinearLayout container,JSONObject item){
+                JSONObject metadata=item.optJSONObject("video");
+                if(metadata==null)return;
+                int size=metadata.optInt("size");
+                Button play=btn(String.format(Locale.ROOT,"▶  播放视频 · %.1f MiB",size/1048576.0),false,()->{});
+                play.setOnClickListener(x->{
+                    play.setEnabled(false);message.setText("正在核验视频…");
+                    social50.execute(()->{
+                        try{
+                            File file=File.createTempFile("play52",".mp4",getCacheDir());
+                            try{Clip52.fetch(file,room,item.getLong("seq"),size,this::api);}
+                            catch(Exception failure){file.delete();throw failure;}
+                            runOnUiThread(()->{
+                                play.setEnabled(true);
+                                if(!here50(e)){file.delete();return;}
+                                message.setText("已核验视频");Clip52.play(CloudDesk.this,file,input);
+                            });
+                        }catch(Exception ex){runOnUiThread(()->{if(here50(e)){play.setEnabled(true);message.setText("获取失败，请刷新会话或检查网络");}});}
+                    });
+                });container.addView(play);
+            }
             long acknowledged;
             final Runnable auto=this::refresh;
             String previous="",fingerprint="",key="";
@@ -835,6 +881,7 @@ public final class CloudDesk extends LocalActivity {
                             if(!sending)message.setText(before>0?"历史消息":items.length()==0?"还没有内容，来发第一条吧。":"最新动态 · "+items.length()+" 条");
                             JSONObject topic=r.optJSONObject("topic");
                             if(topic!=null)feed.addView(text(topic.optString("title")+"\n"+topic.optString("body"),17,INK));
+                            if(topic!=null)media(feed,topic);
                             long oldest=Long.MAX_VALUE,latest=0;
                             for(int i=0;i<items.length();i++){
                                 JSONObject row=items.optJSONObject(topics?i:items.length()-1-i);
@@ -848,7 +895,7 @@ public final class CloudDesk extends LocalActivity {
                                 lp.setMargins(mine?dp(22):0,dp(5),mine?0:dp(22),dp(5));
                                 card.addView(text((mine?"我":author)+"    "+when.substring(0,Math.min(16,when.length())),12,MUTED));
                                 if(topics)card.addView(text((row.optInt("pinned")==1?"置顶 · ":"")+row.optString("title"),18,GREEN));
-                                TextView content=text(row.optString("body"),16,INK);content.setTextIsSelectable(true);card.addView(content);
+                                TextView content=text(row.optString("body"),16,INK);content.setTextIsSelectable(true);card.addView(content);media(card,row);
                                 if(topics&&row.optInt("deleted")==0)card.addView(btn(row.optInt("replies")+" 条回复   ›",false,()->thread50(room,name,seq,0)));
                                 feed.addView(card,lp);
                             }
@@ -871,12 +918,14 @@ public final class CloudDesk extends LocalActivity {
             void saveDraft(){
                 if(sending||before!=0)return;
                 String a=title.getText().toString(),b=input.getText().toString();
-                if(!restored&&a.isEmpty()&&b.isEmpty())return;
-                String retry=(a.trim()+"\n"+b.trim()).equals(fingerprint)?key:"";
+                if(!restored&&a.isEmpty()&&b.isEmpty()&&selected==null)return;
+                String suffix=clip.isEmpty()?"":"\n"+clip;
+                String retry=(a.trim()+"\n"+b.trim()+suffix).equals(fingerprint)?key:"";
+                String file=selected==null?"":selected.toString(),ticket=clip;
                 social50.execute(()->{
                     try{
-                        if(a.isEmpty()&&b.isEmpty())drafts().remove(scope);
-                        else drafts().save(scope,new JSONObject().put("title",a).put("body",b).put("key",retry).toString());
+                        if(a.isEmpty()&&b.isEmpty()&&file.isEmpty())drafts().remove(scope);
+                        else drafts().save(scope,new JSONObject().put("title",a).put("body",b).put("key",retry).put("file",file).put("clip",ticket).toString());
                     }catch(Exception ex){runOnUiThread(()->{if(here50(e))message.setText("草稿暂未保存，请保留原文。");});}
                 });
             }
@@ -899,10 +948,13 @@ public final class CloudDesk extends LocalActivity {
                         if(raw.isEmpty())return;
                         JSONObject data=new JSONObject(raw);
                         runOnUiThread(()->{
-                            if(!here50(e)||sending||title.length()+input.length()>0)return;
+                            if(!here50(e)||sending||selected!=null||title.length()+input.length()>0)return;
                             restored=true;title.setText(data.optString("title"));input.setText(data.optString("body"));
                             key=data.optString("key");
-                            if(!key.isEmpty())fingerprint=title.getText().toString().trim()+"\n"+input.getText().toString().trim();
+                            if(data.optString("file").startsWith("content://")){
+                                selected=Uri.parse(data.optString("file"));clip=data.optString("clip");attach.setText("视频草稿 · 点此移除");
+                            }
+                            if(!key.isEmpty())fingerprint=title.getText().toString().trim()+"\n"+input.getText().toString().trim()+(clip.isEmpty()?"":"\n"+clip);
                         });
                     }catch(Exception ignored){}
                 });
@@ -912,15 +964,22 @@ public final class CloudDesk extends LocalActivity {
                 if(sending)return;
                 if(b.isEmpty()||(topics&&a.isEmpty())){message.setText("请补全内容");return;}
                 if(!input.isEnabled())return;
-                String f=a+"\n"+b;
+                String f=a+"\n"+b+(clip.isEmpty()?"":"\n"+clip);
                 if(!f.equals(fingerprint)){fingerprint=f;key=Queue46.id();}
                 sending=true;title.setEnabled(false);input.setEnabled(false);message.setText("正在发送…");
                 social50.execute(()->{
                     boolean done=false;
                     try{
-                        drafts().save(scope,new JSONObject().put("title",a).put("body",b).put("key",key).toString());
-                        talk50(s,"/api/community/action",new JSONObject().put("request_id",key).put("action","publish")
-                            .put("room",room).put("parent",parent).put("title",a).put("body",b));
+                        JSONObject post=new JSONObject().put("request_id",key).put("action","publish")
+                            .put("room",room).put("parent",parent).put("title",a).put("body",b);
+                        drafts().save(scope,new JSONObject().put("title",a).put("body",b).put("key",key)
+                            .put("file",selected==null?"":selected.toString()).put("clip",clip).toString());
+                        if(selected!=null){
+                            Clip52.upload(CloudDesk.this,selected,room,clip,this::api,
+                                progress->runOnUiThread(()->{if(here50(e))message.setText(progress);}));
+                            post.put("clip",clip);
+                        }
+                        api(post);
                         drafts().remove(scope);
                         done=true;
                     }catch(Exception ignored){}
@@ -928,8 +987,8 @@ public final class CloudDesk extends LocalActivity {
                     runOnUiThread(()->{
                         if(!here50(e))return;
                         title.setEnabled(true);input.setEnabled(true);sending=false;
-                        if(ok){restored=true;title.setText("");input.setText("");key=fingerprint="";message.setText("已发送");refresh();}
-                        else message.setText("暂未确认，原文重试会自动去重。");
+                        if(ok){selected=null;clip="";attach.setText("＋ 视频 · MP4");restored=true;title.setText("");input.setText("");key=fingerprint="";message.setText("已发送");refresh();}
+                        else message.setText(selected==null?"暂未确认，原文重试会自动去重。":"未确认发送。可重试续传，原文件不可用请重新选择。仅限 H.264 MP4，5 分钟、48 MiB 内。");
                     });
                 });
             }
@@ -937,7 +996,7 @@ public final class CloudDesk extends LocalActivity {
         ThreadView view=new ThreadView();
         if(before==0){
             if(topics)body.addView(title);
-            body.addView(input);body.addView(btn(topics?"发布话题":parent>0?"回复":"发送",true,view::send));
+            body.addView(input);body.addView(view.attach);body.addView(btn(topics?"发布话题":parent>0?"回复":"发送",true,view::send));
         }
         body.addView(feed);view.restore();view.refresh();
     }

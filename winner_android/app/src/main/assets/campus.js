@@ -118,9 +118,9 @@ function happens(e,s){
  const weeks=Math.round((date(monday(s))-date(monday(e.date)))/604800000);
  return e.rule==='每周'||weeks%2===(e.rule==='单周'?0:1)
 }
-const occurrences=(s,data=book)=>data.events.filter(e=>happens(e,s)).sort((a,b)=>a.begin.localeCompare(b.begin));
-function eventForm(old=null,only=false,seed=null){
- view(only?'仅调整本次':old?'编辑安排':'新建安排',true);
+const occurrences=(s,data=book)=>data.events.concat(data.school52||[]).filter(e=>happens(e,s)).sort((a,b)=>a.begin.localeCompare(b.begin));
+function eventForm(old=null,only=false,seed=null,future=null){
+ view(future?'从本次起调整':only?'仅调整本次':old?'编辑安排':'新建安排',true);
  const e=old||seed||{name:'',date:day,begin:'09:00',finish:'10:30',kind:'课程',rule:'单次',end:shift(day,111),place:''};
  const name=field('名称',e.name,'text',56),place=field('地点或备注',e.place);
  const kind=select('类型',['课程','考试','会议','个人'],e.kind),start=field('日期',only?day:e.date,'date');
@@ -133,18 +133,160 @@ function eventForm(old=null,only=false,seed=null){
  main.append(box,btn('保存安排',()=>{
   const r=only?'单次':val(rule),d=val(start),last=r==='单次'?d:val(end);
   if(!val(name)||!valid(d)||!valid(last)||last<d||!val(from)||!val(to)||val(from)>=val(to)||(r==='双周'&&last<shift(d,7)))return flash('请核对名称、时间和重复范围');
+  if(future&&d<day)return flash('起始日期不能早于分界日期');
   const item={id:old&&!only?old.id:key(),name:val(name),kind:val(kind),date:d,end:last,begin:val(from),finish:val(to),place:val(place),rule:r,skip:old&&!only?old.skip:[]};
   commit(b=>{
+    if(future){
+     const prev=b.events.find(x=>x.id===future.id);
+     item.skip=prev.skip.filter(x=>x>=d&&x<=last);
+     prev.skip=prev.skip.filter(x=>x<day);
+     prev.end=shift(day,-1);
+    }
     if(only)b.events.find(x=>x.id===old.id).skip.push(day);
     b.events=b.events.filter(x=>x.id!==item.id);b.events.push(item)
   },()=>{day=r==='双周'?shift(d,7):d;render()})
  },'primary'),btn('取消',render))
 }
+// Local teaching calendar. Never project institutional records to legacy peer packets.
+function csv52(raw){
+ if(raw.length>500000)throw Error('文件太大，请按学期导入');
+ let rows=[],r=[],cell='',quote=false;
+ raw=raw.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')+'\n';
+ for(let i=0;i<raw.length;i++){
+  const ch=raw[i];
+  if(ch==='"'){if(quote&&raw[i+1]==='"'){cell+='"';i++}else quote=!quote}
+  else if(!quote&&[',','\t','\n'].includes(ch)){
+   r.push(cell.trim());cell='';
+   if(ch==='\n'){if(r.some(Boolean))rows.push(r);r=[]}
+  }else cell+=ch
+ }
+ if(quote||rows.length<2||rows.length>501)throw Error('请核对引号、表头和行数（最多 500 行）');
+ return rows
+}
+const fields52='样例学校,学期,时区,首周周一,作息表,稳定课次号,名称,班组,星期序号,起始节,结束节,开始周,结束周,周规则,例外类型,例外周,覆盖日期,地点';
+const example52=fields52+'\nSIT模拟,演示学期,Asia/Shanghai,2026-03-02,示例作息01,A01,课程A,B,1,3,4,2,12,双周,基础,,,101';
+function parse52(raw,bells){
+ const [head,...rows]=csv52(raw),map=new Map(),changes=[],bases=new Set(),exceptions=new Set();
+ if(head.join(',')!==fields52)throw Error('表头不同，请按示例的 18 列整理为 CSV 或从表格粘贴');
+ const slots=bells.split(/[，,\n]/).map(x=>x.trim().split('-'));
+ if(slots.some(([a,b,...rest],i)=>rest.length||![a,b].every(x=>/^([01]\d|2[0-3]):[0-5]\d$/.test(x))||a>=b||i&&slots[i-1][1]>a))throw Error('请核对节次起止时间及顺序');
+ const same=JSON.stringify(rows[0].slice(0,5));
+ for(const [idx,row] of rows.entries()){
+  const [school,term,zone,start,bell,code,name,group,weekday,first,last,from,to,rule,action,w,move,place]=row;
+  const fail=()=>{throw Error('第 '+(idx+2)+' 行需核对学校、周次、节次或稳定课次号')};
+  if(row.length!==18||JSON.stringify(row.slice(0,5))!==same||!['SIT模拟','上海应用技术大学','上应大','SIT'].includes(school)||zone!=='Asia/Shanghai'||!term||!valid(start)||monday(start)!==start||!code||code.length>48||!name||name.length>56||place.length>100||
+    ![weekday,first,last,from,to].every(x=>/^[1-9]\d?$/.test(x))||+weekday>7||+first>+last||+last>slots.length||+from>+to||+to>32||!['每周','单周','双周'].includes(rule))fail();
+  const root=JSON.stringify([school,term,code]);
+  if(action!=='基础'){
+   if(!['改期','换教室','停课'].includes(action)||!/^\d+$/.test(w)||action==='改期'&&(!valid(move)||move<start||move>=shift(start,224))||action==='换教室'&&!place)fail();
+   changes.push({k:root+'/'+Number(w),action,move,place,fail,name,begin:slots[first-1][0],finish:slots[last-1][1]});continue
+  }
+  if(bases.has(root)||w||move)fail();bases.add(root);
+  const before=map.size;
+  for(let n=+from;n<=+to;n++){
+   if(rule!=='每周'&&n%2!==(rule==='单周'?1:0))continue;
+   const d=shift(start,7*(n-1)+Number(weekday)-1),k=root+'/'+n;
+   map.set(k,{source52:k,name,place,date:d,end:d,skip:[],rule:'单次',kind:'课程',begin:slots[first-1][0],finish:slots[last-1][1]})
+  }
+  if(map.size===before||map.size>1200)fail()
+ }
+ for(const x of changes){
+  const e=map.get(x.k);
+  if(!e||x.name!==e.name||exceptions.has(x.k))x.fail();
+  exceptions.add(x.k);
+  if(x.action==='停课')map.delete(x.k);
+  else{if(x.action==='改期'){e.date=e.end=x.move;e.begin=x.begin;e.finish=x.finish}if(x.place)e.place=x.place}
+ }
+ return {term:rows[0][1],prefix:JSON.stringify(rows[0].slice(0,2)),events:[...map.values()],stopped:changes.filter(x=>x.action==='停课').map(x=>x.k)}
+}
+function import52(){
+ view('上应大 · 本人课表',true);
+ const source=field('粘贴 CSV 或表格','', 'area',500000),time=field('各节时间 · 按本人实际作息核对','08:00-08:45,08:45-09:30,10:00-10:45,10:45-11:30','area',600);
+ const result=el('section'),reset=()=>result.replaceChildren();
+ source.controlEl.oninput=time.controlEl.oninput=reset;
+ window.onTable52=(v,err)=>{if(!source.isConnected)return;reset();if(err)return flash(err);source.controlEl.value=v};
+ function preview(){
+  reset();
+  try{
+   const parsed=parse52(val(source),val(time)),old=book.school52||[],next=copy(old),log=[];
+   for(const e of parsed.events){
+    const i=next.findIndex(x=>x.source52===e.source52),prev=next[i];e.id=prev?.id||key();
+    if(!prev)next.push(e);else next[i]=e;
+    if(!prev||JSON.stringify(prev)!==JSON.stringify(e))log.push((prev?'变更 '+prev.date+' '+prev.begin+' '+prev.place+' → ':'新增 ')+e.date+' '+e.begin+' '+e.name+' '+e.place)
+   }
+   for(const k of parsed.stopped){
+    const i=next.findIndex(x=>x.source52===k);
+    if(i!==-1){log.push('停课 '+next[i].date+' '+next[i].name);next.splice(i,1)}
+   }
+   if(next.length>2400)throw Error('本机课程过多，请先整理旧学期');
+   const missing=old.filter(x=>JSON.stringify(JSON.parse(x.source52.split(/\/(?=\d+$)/)[0]).slice(0,2))===parsed.prefix&&!parsed.events.some(y=>y.source52===x.source52)&&!parsed.stopped.includes(x.source52));
+   const panel=card(title(parsed.term+' · '+log.length+' 项变化'),info('保留 '+missing.length+' 项未列出的旧安排。仅明确标为停课的记录会移除。'));
+   for(const line of log)panel.append(p(line));
+   result.append(panel);
+   if(log.length)result.prepend(btn('确认作息并应用变化',()=>commit(b=>{b.previous52=old;b.school52=next;b.bells52=val(time)},()=>{day=parsed.events.map(x=>x.date).sort()[0]||day;calendar();flash('课表已更新 · 可撤销上次导入')}),'primary'))
+  }catch(err){result.append(p(err.message))}
+ }
+ time.controlEl.value=book.bells52||time.controlEl.value;
+ main.append(info('邀请试用 · 在校方门户自行登录，按示例整理本人文件。此处不收集账号或密码，不自动连接学校。仅本机课表，完整备份可能包含课程。'),
+ row(btn('选择 UTF-8 CSV',()=>Campus.table52()),btn('填入示例',()=>{source.controlEl.value=example52;reset()},'soft')),source,time,
+ btn('预览变化',preview,'primary'),result,btn('返回日程',calendar,'soft'));
+ if(book.previous52)main.append(btn('撤销上次导入',()=>confirmAction('只还原上次导入前的学校课程，保留个人日程。',()=>commit(b=>{b.school52=b.previous52;delete b.previous52},calendar)),'danger'))
+}
+function gaps52(entries,start,minutes){
+ const mins=s=>Number(s.slice(0,2))*60+Number(s.slice(3));
+ let cursor=start;const list=[];
+ for(const e of [...entries,{begin:'22:00',finish:'22:00'}]){
+  const end=Math.min(1320,mins(e.begin));
+  if(end-cursor>=minutes)list.push([hm(cursor),hm(cursor+minutes),end-cursor]);
+  cursor=Math.max(cursor,mins(e.finish))
+ }
+ return list
+}
+function quick52(seed=''){
+ view('安排我的时间',true);
+ const input=field('例如 明天 14:00 修改讲稿 25分钟',seed,'text',100),duration=field('预计分钟','25','number'),when=field('安排到',day,'date'),list=el('section');
+ function suggest(){
+  list.replaceChildren();
+  const text=val(input),d=text.startsWith('明天')?shift(today(),1):text.startsWith('今天')?today():val(when);
+  const title=text.replace(/^(今天|明天)/,'').replace(/\b\d{1,2}[:：]\d{2}/,'').replace(/\d+\s*分钟/,'').trim();
+  const length=Number(text.match(/(\d+)\s*分钟/)?.[1]||val(duration)),at=text.match(/(\d{1,2})[:：](\d{2})/);
+  if(!title||title.length>56||!valid(d)||!Number.isInteger(length)||length<1||length>720||at&&(+at[1]>23||+at[2]>59))return flash('核对日期、时间、标题与时长');
+  const now=new Date(),start=d===today()?Math.max(480,Math.ceil((now.getHours()*60+now.getMinutes()+1)/5)*5):480;
+  const times=gaps52(occurrences(d),start,length).slice(0,2);
+  if(at){
+   const m=Number(at[1])*60+Number(at[2]);
+   if(m+length>=1440)return flash('跨日请分段填写');
+   const from=hm(m),to=hm(m+length);
+   if(occurrences(d).some(e=>e.begin<to&&e.finish>from))list.append(p('指定时段有冲突，下面是其他空档'));
+   else times.splice(0,times.length,[from,to,0])
+  }
+  list.append(info(d+' · '+title));
+  for(const [begin,finish] of times)list.append(btn(begin+' – '+finish+'　核对并安排',()=>eventForm(null,false,{name:title,date:d,begin,finish,kind:'个人',rule:'单次',place:''}),'primary'));
+  if(!times.length)list.append(p('没有足够的连续空档，可更改时长或先收下。'))
+ }
+ for(const x of [input,duration,when])x.controlEl.oninput=()=>list.replaceChildren();
+ main.append(input,row(when,duration),btn('找空档',suggest,'primary'),list,btn('仅收进个人计划',()=>{if(val(input))flash(Campus.addPlan(key(),val(input),'','收集箱'))},'soft'),btn('返回',calendar))
+}
+function month52(){
+ view(day.slice(0,7)+' · 月历',true);
+ const first=day.slice(0,8)+'01',grid=el('div','','month52');
+ function move(s){day=s;month52()}
+ main.append(row(btn('上月',()=>move(shift(first,-1))),btn('今天',()=>{day=today();calendar()}),btn('下月',()=>move(shift(first,32).slice(0,8)+'01'))),grid);
+ for(const n of '一二三四五六日')grid.append(info(n));
+ for(let i=0;i<42;i++){
+  const d=shift(monday(first),i),n=occurrences(d).length;
+  grid.append(btn(d.slice(-2)+(n?'·'+n:''),()=>{day=d;calendar()},d===day?'primary':d.slice(0,7)===first.slice(0,7)?'':'soft'))
+ }
+ main.append(info('日期旁的数字为当日安排数量'),btn('返回',calendar))
+}
 function calendar(){
- view('个人课表');
+ view('我的日程');
  const entries=occurrences(day),week=monday(day);
  const total=Array.from({length:7},(_,i)=>occurrences(shift(week,i)).length).reduce((a,b)=>a+b,0);
- main.append(add(el('section','','hero'),info(day+'  '+dayName(day)),el('h1',entries.length+' 项安排'),p('本周共 '+total+' 项 · 仅保存在这台手机'),btn('＋ 新建安排',()=>eventForm())),days(day,s=>{day=s;render()}));
+ main.append(add(el('section','','hero'),info(day+'  '+dayName(day)),el('h1',entries.length+' 项安排'),p('本周共 '+total+' 项 · 本机日程'),btn('＋ 新建安排',()=>eventForm())),days(day,s=>{day=s;render()}));
+ main.append(row(btn('找空档',()=>quick52(),'primary'),btn('月历',month52),btn('导入课表',import52)));
+ const now52=new Date().toTimeString().slice(0,5),next52=entries.find(e=>day!==today()||e.finish>now52);
+ if(next52)main.querySelector('.hero').prepend(info((day===today()&&next52.begin<=now52?'进行中':'日程速览')+'　'+next52.begin+'　'+next52.name));
  const jump=field('跳至日期',day,'date');jump.controlEl.onchange=()=>{if(valid(val(jump))){day=val(jump);render()}};
  const chooser=el('details');chooser.append(el('summary','选择日期与管理全部安排'),jump);
  for(const e of book.events)chooser.append(row(btn(e.name+' · '+e.date+' · '+e.rule,()=>eventForm(e)),btn('删除整组',()=>remove(e,false),'danger')));
@@ -155,9 +297,13 @@ function calendar(){
    const c=card(info(e.begin+' – '+e.finish+'  ·  '+e.kind+'  ·  '+e.rule),title(e.name),p(e.place));
    c.className='event'+(e.kind==='考试'?' exam':'');
    if(conflict)c.append(el('p','与其他安排重叠','danger'));
+   if(e.source52){c.append(info('上应大 · 本机导入'),btn('加入个人计划',()=>flash(Campus.addPlan(e.id+':'+day,e.name+' '+e.begin,day,e.kind))));main.append(c);continue}
    const actions=row(btn(e.rule==='单次'?'编辑':'仅改本次',()=>eventForm(e,e.rule!=='单次'),'soft'),
      btn(e.rule==='单次'?'删除':'跳过本次',()=>remove(e,e.rule!=='单次'),'danger'));
-   if(e.rule!=='单次')actions.append(btn('编辑整组',()=>eventForm(e)));
+   if(e.rule!=='单次'){
+    if(day>e.date)actions.append(btn('从本次起',()=>eventForm(null,false,{...e,date:day,rule:e.rule==='双周'?'单周':e.rule},e),'soft'));
+    actions.append(btn('编辑整组',()=>eventForm(e)))
+   }
    c.append(actions,btn('课程资料',()=>materials(e),'soft'),btn('加入个人计划',()=>flash(Campus.addPlan(e.id+':'+day,e.name+' '+e.begin,day,e.kind))));
    main.append(c)
  }

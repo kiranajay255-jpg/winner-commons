@@ -181,6 +181,8 @@ public final class CampusActivity extends LocalActivity {
             for(int i=0;i<3;i++)getSystemService(android.app.job.JobScheduler.class).cancel(WorkspaceJob.ID+i);
         }
 
+        @JavascriptInterface public void table52(){pick52(352,"*/*");}
+        @JavascriptInterface public void pdf52(){pick52(353,"application/pdf");}
         @JavascriptInterface public void choose(){
             runOnUiThread(()->{
                 android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
@@ -377,9 +379,24 @@ public final class CampusActivity extends LocalActivity {
     void reply(String name,String a,String b){
         runOnUiThread(()->{if(web!=null)web.evaluateJavascript("window."+name+" && window."+name+"("+JSONObject.quote(a)+","+JSONObject.quote(b)+")",null);});
     }
+    private void pick52(int request,String type){
+        runOnUiThread(()->{try{startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType(type),request);}
+            catch(Exception ex){android.widget.Toast.makeText(this,"无法打开系统文件选择器",1).show();}});
+    }
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){
         super.onActivityResult(request,result,data);
         if(request>=311&&request<=316){if(assistant!=null)assistant.result(request,result,data);return;}
+        if((request==352||request==353)&&result==RESULT_OK&&data!=null&&data.getData()!=null){
+            android.net.Uri source=data.getData();
+            if(!"content".equals(source.getScheme()))return;
+            if(request==353){Pdf52.open(this,source);return;}
+            new Thread(()->{
+                try(java.io.InputStream in=getContentResolver().openInputStream(source)){
+                    reply("onTable52",java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(PublicLibrary.read(in,500000))).toString(),"");
+                }catch(Exception ex){reply("onTable52","","请选择不超过 500 KB 的 UTF-8 CSV");}
+            }).start();return;
+        }
         if(request!=301||result!=RESULT_OK||data==null||data.getData()==null)return;
         android.net.Uri uri=data.getData();
         if(!"content".equals(uri.getScheme()))return;

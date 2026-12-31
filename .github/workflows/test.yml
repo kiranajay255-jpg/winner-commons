@@ -35,6 +35,8 @@ jobs:
       - run: python -m pytest -q winner_android/relay/test_relay.py winner_android/relay/test_mobile45.py winner_android/relay/test_collab46.py winner_android/relay/test_push48.py winner_android/tests/test_collab44.py
       - run: javac -encoding UTF-8 -d . winner_android/app/src/main/java/cn/winnerclub/assistant/pilot/Sync51.java winner_android/tests/Sync51Test.java
       - run: java -cp . cn.winnerclub.assistant.pilot.Sync51Test
+      - run: node winner_android/tests/test_campus52.cjs
+      - run: node --check winner_agent_mvp/v2.0/community.js
       - run: node winner_android/tests/test_reconnect51.cjs
       - run: node --check winner_agent_mvp/v2.0/connect48.js
       - run: node --check winner_agent_mvp/v2.0/notify48.js

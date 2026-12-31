@@ -24,6 +24,54 @@ class CommunityTests(unittest.TestCase):
         self.outsider=SimpleNamespace(username='outsider',role='成员')
         self.chief=SimpleNamespace(username='chief',role='社长')
 
+    def test_video_chunk_access_and_replay(self):
+        import base64
+        from hashlib import sha256
+        # Minimal synthetic box structure for envelope validation; not a playable clip.
+        def box(tag, data):
+            return (len(data)+8).to_bytes(4,'big')+tag+data
+        def num(n):
+            return n.to_bytes(4,'big')
+        tree = box(b'stsd',num(0)+num(1)+box(b'avc1',b''))
+        for kind in (b'stbl',b'minf',b'mdia',b'trak'):
+            tree = box(kind,tree)
+        raw = box(b'ftyp',b'isom')+box(b'moov',box(b'mvhd',bytes(12)+num(100)+num(500))+tree)+box(b'mdat',bytes(524300))
+        digest = lambda x:sha256(x).hexdigest()
+        room = self.write(action='create_room',kind='group',name='demo',members=['bob'])['room']
+        clip = uuid.uuid4().hex
+        start = dict(action='video_begin',room=room,clip=clip,sha=digest(raw),size=len(raw))
+        self.assertEqual(self.write(**start)['have'],[])
+        with self.assertRaises(CommunityError):
+            self.write(**dict(start,size=48*1024*1024+1))
+        with self.assertRaises(CommunityError):
+            self.publish(room,clip=clip)
+        for n,part in enumerate([raw[:524288],raw[524288:]]):
+            packet = dict(action='video_part',room=room,clip=clip,index=n,data=base64.b64encode(part).decode(),digest=digest(part))
+            with self.assertRaises(CommunityError):
+                self.write(**dict(packet,digest='bad'))
+            self.write(**packet)
+            self.write(**packet)
+            self.assertEqual(len(self.write(**start)['have']),n+1)
+        with self.assertRaises(CommunityError):
+            self.write(self.bob,**start)
+        post=dict(action='publish',room=room,body='demo',clip=clip,request_id=uuid.uuid4().hex)
+        seq=self.center.dispatch(post,self.alice)['seq']
+        self.assertEqual(self.center.dispatch(post,self.alice)['seq'],seq)
+        self.assertEqual(self.read(self.bob,room=room)['items'][0]['video']['duration'],5000)
+        fetch=dict(action='video_get',room=room,seq=seq,index=0)
+        self.assertEqual(base64.b64decode(self.write(self.bob,**fetch)['data']),raw[:524288])
+        with self.assertRaises(CommunityError):
+            self.write(self.outsider,**fetch)
+        with self.assertRaises(CommunityError):
+            self.write(self.bob,**dict(fetch,room='forum'))
+        self.write(action='delete',room=room,seq=seq,version=1)
+        with self.assertRaises(CommunityError):
+            self.write(self.bob,**fetch)
+        with self.assertRaises(CommunityError):
+            self.center.duration52(raw[:200])
+        with self.assertRaises(CommunityError):
+            self.center.duration52(raw.replace(b'avc1',b'bad!'))
+
     def test_one_topic_read_does_not_hide_other_replies(self):
         def unread():
             return next(row["unread"] for row in self.center.snapshot(self.bob)["rooms"] if row["id"]=="forum")
