@@ -59,6 +59,7 @@ function related55(id){
 }
 function panel55(x,existing=[]){
  view(existing.length?'弹性重排':'拆成时间块',true);main.classList.add('planning55');
+ if(x.study56)main.append(el('span','','studyPlan56'));
  const first=field('从哪天开始',x.due&&x.due>=today()?x.due:today(),'date');
  const cap=select('单块上限',['25','45','60','90'],'45'),space=select('缓冲分钟',['0','5','10','15'],'5');
  const mode=select('优先顺序',['精力高峰','尽早做完'],'精力高峰');
@@ -67,7 +68,7 @@ function panel55(x,existing=[]){
  const results=el('section'),skip=existing.map(e=>e.id);
  main.append(card(title(x.name),p(total+' 分钟 · '+(existing.length?'只移动选中任务尚未开始且没有航班成果的时间块，保留各块时长。':'均分任务，余数按顺序分给前几块。')),
    first,row(mode,space),existing.length?days:row(cap,days),
-   info('每天 06:00–23:00，优先当天。缓冲也适用于课程前后。'+(x.at?'首块优先靠近 '+x.at+'。':'')+'确认后进入可同步日程。')),results,btn('返回收集箱',inbox54));
+   info('每天 06:00–23:00，优先当天。缓冲也适用于课程前后。'+(x.at?'首块优先靠近 '+x.at+'。':'')+'确认后进入可同步日程。')),results,btn(x.study56?'返回学习中心':'返回收集箱',x.study56?study:inbox54));
  function preview(){
   results.replaceChildren();
   const start=val(first),rest=Number(val(space));
@@ -99,7 +100,17 @@ function panel55(x,existing=[]){
    if(!safe55(next,skip)||!existing.length&&book.events.some(e=>group.includes(e.id)))return flash('安排有冲突，请返回核对');
    commit(b=>{
     b.events=b.events.filter(e=>!skip.includes(e.id)).concat(next);
-    if(group.length)(b.groups55??={})[x.id]=group
+    if(group.length)(b.groups55??={})[x.id]=group;
+    if(x.study56){
+     (b.study56??={})[today()]=group;
+     const deck=b.decks56??={};
+     for(const id of Object.keys(deck))if(!b.events.some(e=>e.id===id))delete deck[id];
+     let pos=0;
+     for(let i=0;i<group.length;i++){
+      const end=Math.max(pos+1,Math.round(x.study56.length*(i+1)/group.length));
+      deck[group[i]]=x.study56.slice(pos,end);pos=end
+     }
+    }
    },()=>{day=next[0].date;tab=0;board55()})
   },'primary'))
  }
@@ -216,6 +227,7 @@ function board55(){
   const time=length55(e);
   const c=card(info(e.begin+' – '+e.finish+'　'+e.place),title(e.name),p(stat55(time,actual?(actual[e.id]||0):null)));
   c.append(row(btn('移动',()=>move55(e,e.begin),'soft'),btn('专注航班',()=>Campus.flight55(e.id,e.name,Math.min(120,time)),'primary')));
+  if(book.decks56?.[e.id]?.length)c.append(btn('本块复习卡 · '+book.decks56[e.id].length+' 张',()=>openBatch56(book.decks56[e.id]),'soft'));
   if(time>120)c.append(info('单次航班最多 120 分钟，可分次保存。'));
   main.append(c)
  }

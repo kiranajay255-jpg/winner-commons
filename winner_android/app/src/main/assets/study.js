@@ -11,14 +11,15 @@ function queue(s=today()){
  return book.cards.filter(x=>x.due<=s).sort((a,b)=>
   a.due.localeCompare(b.due)||(b.misses||0)-(a.misses||0)||a.days-b.days)
 }
-function rate(id,g){
+function rate(id,g,update=null,after=null){
  const s=today(),c=book.cards.find(x=>x.id===id);
  if(!c||c.due>s||![0,1,2,3].includes(g))return;
  commit(b=>{
   const x=b.cards.find(x=>x.id===id);
   x.days=interval(x,g);x.due=shift(s,x.days);x.misses+=Number(g===0);x.reps++;
-  b.practice[s]=(b.practice[s]||0)+1
+  b.practice[s]=(b.practice[s]||0)+1;if(update)update(b)
  },()=>{
+  if(after){after();return}
   const next=queue()[0];
   if(next&&book.practice[s]<book.daily)recall(next);
   else study();
@@ -43,7 +44,7 @@ function cardForm(old,course='',note=null){
    if(!old)b.cards.push(x)
   },study)
  },'primary'),btn('取消',study)));
- if(old)main.append(btn('删除卡片',()=>confirmAction('删除卡片？历史学习次数仍保留。',()=>commit(b=>b.cards=b.cards.filter(x=>x.id!==old.id),study)),'danger'))
+ if(old)main.append(btn('删除卡片',()=>confirmAction('删除卡片？历史学习次数仍保留。',()=>commit(b=>{b.cards=b.cards.filter(x=>x.id!==old.id);if(b.refs56)delete b.refs56[old.id];if(b.pdf56)delete b.pdf56[old.id]},study)),'danger'))
 }
 function recall(c){
  view('主动回忆');
@@ -55,7 +56,7 @@ function recall(c){
   box.append(el('hr'),el('pre',c.a),info('根据回忆情况选择下次间隔'),actions)
  },'primary');
   swipeAction(box,()=>{if(flip.isConnected)flip.click()});
- box.append(flip,info('也可横滑揭晓答案'));main.append(box,row(btn('编辑',()=>cardForm(c)),btn('返回学习中心',study)))
+ box.append(flip,info('也可横滑揭晓答案'),btn('合书作答 · 小 Win 追问',()=>practice56(c),'soft'),link56(c));main.append(box,row(btn('编辑',()=>cardForm(c)),btn('返回学习中心',study)))
 }
 function study(){
  tab=4;view('学习中心');
@@ -65,6 +66,7 @@ function study(){
  p(due.length?'共 '+due.length+' 张到期 · 优先逾期和易错卡':'新增卡片会立即进入复习队列'));
  if(due.length)hero.append(btn(target?'开始复习':'继续加练',()=>recall(due[0])));
  main.append(hero,row(btn('＋ 记忆卡',()=>cardForm(),'primary'),btn('全部卡片',catalog)));
+ main.append(sessions56());
  main.append(btn('小 Win · 个人工作空间',()=>workspace(),'launch'),toolsPanel());
  const plan=el('details');plan.append(el('summary','未来七天 · 调整每日目标'));
  const cap=field('每天复习张数',String(book.daily),'number');cap.controlEl.min=1;cap.controlEl.max=200;
@@ -97,7 +99,7 @@ function catalog(){
  function draw(){
   list.replaceChildren();
   for(const c of book.cards)if((c.q+' '+c.a).toLowerCase().includes(val(f).toLowerCase()))
-   list.append(card(info('下次 '+c.due+' · 复习 '+c.reps+' 次'),title(c.q),row(btn('编辑',()=>cardForm(c)),btn('查看关联',()=>graph(c.id)))));
+   list.append(card(info('下次 '+c.due+' · 复习 '+c.reps+' 次'),title(c.q),row(btn('合书回忆',()=>practice56(c),'soft'),link56(c)),row(btn('编辑',()=>cardForm(c)),btn('查看关联',()=>graph(c.id)))));
   if(!list.childElementCount)list.append(p('没有匹配的卡片'))
  }
  f.controlEl.oninput=draw;main.append(f,list,btn('返回学习中心',study));draw()

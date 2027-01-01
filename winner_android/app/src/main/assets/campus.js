@@ -93,7 +93,7 @@ function confirmAction(msg,run){
  const c=card(p(msg),row(btn('保留',()=>c.remove()),btn('确认',()=>{c.remove();run()},'danger')));
  main.prepend(c);window.scrollTo(0,0)
 }
-window.goBack=()=>main.classList.contains('planning55')?inbox54():main.querySelector('.strip55')?calendar():main.querySelector('.capture54')?Campus.exit():jump.open?jump.close():editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
+window.goBack=()=>main.classList.contains('planning55')?(main.querySelector('.studyPlan56')?study():inbox54()):main.querySelector('.strip55')?calendar():main.querySelector('.capture54')?Campus.exit():jump.open?jump.close():editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
 $('#back').onclick=window.goBack;
 function commit(change,after=render,sync=false){
  const next=copy(book);change(next);if(!sync){track(next,book);trackCards(next,book)}

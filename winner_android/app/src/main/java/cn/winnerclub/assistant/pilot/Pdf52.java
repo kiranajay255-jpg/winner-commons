@@ -14,6 +14,12 @@ import java.util.concurrent.*;
 /** Read only the document picked by the user. Keep annotations, not the original. */
 final class Pdf52 {
     static void open(Activity owner,Uri source){new Pdf52(owner).show(source);}
+    static void openLinked(Activity owner,Uri source,String digest,int page){
+        Pdf52 reader=new Pdf52(owner);
+        reader.expected=digest;reader.requested=page;reader.show(source);
+    }
+    private String expected;
+    private int requested;
     final Activity owner;
     final Dialog dialog;
     final TextView status;
@@ -47,6 +53,11 @@ final class Pdf52 {
         button(bar,"下一页",()->page(index+1));button(bar,"关闭",dialog::dismiss);
         button(tools,"跳页",()->input(true));button(tools,"书签与笔记",()->input(false));
         button(tools,"书签列表",this::marks);
+        if(owner instanceof CampusActivity)button(tools,"本页卡片",()->{
+            if(!ready||image.getDrawable()==null)return;
+            ((CampusActivity)owner).reply("onPdfPage56",id+":"+index,data.optString("m"+index));
+            dialog.dismiss();
+        });
         dialog.setContentView(root);
         dialog.setOnDismissListener(d->{revision++;ready=false;image.setImageDrawable(null);
             worker.execute(()->{if(pdf!=null)pdf.close();});worker.shutdown();});
@@ -63,11 +74,14 @@ final class Pdf52 {
                         hash.update(buf,0,n);out.write(buf,0,n);}
                 }
                 id=Queue46.hex(hash.digest());
+                if(expected!=null&&!expected.equals(id)){
+                    owner.runOnUiThread(()->status.setText("与制卡时的 PDF 不一致。请关闭后选择同一原件。"));return;
+                }
                 String raw=store.load(id);data=raw.isEmpty()?new JSONObject():new JSONObject(raw);
                 ParcelFileDescriptor fd=ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY);
                 try{pdf=new PdfRenderer(fd);}catch(Exception x){fd.close();throw x;}
                 count=pdf.getPageCount();if(count<1)throw new IOException();
-                owner.runOnUiThread(()->{if(dialog.isShowing()){ready=true;page(Math.max(0,Math.min(count-1,data.optInt("page"))));}});
+                owner.runOnUiThread(()->{if(dialog.isShowing()){ready=true;page(Math.max(0,Math.min(count-1,expected==null?data.optInt("page"):requested)));}});
             }catch(Exception ex){owner.runOnUiThread(()->status.setText("无法读取，请选择未加密且不超过 64 MiB 的 PDF。"));}
             finally{if(f!=null)f.delete();}
         });

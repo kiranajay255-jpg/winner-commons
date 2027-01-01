@@ -24,7 +24,7 @@ function shelf(course=''){
   for(const d of [...book.docs].reverse()){
    if(course&&course!==d.course||!(d.name+' '+d.text).toLowerCase().includes(val(f).toLowerCase()))continue;
    const name=book.events.find(e=>e.id===d.course)?.name||'未关联';
-   list.append(card(info(name+' · '+d.text.length+' 字'),title(d.name),p(d.text.slice(0,74)),row(
+   list.append(card(info(name+' · '+d.text.length+' 字'),title(d.name),info('阅读位置 '+((d.page||0)+1)+' / '+Math.ceil(d.text.length/1200)+' 屏'+(book.finished56?.[d.id]?' · 已读完':'')),p(d.text.slice(0,74)),row(
     btn('阅读',()=>reader(d),'primary'),btn('小 Win 出题',()=>generate(d)),btn('管理',()=>documentForm(d)))))
   }
   if(!list.childElementCount)list.append(card(title('暂无匹配资料'),p('导入讲义或粘贴提纲，再选择课程。')))
@@ -52,12 +52,13 @@ function documentForm(d,course='',name='',text=''){
    else b.docs.push({id:key(),name:val(t),course:val(c),text:val(body),page:0})
   },()=>shelf(val(c)))
  },'primary'),btn('取消',()=>shelf(course))));
- if(d)main.append(btn('删除本机资料',()=>confirmAction('删除正文，已生成的卡片与考试记录仍保留。',()=>commit(b=>{
+ if(d)main.append(btn('删除本机资料',()=>confirmAction('删除正文、相关摘录与批注，已生成的卡片与考试记录仍保留。',()=>commit(b=>{
   b.docs=b.docs.filter(x=>x.id!==d.id);if(b.read52)delete b.read52[d.id];
-  for(const x of b.cards)if(x.doc===d.id)delete x.doc
+  if(b.finished56)delete b.finished56[d.id];
+  for(const x of b.cards)if(x.doc===d.id){delete x.doc;if(b.refs56)delete b.refs56[x.id]}
  },()=>shelf())),'danger'))
 }
-function reader(d,page=d.page||0){
+function reader(d,page=d.page||0,target=null){
  view('阅读');
  const marks=book.read52?.[d.id]||{},panel=card(el('pre',d.text.slice(page*1200,(page+1)*1200),'read52'));
  const style=()=>{panel.className=''+(book.paper52||'');panel.firstChild.className='read52'+(book.large52?' large52':'')};
@@ -78,7 +79,8 @@ function reader(d,page=d.page||0){
   let i=d.text.indexOf(q,(page+1)*size);if(i<0)i=d.text.indexOf(q);
   if(i<0)return flash('未找到');move(Math.floor(i/size));flash('已定位到第 '+(Math.floor(i/size)+1)+' 屏')
  })),row(prev,info((page+1)+' / '+pages),next),panel,
- row(btn('本页出题',()=>generate(d,page),'primary'),btn('知识图谱',()=>graph(d.id)),btn('返回书架',()=>shelf())))
+ row(btn('本页出题',()=>generate(d,page),'primary'),btn('知识图谱',()=>graph(d.id)),btn('返回书架',()=>shelf())));
+ readTools56(d,page,panel,target)
 }
 function prompts(text){
  const out=[],seen=new Set();
@@ -102,19 +104,21 @@ function generate(d,page=null){
  main.append(title(d.name),p('按定义句和关键词在本机生成，最多 10 题。请对照原句修改。清空问题可跳过。'));
  for(const item of list){
   const q=field('题目',item.q,'area',300),a=field('参考答案',item.a,'area',1600);
-  fields.push({q,a});main.append(card(info('原句 · '+item.line),q,a))
+  fields.push({q,a,line:item.line});main.append(card(info('原句 · '+item.line),q,a))
  }
  if(!list.length)main.append(p('没有可用短句，可在正文中使用「概念：解释」格式。'));
  function save(test){
-  const add=[],used=new Set(book.cards.map(c=>c.q.trim()));
-  for(const {q,a} of fields){
+  const add=[],refs={},used=new Set(book.cards.map(c=>c.q.trim()));
+  for(const {q,a,line} of fields){
    if(!val(q))continue;
    if(!val(a))return flash('请补全答案');
    if(used.has(val(q)))continue;
-   used.add(val(q));add.push({id:key(),q:val(q),a:val(a),doc:d.id,course:d.course,note:'',days:0,due:today(),reps:0,misses:0})
+   const id=key(),start=d.text.indexOf(line,page===null?0:page*1200);
+   if(start>=0)refs[id]={id,doc:d.id,start,quote:line,memo:''};
+   used.add(val(q));add.push({id,q:val(q),a:val(a),doc:d.id,course:d.course,note:'',days:0,due:today(),reps:0,misses:0})
   }
   if(!add.length)return flash('没有新题目，同题已跳过');
-  commit(b=>b.cards.push(...add),()=>test?exam(add):study())
+  commit(b=>{b.cards.push(...add);Object.assign(b.refs56??={},refs)},()=>test?exam(add):study())
  }
  if(list.length)main.append(row(btn('存为记忆卡',()=>save(false),'soft'),btn('入库并测验',()=>save(true),'primary')));
  main.append(btn('返回书架',()=>shelf()))
@@ -176,10 +180,10 @@ function mistakes(){
  view('错题本');
  const rows=Object.values(book.errors),live=book.cards.filter(c=>book.errors[c.id]);
  main.append(p('重新答对后自动移出。卡片修改后保留原错题快照，重练采用当前题目。'));
- if(live.length)main.append(btn('重练错题',()=>exam(shuffle(live).slice(0,20)),'primary'));
+ if(live.length)main.append(errors56(),btn('重练错题',()=>exam(shuffle(live).slice(0,20)),'primary'));
  if(!rows.length)main.append(card(title('暂无错题'),btn('模拟考试',examSetup)));
  for(const x of rows)main.append(card(info(x.day),title(x.q),p('上次 · '+x.choice),p('参考 · '+x.a),
- btn('移出错题本',()=>commit(b=>delete b.errors[x.id],mistakes))));
+ cause56(x),btn('移出错题本',()=>commit(b=>delete b.errors[x.id],mistakes))));
  main.append(btn('返回学习中心',study))
 }
 function growth(){

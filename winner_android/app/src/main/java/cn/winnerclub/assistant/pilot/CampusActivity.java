@@ -11,6 +11,8 @@ import java.time.LocalDate;
 /** Local assets only. Explicit native file selection and user-started peer exchanges. */
 public final class CampusActivity extends LocalActivity {
     private WebView web;
+    private String expected56;
+    private int page56;
     private FocusPanel flight55;
     private DraftStore book,plans;
     private static final String ORIGIN="https://campus.invalid/";
@@ -240,6 +242,10 @@ public final class CampusActivity extends LocalActivity {
         }
 
         @JavascriptInterface public void table52(){pick52(352,"*/*");}
+        @JavascriptInterface public void locate56(String digest,int page){
+            if(digest==null||!digest.matches("[0-9a-f]{64}")||page<0)return;
+            runOnUiThread(()->{expected56=digest;page56=page;pick52(356,"application/pdf");});
+        }
         @JavascriptInterface public void pdf52(){pick52(353,"application/pdf");}
         @JavascriptInterface public void choose(){
             runOnUiThread(()->{
@@ -445,6 +451,13 @@ public final class CampusActivity extends LocalActivity {
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){
         super.onActivityResult(request,result,data);
         if(request>=311&&request<=316){if(assistant!=null)assistant.result(request,result,data);return;}
+        if(request==356){
+            String expected=expected56;expected56=null;
+            if(expected!=null&&result==RESULT_OK&&data!=null&&data.getData()!=null)
+                Pdf52.openLinked(this,data.getData(),expected,page56);
+            else if(expected==null)android.widget.Toast.makeText(this,"请重新从卡片定位原件",1).show();
+            return;
+        }
         if((request==352||request==353)&&result==RESULT_OK&&data!=null&&data.getData()!=null){
             android.net.Uri source=data.getData();
             if(!"content".equals(source.getScheme()))return;
