@@ -13,6 +13,14 @@ public class Sync51Test {
         check(!Sync51.conflict("a","b","b"));
         check(!Sync51.conflict("a","a","b"));
         check(!Sync51.conflict("a","b","a"));
+        check(Sync51.due(1,500000,60000));
+        check(!Sync51.due(60000,1,60000)&&Sync51.due(60001,1,60000));
+        check(!Sync51.retryWindow(1,5000)&&!Sync51.retryWindow(180001,1));
+        check(Sync51.retryWindow(180000,1));
+        check(!Sync51.needsRefresh(61000,1000,false,false,1));
+        check(Sync51.needsRefresh(61000,1000,false,true,1));
+        check(Sync51.needsRefresh(61000,1000,true,false,0));
+        check(Sync51.needsRefresh(301000,1000,false,false,0));
         System.out.println("Sync51 OK");
     }
 }

@@ -125,6 +125,7 @@ final class Queue46 {
         for(int i=0;i<entries.length();i++){
             JSONObject e=entries.getJSONObject(i),job=e.getJSONObject("job");
             if(!"waiting".equals(e.getString("status")))continue;
+            if(Thread.currentThread().isInterrupted())throw new InterruptedException();
             for(int n=e.optInt("next");n<job.optInt("count");n++){
                 if(Thread.currentThread().isInterrupted())throw new InterruptedException();
                 String part=disk.load(job.getString("id")+"."+n);
@@ -135,6 +136,7 @@ final class Queue46 {
                 if(!"stored".equals(ack))throw new IOException();
                 e.put("next",n+1);persist();
             }
+            if(Thread.currentThread().isInterrupted())throw new InterruptedException();
             String result=transport.run(job).getString("status");
             if("retry".equals(result))throw new IOException();
             if("missing".equals(result)){e.put("next",0);persist();throw new IOException();}
@@ -160,14 +162,33 @@ final class Queue46 {
         if(partial==null){partial=new JSONObject();s.put("partialFiles",partial);}
         int done=partial.optInt(key);
         MessageDigest hash=MessageDigest.getInstance("SHA-256");
+        if(done<0||done>=48){
+            partial.remove(key);
+            CloudJob.store(c).save("account",s.toString());
+            done=0;
+        }
+        // Only complete 1 MiB chunks can precede the final part. Keep the verified prefix.
         for(int i=0;i<done;i++){
-            String data=disk.load(key+"."+i);
-            if(data.isEmpty()){done=0;hash.reset();break;}
-            hash.update(Base64.decode(data,Base64.NO_WRAP));
+            if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+            byte[] cached;
+            try{cached=Base64.decode(disk.load(key+"."+i),Base64.NO_WRAP);}
+            catch(javax.crypto.AEADBadTagException|JSONException|IllegalArgumentException invalid){
+                // Rebuild only this disposable, uncommitted download. Never discard an outbox item.
+                cached=new byte[0];
+            }
+            if(cached.length!=1048576){
+                for(int k=i;k<done;k++)disk.remove(key+"."+k);
+                done=i;
+                if(done==0)partial.remove(key);else partial.put(key,done);
+                CloudJob.store(c).save("account",s.toString());
+                break;
+            }
+            hash.update(cached);
         }
         while(done<48){
             if(Thread.currentThread().isInterrupted())throw new InterruptedException();
             JSONObject part=reader.part(done);
+            if(Thread.currentThread().isInterrupted())throw new InterruptedException();
             int size=part.getInt("size");
             if(part.getInt("index")!=done||size<=0||size>limit||size>48*1048576)throw new IOException();
             byte[] bytes=Base64.decode(part.getString("data"),Base64.NO_WRAP);
@@ -176,7 +197,7 @@ final class Queue46 {
             if(done*1048576>=size){
                 partial.remove(key);
                 String full=hex(hash.digest());
-                if(!full.equals(part.getString("total_hash"))){
+                if(!full.equals(part.optString("total_hash"))){
                     CloudJob.removeFile(disk,key,done);CloudJob.store(c).save("account",s.toString());throw new IOException();
                 }
                 saved.put(key,new JSONObject().put("parts",done).put("size",size).put("digest",full));

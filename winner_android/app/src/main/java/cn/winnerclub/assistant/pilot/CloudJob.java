@@ -29,11 +29,11 @@ public final class CloudJob extends JobService {
     }
     static final int RECOVER=50017;
     static boolean due50(long now,long last){
-        return last<=0||last>now||now-last>=300000L;
+        return Sync51.due(now,last,300000L);
     }
     static boolean missedWindow(JSONObject s,long now){
         long last=s.optLong("at");
-        return due50(now,last)||(now-last>=60000L&&(s.optInt("missed")>0||s.optInt("partial")>0));
+        return Sync51.needsRefresh(now,last,s.optInt("partial")>0,s.optBoolean("pin",true),s.optInt("missed"));
     }
     static void catchUp(Context c,JSONObject s){
         if(!s.optBoolean("auto")||!missedWindow(s,System.currentTimeMillis()))return;
@@ -146,8 +146,11 @@ public final class CloudJob extends JobService {
         byte[] attachment(JSONObject session,String id)throws Exception;
     }
     static JSONObject refresh(Context c,JSONObject s)throws Exception{
+        if(Thread.currentThread().isInterrupted())throw new InterruptedException();
         try{Queue46.flush(c,s);}catch(Expired e){forget(c,s);throw e;}
+        catch(InterruptedException stopped){throw stopped;}
         catch(Exception pending){Queue46.schedule(c);}
+        if(Thread.currentThread().isInterrupted())throw new InterruptedException();
         return refresh(c,s,new Source(){
             public boolean chunked(){return true;}
             public JSONObject feed(JSONObject account)throws Exception{
@@ -162,22 +165,28 @@ public final class CloudJob extends JobService {
     static JSONObject refresh(Context c,JSONObject s,Source source)throws Exception{
         try{
             JSONObject delta=source.feed(s);
+            if(Thread.currentThread().isInterrupted())throw new InterruptedException();
             JSONObject user=delta.getJSONObject("user");
             if(!s.getJSONObject("user").getString("username").equals(user.getString("username"))
                     ||(s.getJSONObject("user").has("created_at")&&!s.getJSONObject("user").optString("created_at").equals(user.optString("created_at"))))throw new Expired();
-            JSONObject hashes=delta.getJSONObject("hashes"),changed=delta.getJSONObject("changed"),rows=s.getJSONObject("rows");
+            // Keep the last complete view intact when a delta is missing a required section.
+            JSONObject hashes=delta.getJSONObject("hashes"),changed=delta.getJSONObject("changed");
+            JSONObject oldRows=s.getJSONObject("rows");
+            JSONObject rows=new JSONObject(oldRows,keys(oldRows).toArray(new String[0]));
             for(String path:paths){
                 if(!hashes.has(path))rows.remove(path);
                 else if(changed.has(path))rows.put(path,changed.getJSONArray(path));
                 else if(!rows.has(path))throw new IOException();
             }
-            s.put("hashes",hashes).put("user",user).put("rows",rows).put("at",System.currentTimeMillis())
-             .put("changes",changed.length()).put("partial",delta.getJSONArray("unavailable").length());
+            int unavailable=delta.getJSONArray("unavailable").length();
             JSONArray assets=rows.optJSONArray("attachments");
             Map<String,JSONObject> allowed=new HashMap<>();
             if(assets!=null)for(int i=0;i<assets.length();i++){
                 JSONObject a=assets.getJSONObject(i);allowed.put(fileKey(a),a);
             }
+            s.put("hashes",hashes).put("user",user).put("rows",rows).put("at",System.currentTimeMillis())
+             .put("changes",changed.length()).put("partial",unavailable);
+            if(!s.optBoolean("pin"))s.put("missed",0);
             DraftStore disk=files(c,s);
             JSONObject saved=s.getJSONObject("saved");
             JSONObject pending=s.optJSONObject("partialFiles");
@@ -216,6 +225,7 @@ public final class CloudJob extends JobService {
                         saved.put(key,new JSONObject().put("parts",parts).put("size",data.length).put("digest",PublicLibrary.digest(data)));
                         store(c).save("account",s.toString());used+=data.length;
                     }catch(Expired e){throw e;}
+                    catch(InterruptedException stopped){throw stopped;}
                     catch(Exception e){saved.remove(key);removeFile(disk,key,parts);missed++;}
                 }
                 s.put("missed",missed);

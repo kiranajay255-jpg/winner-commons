@@ -51,3 +51,5 @@ jobs:
       - run: node winner_android/tests/test_review59.cjs
       - run: node winner_android/tests/test_school57.cjs
       - run: node winner_android/tests/test_stability60.cjs
+      - run: node winner_android/tests/test_replay601.cjs
+      - run: python -m pytest -q winner_android/tests/test_lockscan601.py

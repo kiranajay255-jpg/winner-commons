@@ -97,7 +97,8 @@ public final class WorkspaceJob extends JobService {
                     DraftStore peers=new DraftStore(c,"study-peer-v1");
                     String role=peers.load("role"+i);
                     if(!kind.equals(prefs.getString(slot(i),""))||role.isEmpty()||peers.load(slot(i)).isEmpty()||!inbox(c).load(slot(i)).isEmpty())continue;
-                    if(System.currentTimeMillis()-prefs.getLong("last"+i,0)<(liveOnly?12000:60000))continue;
+                    if(liveOnly&&!prefs.getBoolean("live"+i,false))continue;
+                    if(!Sync51.due(System.currentTimeMillis(),prefs.getLong("last"+i,0),liveOnly?12000:60000))continue;
                     if(schedule(c,i,kind,role.equals("wait"),false,true))
                         prefs.edit().putLong("last"+i,System.currentTimeMillis()).apply();
                 }
@@ -198,7 +199,7 @@ public final class WorkspaceJob extends JobService {
             }catch(Exception ignored){}finally{
                 final boolean retry=!success&&authorized()&&params.getExtras().getBoolean("auto")&&params.getJobId()>=ID
                     &&getSharedPreferences("sync-auto",0).getString(slot(n),"").equals(params.getExtras().getString("kind"))
-                    &&System.currentTimeMillis()-getSharedPreferences("sync-auto",0).getLong("last"+n,0)<180000
+                    &&Sync51.retryWindow(System.currentTimeMillis(),getSharedPreferences("sync-auto",0).getLong("last"+n,0))
                     &&status.startsWith("未连接");
                 final String message=java.time.LocalDateTime.now().format(
                     java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))+" · "+status;
@@ -213,7 +214,10 @@ public final class WorkspaceJob extends JobService {
     }
     private android.os.Handler getMainExecutorCompat(){return new android.os.Handler(getMainLooper());}
     @Override public boolean onStartJob(JobParameters p){
-        Attempt a=new Attempt(p);attempts.put(p.getJobId(),a);new Thread(a::run,"workspace-sync").start();return true;
+        Attempt a=new Attempt(p);
+        Attempt previous=attempts.put(p.getJobId(),a);
+        if(previous!=null){previous.stop();phase.remove(previous.n);}
+        new Thread(a::run,"workspace-sync").start();return true;
     }
     @Override public boolean onStopJob(JobParameters p){
         Attempt a=attempts.get(p.getJobId());if(a!=null&&a.params==p){attempts.remove(p.getJobId());a.stop();phase.remove(a.n);}return false;
