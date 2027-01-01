@@ -35,23 +35,40 @@ public final class WorkspaceJob extends JobService {
     static final class Watch {
         final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         final Context app;
+        volatile boolean active;
+        boolean enabled(){
+            android.content.SharedPreferences prefs=app.getSharedPreferences("sync-auto",0);
+            for(int i=0;i<3;i++)if(prefs.getBoolean("live"+i,false)&&!prefs.getString(slot(i),"").isEmpty())return true;
+            return false;
+        }
+        final android.content.SharedPreferences.OnSharedPreferenceChangeListener listener=(prefs,key)->{
+            if(active&&(key==null||key.startsWith("live")||key.startsWith("peer"))){
+                handler.removeCallbacks(this.pulse);
+                if(enabled())handler.postDelayed(this.pulse,1500);
+            }
+        };
         Watch(Context owner){app=owner.getApplicationContext();}
         final Runnable pulse=new Runnable(){
             public void run(){
+                if(!active||!enabled())return;
                 changed(app);
                 handler.postDelayed(this,window.live()?15000:65000);
             }
         };
         final ConnectivityManager.NetworkCallback callback=new ConnectivityManager.NetworkCallback(){
-            @Override public void onAvailable(Network network){changed(app);}
+            @Override public void onAvailable(Network network){if(active&&enabled())changed(app);}
         };
         void start(){
-            handler.postDelayed(pulse,2500);
+            active=true;
+            app.getSharedPreferences("sync-auto",0).registerOnSharedPreferenceChangeListener(listener);
+            if(enabled())handler.postDelayed(pulse,2500);
             try{app.getSystemService(ConnectivityManager.class).registerNetworkCallback(
                 new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET).build(),callback);}catch(RuntimeException ignored){}
         }
         void stop(){
+            active=false;
+            app.getSharedPreferences("sync-auto",0).unregisterOnSharedPreferenceChangeListener(listener);
             handler.removeCallbacks(pulse);
             try{app.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(callback);}catch(RuntimeException ignored){}
         }
@@ -62,15 +79,15 @@ public final class WorkspaceJob extends JobService {
         if(!waiting.compareAndSet(false,true))return;
         Context app=c.getApplicationContext();
         worker.execute(()->{
-            waiting.set(false);
-            try{wake(app,true);}catch(RuntimeException ignored){}
+            try{wake(app,true);}catch(RuntimeException ignored){}finally{waiting.set(false);}
         });
     }
     static void wake(Context c){wake(c,false);}
     private static void wake(Context c,boolean liveOnly){
         android.content.SharedPreferences prefs=c.getSharedPreferences("sync-auto",0);
         if(prefs.getAll().isEmpty())return;
-        try{if(!liveOnly&&ip(c).isEmpty())return;}catch(RuntimeException unavailable){return;}
+        if(liveOnly&&!prefs.getBoolean("live0",false)&&!prefs.getBoolean("live1",false)&&!prefs.getBoolean("live2",false))return;
+        try{if(ip(c).isEmpty())return;}catch(RuntimeException unavailable){return;}
         for(int i=0;i<3;i++){
             if(liveOnly&&!prefs.getBoolean("live"+i,false))continue;
             String kind=prefs.getString(slot(i),"");
@@ -199,6 +216,6 @@ public final class WorkspaceJob extends JobService {
         Attempt a=new Attempt(p);attempts.put(p.getJobId(),a);new Thread(a::run,"workspace-sync").start();return true;
     }
     @Override public boolean onStopJob(JobParameters p){
-        Attempt a=attempts.remove(p.getJobId());if(a!=null){a.stop();phase.remove(a.n);}return false;
+        Attempt a=attempts.get(p.getJobId());if(a!=null&&a.params==p){attempts.remove(p.getJobId());a.stop();phase.remove(a.n);}return false;
     }
 }

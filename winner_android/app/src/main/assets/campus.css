@@ -257,3 +257,9 @@ main .sky59 small,main .sky59 p,.bars59{color:#ecfffb}
 .bars59 div{display:grid;justify-items:center;gap:6px}
 .bars59 i{width:54%;max-width:24px;border-radius:7px;background:linear-gradient(#c1ffde,#6bcac4)}
 .meter59{display:block;width:100%;height:9px;margin:5px 0 15px;accent-color:var(--teal)}
+
+.jumpGrid>small{grid-column:1/-1;font-weight:650;letter-spacing:.08em;margin:10px 4px 0;color:var(--sub)}
+.jumpGrid button{text-align:left;min-height:46px;border-radius:16px}
+main button:focus-visible,.jumpGrid button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){main button,.jumpGrid button{transition:background-color .16s,transform .14s ease-out}main button:active,.jumpGrid button:active{transform:scale(.98)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}

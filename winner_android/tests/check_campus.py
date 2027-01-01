@@ -27,7 +27,7 @@ with sync_playwright() as pw:
         &&happens({...e,rule:'双周'},'2028-02-07')&&!happens({...e,rule:'单周'},'2028-02-07')
         &&happens({...e,rule:'每天'},'2028-02-29')&&!valid('2027-02-29')}""")
     ev("day=chosen=shift(today(),7);render()")
-    click('＋ 新建安排')
+    click('新建安排')
     assert not p.get_by_label('重复至').is_visible()
     fill('名称','创新方法与实践')
     fill('地点或备注','研讨室 B')

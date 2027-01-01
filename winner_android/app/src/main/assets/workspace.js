@@ -108,7 +108,7 @@ function workspace(initial='',scope=''){
  filter.controlEl.onchange=run;
  f.controlEl.oninput=()=>{results.replaceChildren();answer.replaceChildren()};
  window.onConfigured=()=>{if(f.isConnected)workspace(val(f),val(filter))};
- main.append(heading,card(f,filter,row(btn('本机搜索',run,'primary'),btn('模型设置',()=>window.Win?.configure()))),
+ main.append(heading,row(btn('快速收集',inbox54),btn('灵感实验室',()=>explore59()),btn('复盘',()=>review59())),card(f,filter,row(btn('本机搜索',run,'primary'),btn('模型设置',()=>window.Win?.configure()))),
    add(el('div','','toolGrid workspaceTools'),btn('拍照制卡',scanPage),btn('思维导图',mapList),btn('备份与恢复',backupPage),btn('设备同步',wireless)),
    btn('智能体任务台',()=>missions(val(f)),'primary'),
    row(btn('成长档案',growth),btn('今日简报',briefPage),btn('转为行动',()=>actionDraft(val(f)))),
@@ -218,6 +218,30 @@ function checkArchive(raw){
    b.cards.some(c=>typeof c.q!=='string'||typeof c.a!=='string'||!valid(c.due))||!Array.isArray(b.tests))throw Error();
  validate(b.events.map(e=>({id:e.id,event:e,clock:b.clocks[e.id]||{[b.me]:1}})));
  for(const e of b.events)b.clocks[e.id]??={[b.me]:1};
+ // Reject broken workflow references and malformed review data before replacing local records.
+ const seen=new Set();
+ for(const list of [b.work58,b.ideas59]){
+  if(list===undefined)continue;
+  if(!Array.isArray(list))throw Error();
+  for(const x of list){
+   if(!x||!safeId(x.id)||seen.has(x.id)||typeof x.name!=='string'||!x.name.trim())throw Error();
+   seen.add(x.id)
+  }
+ }
+ const tasks=new Map((b.work58||[]).map(x=>[x.id,x])),visiting=new Set(),checked=new Set();
+ function verifyTask(x){
+  if(!x||visiting.has(x.id))throw Error();
+  if(checked.has(x.id))return;
+  if(!Array.isArray(x.deps)||typeof x.done!=='boolean'||typeof x.project!=='string'||typeof x.owner!=='string'||!validTask58(x))throw Error();
+  visiting.add(x.id);
+  for(const id of x.deps){const pre=tasks.get(id);verifyTask(pre);if(x.done&&!pre.done)throw Error()}
+  visiting.delete(x.id);checked.add(x.id)
+ }
+ tasks.forEach(verifyTask);
+ for(const x of b.ideas59||[])if(!valid(x.date)||typeof x.body!=='string'||!Array.isArray(x.refs)||!x.refs.every(safeId)||x.refs.length>2)throw Error();
+ for(const data of [b.goals59,b.reflect59])if(data!==undefined&&(!record(data)||!Object.keys(data).every(valid)))throw Error();
+ for(const goals of Object.values(b.goals59||{}))if(!Array.isArray(goals)||goals.length!==4||goals.some(v=>v!==null&&(!Number.isInteger(v)||v<1)))throw Error();
+ if(Object.values(b.reflect59||{}).some(t=>typeof t!=='string'))throw Error();
  b.me=key();return b
 }
 function backupPage(){
@@ -291,16 +315,26 @@ function backupPage(){
 }
 
 function briefPage(){
- view('今日简报');main.append(btn('小 Win · 每日摘要与团队负荷',flow58,'soft'));
- main.append(row(btn('统一消息中心',()=>messageCenter(),'soft'),btn('可信设备协作空间',peerSpace)));
+ view('今日简报');
  const day=today(),events=occurrences(day),tasks=JSON.parse(Campus.personal?.()||'[]').filter(t=>!t.done&&t.due&&t.due<=day).sort((a,b)=>a.due.localeCompare(b.due));
  const due=book.cards.filter(c=>c.due<=day).length;
  const now=new Date(),clock=pad(now.getHours())+':'+pad(now.getMinutes());
  const next=events.find(e=>e.finish>clock);
- main.append(add(el('section','','hero orbit'),info(day+'  /  小 Win'),el('h1',tasks[0]?.title||next?.name||(due?'复习到期记忆卡':'今天可以留一点空白')),p('今日安排 '+events.length+' · 到期计划 '+tasks.length+' · 待复习 '+due)));
- if(next)main.append(card(title(next.begin+'  '+next.name),p(next.place||'未填写地点'),btn('查看安排',()=>eventForm(next))));
- for(const x of tasks.slice(0,5))main.append(card(info(x.due<day?'已逾期 · '+x.due:'今天到期'),title(x.title),btn('拆成下一步',()=>actionDraft(x.title))));
- main.append(row(btn('开始学习',study),btn('交给小 Win',()=>workspace())),btn('新建行动',()=>actionDraft(''),'primary'))
+ const waiting=tasks58().filter(t=>!t.done);
+ const mine=waiting.filter(t=>t.owner==='我'&&t.due&&t.due<=day&&!deps58(t).length).sort((x,y)=>x.due.localeCompare(y.due))[0];
+ const headline=tasks[0]?.title||mine?.name||next?.name||(due?'复习到期记忆卡':waiting.length?'看看团队进度':'今天可以留一点空白');
+ main.append(add(el('section','','hero orbit'),info(day+'  /  小 Win'),el('h1',headline),p('今日安排 '+events.length+' · 到期计划 '+tasks.length+' · 待复习 '+due),info('工作流待办 '+waiting.length+' 项')));
+ if(next)main.append(card(title(next.begin+'  '+next.name),p(next.place||'未填写地点'),btn('查看安排',()=>{if(next.source52){tab=0;calendar()}else eventForm(next)})));
+ const action=tasks.length?['拆出一个可执行步骤','拆成下一步',()=>actionDraft(tasks[0].title)]:
+  mine?['预留 '+mine.minutes+' 分钟，先核对今天的空档','预览空档',()=>planner58(mine)]:
+  due?['复习 '+due+' 张卡片','开始复习',study]:
+  waiting.length?['检查责任人和前置任务','查看工作流',flow58]:
+  next?['围绕下一项安排准备问题','整理思路',()=>workspace()]:['从一条灵感开始','找个问题',()=>explore59()];
+ main.append(card(info('小 Win · 建议下一步'),title(action[0]),btn(action[1],action[2],'primary')),
+ row(btn('每日摘要与团队负荷',flow58,'soft'),btn('每周复盘',()=>review59(),'soft')),
+ row(btn('统一消息中心',()=>messageCenter(),'soft'),btn('可信设备协作空间',peerSpace)));
+ for(const x of tasks.slice(1,5))main.append(card(info(x.due<day?'已逾期 · '+x.due:'今天到期'),title(x.title),btn('拆成下一步',()=>actionDraft(x.title))));
+ main.append(row(...(action[2]===study?[]:[btn('开始学习',study)]),btn('交给小 Win',()=>workspace()),btn('新建行动',()=>actionDraft(''),'soft')))
 }
 function actionDraft(text){
  view('核对行动',true);

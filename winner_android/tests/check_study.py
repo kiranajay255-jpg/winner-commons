@@ -52,7 +52,7 @@ with sync_playwright() as pw:
     });study()""")
     assert ev("queue()[0].id===book.cards[3].id&&queue()[1].id===book.cards[2].id")
     assert a.locator('.heat button').count()==84
-    assert '顺延 2' in a.locator('details').text_content()
+    assert '顺延 2' in a.locator('details').filter(has_text='调整每日目标').text_content()
     if len(sys.argv)>1:
         a.screenshot(path=sys.argv[1])
     for width in (320,390,430,840):

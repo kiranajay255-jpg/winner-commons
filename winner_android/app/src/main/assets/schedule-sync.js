@@ -12,9 +12,9 @@ function track(b,original){
  for(const id of before.keys())bump(b,id)
 }
 function packSchedule(){
- const clocks=copy(book.clocks);
+ const clocks=copy(book.clocks),events=new Map(book.events.map(e=>[e.id,e]));
  for(const e of book.events)clocks[e.id]??={[book.me]:1};
- return Object.entries(clocks).map(([id,clock])=>({id,clock,event:book.events.find(e=>e.id===id)||null}))
+ return Object.entries(clocks).map(([id,clock])=>({id,clock,event:events.get(id)||null}))
 }
 function validate(rows){
  const ids=new Set(),idOK=id=>typeof id==='string'&&/^[a-z0-9]{3,24}$/.test(id)&&!Object.hasOwnProperty.call(Object.prototype,id);
@@ -39,9 +39,11 @@ function changes(rows,cards=false){
  const covers=(a,b)=>Object.entries(b).every(([k,n])=>(a[k]||0)>=n);
  for(const remote of (cards?cardRows(rows):validate(rows))){
   const here=local.get(remote.id),a=here?.clock||{},b=remote.clock;
-  if(covers(a,b))continue;
-  const same=(x,y)=>cards?['q','a','course','days','due','reps','misses'].every(k=>x?.[k]===y?.[k]):JSON.stringify(x)===JSON.stringify(y);
-  const conflict=!covers(b,a)&&!same(here.event,remote.event);
+  const newerOrEqual=covers(a,b);
+  const same=(x,y)=>cards?['q','a','course','days','due','reps','misses'].every(k=>x?.[k]===y?.[k]):x===y||!!x&&!!y&&['id','name','place','kind','date','end','begin','finish','rule'].every(k=>x[k]===y[k])&&JSON.stringify([...x.skip].sort())===JSON.stringify([...y.skip].sort());
+  const remoteCovers=covers(b,a);
+  if(newerOrEqual&&(!remoteCovers||same(here.event,remote.event)))continue;
+  const conflict=!!here&&(!remoteCovers||newerOrEqual)&&!same(here.event,remote.event);
   out.push({remote,here,conflict,choice:conflict?'':'接收'})
  }
  return out

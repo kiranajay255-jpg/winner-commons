@@ -19,6 +19,8 @@ import org.json.JSONObject;
 /** Private, encrypted, atomic local drafts. No tokens or cloud synchronization. */
 public final class DraftStore {
     private final File folder;
+    // AtomicFile needs mutual exclusion across instances opening the same store.
+    private static final Object DISK=new Object();
     private Context owner;
     private static final String ALIAS="winner.local.drafts.v1";
     public DraftStore(Context context) { this(context,false); }
@@ -49,20 +51,31 @@ public final class DraftStore {
         cipher.updateAAD(scope.getBytes(StandardCharsets.UTF_8));
         JSONObject record=new JSONObject().put("schema",1).put("iv",Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP))
             .put("body",Base64.encodeToString(cipher.doFinal(value.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP));
+        synchronized(DISK){
         AtomicFile target=file(scope);FileOutputStream stream=target.startWrite();
         try { stream.write(record.toString().getBytes(StandardCharsets.UTF_8));target.finishWrite(stream); }
         catch(Exception error) { target.failWrite(stream);throw error; }
+        }
         if(owner!=null)PersonalSnapshots.changed(owner,folder.getName(),scope);
     }
     public synchronized String load(String scope) throws Exception {
-        AtomicFile target=file(scope);if(!target.getBaseFile().exists()) return "";
-        JSONObject record=new JSONObject(new String(target.readFully(),StandardCharsets.UTF_8));
+        byte[] bytes;
+        synchronized(DISK){
+            AtomicFile target=file(scope);
+            try{bytes=target.readFully();}
+            catch(java.io.FileNotFoundException missing){
+                File base=target.getBaseFile();
+                if(base.exists()||new File(base.getPath()+".bak").exists())throw missing;
+                return "";
+            }
+        }
+        JSONObject record=new JSONObject(new String(bytes,StandardCharsets.UTF_8));
         if(record.getInt("schema")!=1) throw new IllegalArgumentException("草稿版本无法读取，已保留原文件");
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(record.getString("iv"),Base64.NO_WRAP)));
         cipher.updateAAD(scope.getBytes(StandardCharsets.UTF_8));
         return new String(cipher.doFinal(Base64.decode(record.getString("body"),Base64.NO_WRAP)),StandardCharsets.UTF_8);
     }
-    public synchronized void remove(String scope) throws Exception { file(scope).delete(); }
-    public synchronized void clear() { File[] list=folder.listFiles();if(list!=null) for(File f:list) if(f.isFile())f.delete(); }
+    public synchronized void remove(String scope) throws Exception { synchronized(DISK){file(scope).delete();} }
+    public synchronized void clear() { synchronized(DISK){File[] list=folder.listFiles();if(list!=null) for(File f:list) if(f.isFile())f.delete();} }
 }

@@ -64,8 +64,19 @@ function openJump(){
  ];
  const draw=()=>{
   list.replaceChildren();
-  for(const [name,run] of links)if(name.toLowerCase().includes(val(f).toLowerCase()))
-   list.append(btn(name,()=>{close();run()},'soft'));
+  const groups=[['今天','今日简报','智能收集箱','时间块','团队工作流','消息中心'],
+   ['学习与创造','学习中心','校园与学业','课表','约时间','知识笔记','会议纪要','灵感库','每周复盘','成长档案'],
+   ['工具与设备','小 Win','智能体任务','设备协作','备份恢复','拍照制卡','思维导图']];
+  const query=val(f).toLowerCase();
+  for(const [label,...names] of groups){
+   const matches=names.filter(n=>n.toLowerCase().includes(query));
+   if(!matches.length)continue;
+   list.append(info(label));
+   for(const name of matches){
+    const run=links.find(x=>x[0]===name)[1];
+    list.append(btn(name,()=>{close();run()},'soft'))
+   }
+  }
   if(!list.childElementCount)list.append(info('换个关键词试试'))
  };
  f.controlEl.oninput=draw;
@@ -87,7 +98,7 @@ function view(name,edit=false){
  });
  main.classList.remove('planning55','school57','home57');window.onSit57=null;main.replaceChildren(el('h1',name));
  if(main.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
-  main.animate([{opacity:.78,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});window.scrollTo(0,0);
+  main.animate([{opacity:.78,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:180,easing:'cubic-bezier(.2,.8,.2,1)'});window.scrollTo(0,0);
 }
 function confirmAction(msg,run){
  const c=card(p(msg),row(btn('保留',()=>c.remove()),btn('确认',()=>{c.remove();run()},'danger')));

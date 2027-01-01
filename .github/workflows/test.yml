@@ -44,3 +44,10 @@ jobs:
       - run: python -B -X utf8 winner_android/tests/test_operations.py
       - run: node winner_android/tests/test_workbench.cjs
       - run: node winner_android/tests/test_platform_drafts.cjs
+      - run: node winner_android/tests/test_blocks55.cjs
+      - run: node winner_android/tests/test_deep56.cjs
+      - run: node winner_android/tests/test_flow58.cjs
+      - run: node winner_android/tests/test_inbox54.cjs
+      - run: node winner_android/tests/test_review59.cjs
+      - run: node winner_android/tests/test_school57.cjs
+      - run: node winner_android/tests/test_stability60.cjs
