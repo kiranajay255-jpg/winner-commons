@@ -308,7 +308,7 @@ public final class CloudDesk extends LocalActivity {
         page(who.optString("name",who.optString("username"))+" 的工作区",note.isEmpty()?who.optString("role")+"  /  "+when:note);
         atHome=true;pulse49();
         String until=android.text.format.DateFormat.format("HH:mm",state.optLong("issued")+86400000L).toString();
-        body.addView(text((state.optBoolean("auto")?"自动协同":"手动同步")+"   ·   会话剩余 "+Math.max(1,remaining/60000)+" 分钟   ·   "+until+" 到期",13,GREEN));
+        body.addView(text(background53()+"   ·   会话剩余 "+Math.max(1,remaining/60000)+" 分钟   ·   "+until+" 到期",13,GREEN));
         if(state.optInt("partial")>0)body.addView(text("部分模块暂不可用，请稍后刷新",14,MUTED));
         overview46();
         if(state.optInt("missed")>0)body.addView(text("有 "+state.optInt("missed")+" 份附件未缓存，查看同步设置",14,MUTED));
@@ -392,6 +392,13 @@ public final class CloudDesk extends LocalActivity {
         }catch(Exception ignored){}
         dlg.show();
     }
+    private String background53(){
+        if(!state.optBoolean("auto"))return "手动同步";
+        try{
+            android.app.job.JobScheduler jobs=getSystemService(android.app.job.JobScheduler.class);
+            return jobs.getPendingJob(CloudJob.ID)==null?"后台未登记 · 请在同步设置重新保存":"后台已登记";
+        }catch(RuntimeException unavailable){return "后台状态待核对";}
+    }
     private void settings(){
         LinearLayout box=column();box.setPadding(dp(20),dp(8),dp(20),0);
         CheckBox bg=new CheckBox(this),pin=new CheckBox(this);
@@ -399,7 +406,10 @@ public final class CloudDesk extends LocalActivity {
         pin.setText("离线保存新增和变化的附件");pin.setChecked(state.optBoolean("pin"));
         CheckBox presence=new CheckBox(this);
         presence.setText("向本人其他设备显示工作区状态");presence.setChecked(state.optBoolean("presence49",true));
-        box.addView(bg);box.addView(pin);box.addView(presence);
+        box.addView(bg);
+        TextView hint=text(background53()+" · 系统决定执行时间，登记不代表已同步",13,MUTED);
+        bg.setOnCheckedChangeListener((v,on)->hint.setText(on==state.optBoolean("auto")?background53():"尚未生效，请点保存并刷新"));
+        box.addView(hint);box.addView(pin);box.addView(presence);
         box.addView(text("已保存 "+state.optJSONObject("saved").length()+" 份 · 未完成 "+state.optInt("missed")+" 份。后台更新可能使用流量，单文件最多 48 MiB，总计 96 MiB，支持分块续传。关闭附件同步不会删除现有副本。",14,MUTED));
         new AlertDialog.Builder(this).setTitle("同步与离线").setView(box).setNegativeButton("取消",null)
           .setPositiveButton("保存并刷新",(d,w)->{

@@ -95,7 +95,7 @@ public final class LocalHubActivity extends LocalActivity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,1);lp.leftMargin=dp(15);list.addView(divider,lp);
         }
         String sub=e[2];
-        if(key.equals("theme"))sub=dark?"当前深色 · 点击换为浅色":"当前浅色 · 点击换为深色";
+        if(key.equals("theme"))sub="壁纸 · 配色 · 名言 · 节日惊喜";
         if(key.equals("layout"))sub=memberFirst?"个人优先 · 切换为管理优先":"管理优先 · 切换为个人优先";
         if(key.equals("notify"))sub=ReminderJob.enabled(this)?"已启用 · 管理提醒":"默认关闭 · 按需开启";
         list.addView(line(key,e[1],sub,()->{before.run();route(key);}));
@@ -193,7 +193,7 @@ public final class LocalHubActivity extends LocalActivity {
             case "games":case "tools":offline(key);break;
             case "privacy":privacy();break;
             case "notify":reminders();break;
-            case "theme":style().edit().putBoolean("dark",!dark).apply();show();break;
+            case "theme":appearance().settings();break;
             case "layout":switchLayout();break;
             case "classic":layoutToggle();break;
             case "club":launch(ClubActivity.class);break;
@@ -246,10 +246,15 @@ public final class LocalHubActivity extends LocalActivity {
         "不积跬步，无以至千里。  ·  荀子","把今天能验证的那一步，做完。",
         "There must be a beginning of every great matter, but the continuing into the end until it be thoroughly finished yields the true glory."
     };
-    private int motto=new java.util.Random().nextInt(MOTTO.length);
+    private Canvas53 canvas;
+    private Canvas53 appearance(){
+        if(canvas==null)canvas=new Canvas53(this,pool,MOTTO,this::show,this::editHome,()->route("draft"),()->route("campus"));
+        return canvas;
+    }
+    @Override protected void onPause(){if(canvas!=null)canvas.pause();super.onPause();}
     private TextView pulse;
     @Override protected void onResume(){
-        super.onResume();
+        super.onResume();appearance().resume();
         CloudJob.restoreJob(this);
         if(momentRefresh!=null)momentRefresh.run();
         PersonalSnapshots.schedule(this);
@@ -263,9 +268,7 @@ public final class LocalHubActivity extends LocalActivity {
     private void dailyPanel(){
         LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(panel(dark?0xff173444:0xffe3f3f1,20));box.setPadding(dp(14),dp(10),dp(14),dp(10));
-        TextView quote=text(MOTTO[motto],15,0xff294669,false);
-        quote.setOnClickListener(v->{motto=(motto+1)%MOTTO.length;quote.setText(MOTTO[motto]);});
-        box.addView(quote);
+
         pulse=link("打开今日简报",()->startActivity(new Intent(this,CampusActivity.class).putExtra("desk","brief")));
         box.addView(pulse);
         TextView toggle=link(style().getBoolean("counts",false)?"隐藏桌面统计":"在桌面显示统计",()->{
@@ -560,6 +563,7 @@ public final class LocalHubActivity extends LocalActivity {
         String detail=new String[]{java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("M 月 d 日  EEEE",java.util.Locale.CHINA)),"群消息与团队工作","文件、知识与创作","账号、设备与偏好"}[tab];
         TextView sub=text(detail,14,0xff52666d,false);sub.setPadding(0,dp(2),0,dp(13));body.addView(sub);
         if(tab==0){
+            appearance().add(body);
             String order=homeOrder();
             boolean simple=style().getBoolean("simple41",memberFirst&&!style().contains("blocks38")&&!style().contains("deck"));
             if(simple&&!expanded)simpleDay(order);
@@ -644,6 +648,7 @@ public final class LocalHubActivity extends LocalActivity {
         tab=selected;serial++;index=0;
         if(tab==1 || tab==3)getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        appearance().reset(scroll,dark,tab==0);
         body.removeAllViews();nav.removeAllViews();scroll.scrollTo(0,0);
         for(int i=0;i<names.length;i++){
             final int pos=i;
@@ -691,6 +696,7 @@ public final class LocalHubActivity extends LocalActivity {
             change.setOnClickListener(v->switchLayout());mode.addView(change);body.addView(mode);
         }else body.addView(sub);
         if(tab==0){
+            appearance().add(body);
             card(body,"云工作区","原账号登录 · 自动准备离线资料",()->launch(CloudDesk.class));
             if(memberFirst)card(body,"个人工作空间","我的日程 · 甘特图 · 本周回顾",this::personal);
             else card(body,"本机管理室","问小Win · 运营驾驶舱 · 执行中心",()->launch(ClubActivity.class));
@@ -721,9 +727,7 @@ public final class LocalHubActivity extends LocalActivity {
             card(body,"益智角","原创 24 点与记忆配对",()->offline("games"));
         }else{
             card(body,"首页布局",memberFirst?"成员优先 · 点击换为管理优先":"管理优先 · 点击换为成员优先",this::switchLayout);
-            card(body,"工作台外观",dark?"切换浅色 · 同步个人空间":"切换深色 · 同步个人空间",()->{
-                getSharedPreferences("desk-style",0).edit().putBoolean("dark",!dark).apply();show();
-            });
+            card(body,"工作台外观","壁纸 · 配色 · 名言 · 节日惊喜",()->appearance().settings());
             card(body,"我的固定群","查看已加入设备、重连或忘记凭证",()->CirclePanel.menu(this));
             try{
                 org.json.JSONObject all=CirclePanel.memberships(this);
@@ -877,6 +881,7 @@ public final class LocalHubActivity extends LocalActivity {
 
     @Override protected void onActivityResult(int code,int result,Intent intent){
         super.onActivityResult(code,result,intent);
+        if(code==Canvas53.PICK && result==RESULT_OK && intent!=null)appearance().photo(intent.getData());
         if(code==95 && result==RESULT_OK && intent!=null)CirclePanel.confirm(this,intent.getStringExtra("qr"));
         if(code==90 && result==RESULT_OK && intent!=null)joinRoom(intent.getStringExtra("qr"));
     }

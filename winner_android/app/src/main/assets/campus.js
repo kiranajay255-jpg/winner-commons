@@ -247,17 +247,19 @@ function quick52(seed=''){
  const input=field('例如 明天 14:00 修改讲稿 25分钟',seed,'text',100),duration=field('预计分钟','25','number'),when=field('安排到',day,'date'),list=el('section');
  function suggest(){
   list.replaceChildren();
-  const text=val(input),d=text.startsWith('明天')?shift(today(),1):text.startsWith('今天')?today():val(when);
-  const title=text.replace(/^(今天|明天)/,'').replace(/\b\d{1,2}[:：]\d{2}/,'').replace(/\d+\s*分钟/,'').trim();
+  const text=val(input),d=text.startsWith('后天')?shift(today(),2):text.startsWith('明天')?shift(today(),1):text.startsWith('今天')?today():val(when);
+  const title=text.replace(/^(今天|明天|后天)/,'').replace(/\b\d{1,2}[:：]\d{2}/,'').replace(/\d+\s*分钟/,'').trim();
   const length=Number(text.match(/(\d+)\s*分钟/)?.[1]||val(duration)),at=text.match(/(\d{1,2})[:：](\d{2})/);
   if(!title||title.length>56||!valid(d)||!Number.isInteger(length)||length<1||length>720||at&&(+at[1]>23||+at[2]>59))return flash('核对日期、时间、标题与时长');
   const now=new Date(),start=d===today()?Math.max(480,Math.ceil((now.getHours()*60+now.getMinutes()+1)/5)*5):480;
+  if(d<today())return flash('请选择今天或之后的日期');
   const times=gaps52(occurrences(d),start,length).slice(0,2);
   if(at){
    const m=Number(at[1])*60+Number(at[2]);
    if(m+length>=1440)return flash('跨日请分段填写');
    const from=hm(m),to=hm(m+length);
-   if(occurrences(d).some(e=>e.begin<to&&e.finish>from))list.append(p('指定时段有冲突，下面是其他空档'));
+   if(d===today()&&m<=now.getHours()*60+now.getMinutes())list.append(p('这个时间已过，下面是可用空档'));
+   else if(occurrences(d).some(e=>e.begin<to&&e.finish>from))list.append(p('指定时段有冲突，下面是其他空档'));
    else times.splice(0,times.length,[from,to,0])
   }
   list.append(info(d+' · '+title));
@@ -265,7 +267,11 @@ function quick52(seed=''){
   if(!times.length)list.append(p('没有足够的连续空档，可更改时长或先收下。'))
  }
  for(const x of [input,duration,when])x.controlEl.oninput=()=>list.replaceChildren();
- main.append(input,row(when,duration),btn('找空档',suggest,'primary'),list,btn('仅收进个人计划',()=>{if(val(input))flash(Campus.addPlan(key(),val(input),'','收集箱'))},'soft'),btn('返回',calendar))
+ const ideas=row(...[['回忆',10,'合书复述一个知识点'],['探索',25,'验证一个新问题'],['创造',45,'完成一份可展示的初稿']].map(([label,min,task])=>btn(label+' '+min+'′',()=>{
+  if(!val(input))input.controlEl.value=task;
+  duration.controlEl.value=min;suggest()
+ },'soft')));
+ main.append(input,ideas,row(when,duration),btn('找空档',suggest,'primary'),list,btn('仅收进个人计划',()=>{if(val(input))flash(Campus.addPlan(key(),val(input),'','收集箱'))},'soft'),btn('返回',calendar))
 }
 function month52(){
  view(day.slice(0,7)+' · 月历',true);
