@@ -253,6 +253,10 @@ final class FocusPanel {
             }
         }catch(Exception e){warning="个人计划读取失败，原数据已保留。";}
     }
+    private int blockMinutes;
+    void showBlock(String id,String name,int requested){
+        reference="block55:"+id;selection=name;blockMinutes=requested;show();
+    }
     void show(){
         try{
             String raw=vault.load(scope);state=new JSONObject(raw.isEmpty()?"{}":raw);
@@ -263,8 +267,12 @@ final class FocusPanel {
                 run.put("start",-1);warning="设备已重启，已暂停。仅保留上次确认的时长。";
             }
             if(!team)FocusReminder.watch(this);
-            minutes=state.optInt("duration",25);dialog.show();dialog.getWindow().setLayout(-1,-1);render(run==null&&team?0:1);
-        }catch(Exception e){dismiss();toast("专注记录暂时无法读取，已保留原文件");}
+            if(run!=null&&blockMinutes>0){
+                toast("已有航班，先返回当前计时。完成后请重新选择时间块。");
+                reference="";selection="自由专注";blockMinutes=0;
+            }
+            minutes=blockMinutes>0?blockMinutes:state.optInt("duration",25);dialog.show();dialog.getWindow().setLayout(-1,-1);render(run==null&&team?0:1);
+        }catch(Exception e){boolean opened=dialog.isShowing();dismiss();if(!opened&&onClose!=null)onClose.run();toast("专注记录暂时无法读取，已保留原文件");}
     }
     private void requestClose(){
         if(writing)confirm("未保存的成果文字将丢失，计时仍会保留。确认离开？",this::dismiss);

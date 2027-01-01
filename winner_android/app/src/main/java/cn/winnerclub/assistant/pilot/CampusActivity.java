@@ -11,6 +11,7 @@ import java.time.LocalDate;
 /** Local assets only. Explicit native file selection and user-started peer exchanges. */
 public final class CampusActivity extends LocalActivity {
     private WebView web;
+    private FocusPanel flight55;
     private DraftStore book,plans;
     private static final String ORIGIN="https://campus.invalid/";
     private AssistantTools assistant;
@@ -194,6 +195,38 @@ public final class CampusActivity extends LocalActivity {
                     return true;
                 }catch(Exception failure){return false;}
             }
+        }
+        @JavascriptInterface public String totals55(){
+            try{
+                String raw=new DraftStore(CampusActivity.this,"focus-v1").load("focus-v1:personal");
+                JSONObject state=new JSONObject(raw.isEmpty()?"{}":raw),totals=new JSONObject();
+                JSONArray log=state.optJSONArray("log");
+                for(int i=0;log!=null&&i<log.length();i++){
+                    JSONObject row=log.optJSONObject(i);
+                    if(row==null||row.optBoolean("rest"))continue;
+                    String ref=row.optString("ref");
+                    if(!ref.matches("block55:[a-z0-9]{3,24}"))continue;
+                    String id=ref.substring(8);
+                    totals.put(id,totals.optLong(id)+Math.max(0,row.optLong("bank"))/1000L);
+                }
+                JSONObject run=state.optJSONObject("run");
+                if(run!=null&&run.optString("ref").startsWith("block55:"))
+                    totals.put("active",run.optString("ref").substring(8));
+                return totals.toString();
+            }catch(Exception failure){return "null";}
+        }
+        @JavascriptInterface public void flight55(String id,String name,int minutes){
+            if(id==null||!id.matches("[a-z0-9]{3,24}")||name==null||name.length()>56||minutes<1||minutes>120)return;
+            runOnUiThread(()->{
+                if(isDestroyed()||isFinishing()||flight55!=null)return;
+                boolean dark=getSharedPreferences("desk-style",0).getBoolean("dark",false);
+                flight55=new FocusPanel(CampusActivity.this,dark,"personal",null);
+                flight55.onClose=()->{
+                    flight55=null;
+                    if(web!=null&&!isDestroyed()&&!isFinishing())web.evaluateJavascript("window.refresh55 && window.refresh55()",null);
+                };
+                flight55.showBlock(id,name,minutes);
+            });
         }
         @JavascriptInterface public String personal(){
             try{
@@ -518,5 +551,5 @@ public final class CampusActivity extends LocalActivity {
     @Override public void onBackPressed(){if(web!=null)web.evaluateJavascript("window.goBack ? goBack() : Campus.exit()",null);}
     @Override protected void onPause(){if(assistant!=null)assistant.stopFlow();if(web!=null)web.onPause();super.onPause();}
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
-    @Override protected void onDestroy(){cancelTransfer();if(assistant!=null)assistant.destroy();if(web!=null){web.removeJavascriptInterface("Win");web.removeJavascriptInterface("Campus");web.destroy();web=null;}super.onDestroy();}
+    @Override protected void onDestroy(){if(flight55!=null)flight55.dismiss();cancelTransfer();if(assistant!=null)assistant.destroy();if(web!=null){web.removeJavascriptInterface("Win");web.removeJavascriptInterface("Campus");web.destroy();web=null;}super.onDestroy();}
 }

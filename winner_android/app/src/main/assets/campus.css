@@ -209,3 +209,21 @@ aside button{margin-left:10px;background:transparent;color:#adffea;min-height:40
 main .focus54{background:linear-gradient(120deg,#163653,#075c55);color:white}
 .focus54 h2,.focus54 label,.focus54 small,.focus54 p{color:white}
 .focus54 h2{margin:10px 0;font-size:23px}.focus54 select{color:var(--ink);margin-top:4px}
+
+.energy55{padding:14px;border:1px solid var(--line);border-radius:18px;margin:16px 0;background:var(--paper)}
+.energy55 summary{font-weight:650;color:var(--teal);cursor:pointer}
+.bars55{display:flex;align-items:flex-end;margin:14px 0;gap:3px}
+.bars55 button{flex:1;display:grid;justify-items:center;padding:5px 0;gap:5px}
+.bars55 span{background:linear-gradient(145deg,#27ba97,#087567);border-radius:8px;width:64%}
+.strip55{height:350px;overflow:auto;overscroll-behavior:contain;background:var(--paper);border:1px solid var(--line);border-radius:20px;margin:12px 0}
+.lane55{position:relative;margin:12px 5px 50px}
+.line55,.block55{position:absolute;box-sizing:border-box}
+.line55{color:var(--sub);font-size:12px;width:100%;border-top:1px solid var(--line);padding:4px}
+.block55{display:flex;align-items:center;background:var(--line);color:var(--ink);border-radius:12px;padding:0 7px;font-size:14px;overflow:hidden}
+.block55 span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.free55{background:var(--mint);color:var(--teal);font-weight:650;padding-left:0;border-left:3px solid #179c88}
+.free55 button{background:transparent;font-size:21px;touch-action:none;padding:0 10px;user-select:none;min-width:44px}
+.lifting55{z-index:3;box-shadow:0 8px 16px #04363433;background:var(--teal);color:var(--paper)}
+.move55{border:2px solid var(--teal)}.move55 button:disabled{opacity:.4}
+.move55 label,.planning55 label{min-width:0;flex:1 1 116px}
+.planning55 article button{margin:5px 0;width:100%}

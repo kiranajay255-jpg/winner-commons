@@ -168,12 +168,25 @@ function inbox54(){
   box.append(btn('取消',()=>box.remove()));main.prepend(box);window.scrollTo(0,0)
  }
  function item(x,i){
-  const scheduled=book.events.find(e=>e.id===x.id);
+  const group=related55(x.id),scheduled=book.events.find(e=>e.id===x.id)||group[0];
   const c=card(info(meta(x)),title(x.name));
   const update=(action,fn)=>change(action,(n,u)=>{u.item=copy(x);u.index=i;fn(n)});
   if(!x.done){
    c.append(row(btn('完成',()=>update('完成',n=>n.rows[i].done=true),'primary'),btn('设为重点',()=>pin(x.id),'soft'),
     scheduled?btn('查看日程',()=>{day=scheduled.date;tab=0;calendar()}):btn('找空档',()=>x.name.length>56?flash('排程前请把标题缩至 56 字以内'):schedule(x))));
+   if(!scheduled)c.append(btn('自动拆分与排程',()=>x.name.length>56?flash('请先将标题缩至 56 字以内'):panel55(x),'soft'));
+   else if(group.length){
+    const actual=totals55();
+    c.append(p(stat55(group.reduce((s,e)=>s+length55(e),0),actual?group.reduce((s,e)=>s+(actual[e.id]||0),0):null)));
+    c.append(btn('查看时间块',()=>{day=group[0].date;tab=0;board55()}));
+    c.append(btn('弹性重排',()=>{
+     const saved=totals55();
+     if(!saved)return flash('无法核对航班记录，请稍后重试');
+     const remaining=group.filter(e=>!(e.id in saved)&&saved.active!==e.id&&(e.date>today()||e.date===today()&&minute55(e.begin)>=now55()));
+     if(!remaining.length)return flash('没有可重排的未来时间块');
+     panel55(x,remaining)
+    },'soft'))
+   }
    const more=el('details');more.append(el('summary','原句与管理'),p(x.raw),
     btn('移回输入框',()=>{
      if(scheduled)return flash('已有日程，请到课表编辑');
