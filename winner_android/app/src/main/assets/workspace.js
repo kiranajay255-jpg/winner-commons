@@ -291,7 +291,7 @@ function backupPage(){
 }
 
 function briefPage(){
- view('今日简报');
+ view('今日简报');main.append(btn('小 Win · 每日摘要与团队负荷',flow58,'soft'));
  main.append(row(btn('统一消息中心',()=>messageCenter(),'soft'),btn('可信设备协作空间',peerSpace)));
  const day=today(),events=occurrences(day),tasks=JSON.parse(Campus.personal?.()||'[]').filter(t=>!t.done&&t.due&&t.due<=day).sort((a,b)=>a.due.localeCompare(b.due));
  const due=book.cards.filter(c=>c.due<=day).length;

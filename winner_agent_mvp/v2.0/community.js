@@ -33,34 +33,55 @@
     }
   }
   function addVideo52(article,item){
+    if(item.deleted)return;
+    const create=document.querySelector('button[onclick="showCreateTaskModal()"]');
+    if(create&&!create.hidden&&getComputedStyle(create).display!=='none'&&typeof showCreateTaskModal==='function'){
+      article.append(button('转任务草稿',()=>{
+        showCreateTaskModal();
+        const title=document.getElementById('newTaskName');
+        if(title){title.value=String(item.title||item.body||'').slice(0,100);title.focus()}
+      }));
+    }
+    const marks=String(item.body||'').matchAll(/\[([0-4][0-9]):([0-5][0-9])\]#([1-9][0-9]{0,14})(?![0-9])/g);
+    let count=0;
+    for(const match of marks){
+      if(count++>=4)break;
+      const at=Number(match[1])*60+Number(match[2]);
+      if(at<=300)play58(article,Number(match[3]),0,at,'▶ 定位 '+match[0]);
+    }
     if(!item.video||item.deleted)return;
+    play58(article,item.seq,item.video.size,0,'▶ 播放视频 · '+(item.video.size/1048576).toFixed(1)+' MiB');
+  }
+  function play58(article,seq,knownSize,at,caption){
     const space=room,identity=who();
-    article.append(button('▶ 播放视频 · '+(item.video.size/1048576).toFixed(1)+' MiB',async()=>{
+    article.append(button(caption,async()=>{
       if(who()!==identity||room!==space)return;
       player52?.close();
       const dialog=el('dialog'),v=el('video'),label=el('p','正在核对视频…'),cancel=new AbortController();
       player52=dialog;v.controls=true;v.playsInline=true;v.style.cssText='display:block;width:min(76vw,800px);max-height:65vh;background:#111';
       dialog.append(label,v,button('引用时间点',()=>{
         const field=root().querySelector('[name=body]'),t=Math.floor(v.currentTime);
-        if(field&&identity===who()&&room===space){field.value+=' ['+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+'] ';dialog.close();field.focus()}
+        if(field&&identity===who()&&room===space){field.value+=' ['+String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')+']#'+seq+' ';field.dispatchEvent(new Event('input',{bubbles:true}));dialog.close();field.focus()}
       }),button('关闭',()=>dialog.close()));
       document.body.append(dialog);dialog.showModal();
       let url;
       dialog.onclose=()=>{cancel.abort();v.pause();if(url)URL.revokeObjectURL(url);dialog.remove();if(player52===dialog)player52=null};
       try{
-        const size=item.video.size;
+        const first=knownSize?null:await call('/api/community/action',{room:space,seq,index:0,action:'video_get'},cancel.signal);
+        const size=first?first.size:knownSize;
         if(!Number.isSafeInteger(size)||size<1||size>96*BLOCK52)throw Error();
         const bytes=new Uint8Array(size);let sha;
         for(let pos=0;pos<size;pos+=BLOCK52){
           if(!dialog.open||identity!==who()||room!==space)throw Error();
-          const part=await call('/api/community/action',{room:space,seq:item.seq,index:pos/BLOCK52,action:'video_get'},cancel.signal);
+          const part=pos===0&&first?first:await call('/api/community/action',{room:space,seq,index:pos/BLOCK52,action:'video_get'},cancel.signal);
           const raw=atob(part.data);if(part.size!==size||raw.length!==Math.min(BLOCK52,size-pos))throw Error();
           bytes.set(Uint8Array.from(raw,x=>x.charCodeAt(0)),pos);sha=part.sha;
           label.textContent='接收视频 · '+Math.round(100*(pos+raw.length)/size)+'%';
         }
         if(await digest52(bytes)!==sha||!dialog.open||identity!==who()||room!==space)throw Error();
+        v.addEventListener('loadedmetadata',()=>{if(at)v.currentTime=Math.min(at,Math.max(0,v.duration-0.05));v.play().catch(()=>{})},{once:true});
         v.src=url=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}));
-        label.textContent='已核验 · 仅当前会话';v.play().catch(()=>{});
+        label.textContent='已核验 · 仅当前会话';
       }catch{label.textContent='视频不可用，请检查权限或网络'}
     }));
   }

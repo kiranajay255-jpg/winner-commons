@@ -58,7 +58,7 @@ function openJump(){
  const close=()=>jump.close();
  const f=field('查找功能','','search',32),list=el('section','','jumpGrid');
  const links=[
-  ['校园与学业',()=>open57()],['时间块',board55],['智能收集箱',inbox54],['今日简报',briefPage],['消息中心',()=>messageCenter()],['设备协作',peerSpace],['小 Win',()=>workspace()],
+  ['团队工作流',flow58],['校园与学业',()=>open57()],['时间块',board55],['智能收集箱',inbox54],['今日简报',briefPage],['消息中心',()=>messageCenter()],['设备协作',peerSpace],['小 Win',()=>workspace()],
   ['智能体任务',()=>missions()],['成长档案',growth],['备份恢复',backupPage],['拍照制卡',scanPage],['思维导图',mapList],
   ...['课表','约时间','知识笔记','会议纪要','学习中心'].map((name,i)=>[name,()=>{tab=i;query='';render()}])
  ];
@@ -93,7 +93,7 @@ function confirmAction(msg,run){
  const c=card(p(msg),row(btn('保留',()=>c.remove()),btn('确认',()=>{c.remove();run()},'danger')));
  main.prepend(c);window.scrollTo(0,0)
 }
-window.goBack=()=>main.classList.contains('school57')?(main.classList.contains('home57')?exit57():home57()):main.classList.contains('planning55')?(main.querySelector('.studyPlan56')?study():inbox54()):main.querySelector('.strip55')?calendar():main.querySelector('.capture54')?Campus.exit():jump.open?jump.close():editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
+window.goBack=()=>main.classList.contains('school57')?(main.classList.contains('home57')?exit57():home57()):main.classList.contains('planning55')?(main.querySelector('.workPlan58')?flow58():main.querySelector('.studyPlan56')?study():inbox54()):main.querySelector('.strip55')?calendar():main.querySelector('.capture54')?Campus.exit():jump.open?jump.close():editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
 $('#back').onclick=window.goBack;
 function commit(change,after=render,sync=false){
  const next=copy(book);change(next);if(!sync){track(next,book);trackCards(next,book)}
@@ -428,7 +428,7 @@ function detail(n){
  const related=book.notes.filter(x=>x.id===n.link||x.link===n.id);
  for(const x of related)main.append(btn((x.id===n.link?'关联 · ':'引用本文 · ')+x.name,()=>detail(x),'soft'));
  if(n.meeting){
-   main.append(title('小 Win · 行动项复核'),p('按本机规则提取。核对后只加入个人计划，不会给他人派单。'));
+   main.append(btn('提取任务与责任人 · 加入工作流',()=>wizard58(n),'primary'),title('小 Win · 行动项复核'),p('按本机规则提取。核对后只加入个人计划，不会给他人派单。'));
    const actions=extract(n.body);
    if(!actions.length)main.append(p('未发现行动项，请按模板填写。'));
    for(const a of actions){
@@ -458,7 +458,7 @@ try{
  studyState(book);brainState(book);book.maps??=[];
  for(const e of book.events)book.clocks[e.id]??={[book.me]:1};
  const notice=acceptNewBatches();
- const initial=Campus.searchTerm?.(),desk=Campus.desk?.();if(desk==="capture")inbox54();else if(desk==="tasks")missions();else if(desk==="center")messageCenter();else if(desk==="peers")peerSpace();else if(desk==="brief")briefPage();else if(desk==="sync")wireless();else if(desk==="backup")backupPage();else if(desk==="growth")growth();else if(typeof initial==="string")workspace(initial);else render();if(notice)flash(notice)
+ const initial=Campus.searchTerm?.(),desk=Campus.desk?.();if(desk==="workflow58")flow58();else if(desk==="message58")take58();else if(desk==="capture")inbox54();else if(desk==="tasks")missions();else if(desk==="center")messageCenter();else if(desk==="peers")peerSpace();else if(desk==="brief")briefPage();else if(desk==="sync")wireless();else if(desk==="backup")backupPage();else if(desk==="growth")growth();else if(typeof initial==="string")workspace(initial);else render();if(notice)flash(notice)
 }catch{
  main.replaceChildren(card(title('校园资料暂时无法打开'),p('已保留原文件，请返回后重试。')))
 }

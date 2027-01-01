@@ -245,3 +245,8 @@ main .focus54{background:linear-gradient(120deg,#163653,#075c55);color:white}
 .school57 .scope57 span{overflow-wrap:anywhere}
 .school57 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .school57 .grid button{padding:6px 0;font-size:14px}
+
+.check58{display:flex;align-items:center;gap:10px;font-weight:600;color:var(--teal)}
+.check58 input{width:19px;height:19px;min-height:0;margin:8px 0;accent-color:var(--teal)}
+main article .row>label{flex:1 1 110px;min-width:0}
+main .hero h2{color:white;font-size:1.34rem}

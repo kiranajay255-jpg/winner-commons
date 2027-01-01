@@ -846,22 +846,46 @@ public final class CloudDesk extends LocalActivity {
                 if(!here50(e))throw new IOException();
                 return talk50(s,"/api/community/action",data);
             }
+            void capture58(JSONObject item){
+                if(!here50(e))return;
+                try{
+                    String title=item.optString("title").trim(),bodyText=item.optString("body").trim();
+                    String line=(title.isEmpty()?bodyText:title+" "+bodyText).replace('\n',' ').trim();
+                    if(line.isEmpty())return;
+                    String created=item.optString("created");
+                    JSONObject draft=new JSONObject().put("seq",item.getLong("seq"))
+                      .put("key",DraftStore.hash(draftId(s)+"|"+room+"|"+item.getLong("seq")))
+                      .put("date",created.length()>=10?created.substring(0,10):"")
+                      .put("name",line.substring(0,Math.min(120,line.length())));
+                    startActivity(new Intent(CloudDesk.this,CampusActivity.class).putExtra("desk","message58").putExtra("task58",draft.toString()));
+                }catch(Exception ex){message.setText("未能创建本机待办");}
+            }
             void media(LinearLayout container,JSONObject item){
+                if(item.optInt("deleted")!=0)return;
+                container.addView(btn("转本机待办",false,()->capture58(item)));
+                java.util.regex.Matcher match=java.util.regex.Pattern.compile("\\[([0-4][0-9]):([0-5][0-9])\\]#([1-9][0-9]{0,14})(?![0-9])").matcher(item.optString("body"));
+                for(int i=0;i<4&&match.find();i++){
+                    int at=Integer.parseInt(match.group(1))*60+Integer.parseInt(match.group(2));
+                    if(at<=300)video58(container,Long.parseLong(match.group(3)),0,at,"▶ 定位 "+match.group());
+                }
                 JSONObject metadata=item.optJSONObject("video");
                 if(metadata==null)return;
                 int size=metadata.optInt("size");
-                Button play=btn(String.format(Locale.ROOT,"▶  播放视频 · %.1f MiB",size/1048576.0),false,()->{});
+                video58(container,item.optLong("seq"),size,0,String.format(Locale.ROOT,"▶  播放视频 · %.1f MiB",size/1048576.0));
+            }
+            void video58(LinearLayout container,long seq,int size,int at,String label){
+                Button play=btn(label,false,()->{});
                 play.setOnClickListener(x->{
                     play.setEnabled(false);message.setText("正在核验视频…");
                     social50.execute(()->{
                         try{
                             File file=File.createTempFile("play52",".mp4",getCacheDir());
-                            try{Clip52.fetch(file,room,item.getLong("seq"),size,this::api);}
+                            try{Clip52.fetch(file,room,seq,size,this::api);}
                             catch(Exception failure){file.delete();throw failure;}
                             runOnUiThread(()->{
                                 play.setEnabled(true);
                                 if(!here50(e)){file.delete();return;}
-                                message.setText("已核验视频");Clip52.play(CloudDesk.this,file,input);
+                                message.setText("已核验视频");Clip52.play(CloudDesk.this,file,input,seq,at);
                             });
                         }catch(Exception ex){runOnUiThread(()->{if(here50(e)){play.setEnabled(true);message.setText("获取失败，请刷新会话或检查网络");}});}
                     });

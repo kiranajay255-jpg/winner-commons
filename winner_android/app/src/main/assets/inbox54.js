@@ -123,7 +123,7 @@ function inbox54(){
  }
  input.onkeydown=e=>{if(!e.isComposing&&e.key==='Enter'){e.preventDefault();collect()}};
  const lead=card(form,preview,details,row(btn('收进箱子',collect,'primary'),btn('清空输入',()=>change('清空输入',n=>n.draft=''))),status);
- lead.classList.add('capture54');main.append(lead);
+ lead.classList.add('capture54');main.append(lead,btn('团队工作流 · 摘要与排程',flow58,'soft'));
  if(state.undo)main.append(btn('撤销上次'+state.undo.label,()=>{
   if(!input.isConnected||status.textContent.startsWith('未保存'))return;
   const n=copy(state),u=n.undo;
@@ -133,7 +133,8 @@ function inbox54(){
   n.pin=u.pin;n.day=u.day;delete n.undo;if(store(n))inbox54()
  },'soft'));
  const personal=JSON.parse(Campus.personal?.()||'[]').filter(t=>!t.done&&t.title&&t.id).map(t=>({id:'p:'+t.id,name:t.title,due:t.due,start:t.start,plan:true}));
- const picks=rank54([...state.rows,...personal],state.day===todayKey?state.pin:'',todayKey,stamp);
+ const work=tasks58().filter(t=>!t.done&&!deps58(t).length).map(t=>({...t,id:'work'+t.id,work:true}));
+ const picks=rank54([...state.rows,...personal,...work],state.day===todayKey?state.pin:'',todayKey,stamp);
  const best=picks[0];
  const pin=id=>change('设定重点',n=>{n.pin=id;n.day=today()});
  if(best){
@@ -145,7 +146,7 @@ function inbox54(){
   if(picks.length>1)top.append(choices);
   main.append(top)
  }
- function meta(x){return [x.plan?'个人计划':'收集箱',x.due,x.at,x.minutes?x.minutes+' 分钟':'',x.place].filter(Boolean).join(' · ')}
+ function meta(x){return [x.work?'工作流':x.plan?'个人计划':'收集箱',x.due,x.at,x.minutes?x.minutes+' 分钟':'',x.place].filter(Boolean).join(' · ')}
  function schedule(x){
   const d=x.due&&x.due>=today()?x.due:today(),len=Number(x.minutes||25);
   const now=new Date(),start=d===today()?now.getHours()*60+now.getMinutes()+1:0;

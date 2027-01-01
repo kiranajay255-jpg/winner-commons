@@ -59,8 +59,9 @@ function related55(id){
 }
 function panel55(x,existing=[]){
  view(existing.length?'弹性重排':'拆成时间块',true);main.classList.add('planning55');
+ if(x.work58)main.append(el('span','','workPlan58'));
  if(x.study56)main.append(el('span','','studyPlan56'));
- const first=field('从哪天开始',x.due&&x.due>=today()?x.due:today(),'date');
+ const first=field('从哪天开始',!x.work58&&x.due&&x.due>=today()?x.due:today(),'date');
  const cap=select('单块上限',['25','45','60','90'],'45'),space=select('缓冲分钟',['0','5','10','15'],'5');
  const mode=select('优先顺序',['精力高峰','尽早做完'],'精力高峰');
  const days=select('范围',['仅当天','连续 3 天','连续 7 天'],'连续 3 天');
@@ -68,14 +69,14 @@ function panel55(x,existing=[]){
  const results=el('section'),skip=existing.map(e=>e.id);
  main.append(card(title(x.name),p(total+' 分钟 · '+(existing.length?'只移动选中任务尚未开始且没有航班成果的时间块，保留各块时长。':'均分任务，余数按顺序分给前几块。')),
    first,row(mode,space),existing.length?days:row(cap,days),
-   info('每天 06:00–23:00，优先当天。缓冲也适用于课程前后。'+(x.at?'首块优先靠近 '+x.at+'。':'')+'确认后进入可同步日程。')),results,btn(x.study56?'返回学习中心':'返回收集箱',x.study56?study:inbox54));
+   info('每天 06:00–23:00，优先当天。缓冲也适用于课程前后。'+(x.at?'首块优先靠近 '+x.at+'。':'')+'确认后进入可同步日程。')),results,btn(x.work58?'返回工作流':x.study56?'返回学习中心':'返回收集箱',x.work58?flow58:x.study56?study:inbox54));
  function preview(){
   results.replaceChildren();
   const start=val(first),rest=Number(val(space));
   if(!valid(start)||start<today())return results.append(info('请选择今天或之后的日期'));
   const parts=existing.length?existing.map(length55):divide55(total,+val(cap));
   const options={days:Array.from({length:[1,3,7][days.controlEl.selectedIndex]},(_,i)=>shift(start,i)),parts,
-   busy:d=>occurrences(d).filter(e=>!skip.includes(e.id)),curve:curve55(),rest,mode:val(mode)==='尽早做完'?'early':'energy',
+   busy:d=>occurrences(d).filter(e=>!skip.includes(e.id)).concat((x.blocked||[]).filter(e=>e.date===d)),curve:curve55(),rest,mode:val(mode)==='尽早做完'?'early':'energy',
    earliest:d=>d===today()?now55():0,anchor:x.at?minute55(x.at):null};
   let times=fit55(options);
   if(times.length<parts.length){
@@ -101,6 +102,7 @@ function panel55(x,existing=[]){
    commit(b=>{
     b.events=b.events.filter(e=>!skip.includes(e.id)).concat(next);
     if(group.length)(b.groups55??={})[x.id]=group;
+    if(x.work58)(b.plan58??={})[x.work58]=x.id;
     if(x.study56){
      (b.study56??={})[today()]=group;
      const deck=b.decks56??={};
@@ -228,6 +230,8 @@ function board55(){
   const c=card(info(e.begin+' – '+e.finish+'　'+e.place),title(e.name),p(stat55(time,actual?(actual[e.id]||0):null)));
   c.append(row(btn('移动',()=>move55(e,e.begin),'soft'),btn('专注航班',()=>Campus.flight55(e.id,e.name,Math.min(120,time)),'primary')));
   if(book.decks56?.[e.id]?.length)c.append(btn('本块复习卡 · '+book.decks56[e.id].length+' 张',()=>openBatch56(book.decks56[e.id]),'soft'));
+  const task=tasks58().find(t=>book.plan58?.['w'+t.id]&&related55(book.plan58['w'+t.id]).some(x=>x.id===e.id));
+  if(task)c.append(btn('工作流 · '+task.name,flow58));
   if(time>120)c.append(info('单次航班最多 120 分钟，可分次保存。'));
   main.append(c)
  }

@@ -46,11 +46,16 @@ final class Clip52 {
         return clip;
     }
     static void fetch(File file,String room,long seq,int size,Api api)throws Exception{
+        JSONObject first=null;
+        if(size==0){
+            first=api.call(new JSONObject().put("action","video_get").put("room",room).put("seq",seq).put("index",0));
+            size=first.getInt("size");
+        }
         if(size<1||size>MAX)throw new IOException();
         MessageDigest hash=MessageDigest.getInstance("SHA-256");String expected="";
         try(OutputStream out=new FileOutputStream(file)){
             for(int start=0;start<size;start+=BLOCK){
-                JSONObject part=api.call(new JSONObject().put("action","video_get").put("room",room).put("seq",seq).put("index",start/BLOCK));
+                JSONObject part=start==0&&first!=null?first:api.call(new JSONObject().put("action","video_get").put("room",room).put("seq",seq).put("index",start/BLOCK));
                 byte[] raw=Base64.decode(part.getString("data"),Base64.DEFAULT);
                 if(part.getInt("size")!=size||raw.length!=Math.min(BLOCK,size-start))throw new IOException();
                 out.write(raw);hash.update(raw);expected=part.getString("sha");
@@ -58,7 +63,7 @@ final class Clip52 {
         }
         if(!Queue46.hex(hash.digest()).equals(expected))throw new IOException();
     }
-    static void play(Activity owner,File file,EditText reply){
+    static void play(Activity owner,File file,EditText reply,long seq,int at){
         Dialog d=new Dialog(owner,android.R.style.Theme_Material_NoActionBar);
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         LinearLayout box=new LinearLayout(owner);box.setOrientation(1);
@@ -67,12 +72,12 @@ final class Clip52 {
         Button quote=new Button(owner),close=new Button(owner);close.setText("关闭");
         quote.setText("把当前时间点加入输入框");
         quote.setOnClickListener(x->{int n=v.getCurrentPosition()/1000;
-            reply.append(String.format(Locale.ROOT," [%02d:%02d] ",n/60,n%60));d.dismiss();});
+            reply.append(String.format(Locale.ROOT," [%02d:%02d]#%d ",n/60,n%60,seq));d.dismiss();});
         close.setOnClickListener(x->d.dismiss());
         if(reply.isAttachedToWindow())box.addView(quote);box.addView(close);
         d.setContentView(box);d.setOnDismissListener(x->{v.stopPlayback();file.delete();});
         v.setOnErrorListener((mp,a,b)->{d.dismiss();Toast.makeText(owner,"无法播放此编码",0).show();return true;});
-        v.setMediaController(controls);v.setOnPreparedListener(mp->{file.delete();v.start();});
+        v.setMediaController(controls);v.setOnPreparedListener(mp->{file.delete();if(at>0)v.seekTo(Math.min(at*1000,Math.max(0,mp.getDuration()-1)));v.start();});
         d.show();v.setVideoPath(file.getAbsolutePath());
     }
 }

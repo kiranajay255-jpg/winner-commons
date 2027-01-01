@@ -230,6 +230,11 @@ public final class CampusActivity extends LocalActivity {
                 flight55.showBlock(id,name,minutes);
             });
         }
+        @JavascriptInterface public String take58(){
+            String value=getIntent().getStringExtra("task58");
+            getIntent().removeExtra("task58");
+            return value==null?"":value;
+        }
         @JavascriptInterface public String personal(){
             try{
                 String value=plans.load("list");
@@ -591,7 +596,7 @@ public final class CampusActivity extends LocalActivity {
             public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return true;}
             public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
                 String url=request.getUrl().toString().split("[?]",2)[0];
-                for(String asset:new String[]{"campus.html","campus.css","campus.js","study.js","schedule-sync.js","brain.js","wireless.js","workspace.js"}){
+                for(String asset:new String[]{"campus.html","campus.css","campus.js","study.js","schedule-sync.js","inbox54.js","blocks55.js","deep56.js","school57.js","flow58.js","brain.js","wireless.js","workspace.js"}){
                     if(url.equals(ORIGIN+asset))try{
                         return new WebResourceResponse(asset.endsWith(".js")?"text/javascript":asset.endsWith(".css")?"text/css":"text/html",
                             "UTF-8",getAssets().open(asset));
