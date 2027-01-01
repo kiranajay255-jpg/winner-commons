@@ -241,6 +241,42 @@ public final class CampusActivity extends LocalActivity {
             for(int i=0;i<3;i++)getSystemService(android.app.job.JobScheduler.class).cancel(WorkspaceJob.ID+i);
         }
 
+        private int opened57=-1;
+        private String revision57;
+        private DraftStore store57(int profile){return new DraftStore(CampusActivity.this,"sit-campus57-"+profile);}
+        @JavascriptInterface public String read57(int profile){
+            synchronized(CampusActivity.class){
+                opened57=-1;revision57=null;
+                if(profile<0||profile>2)return "!";
+                try{
+                    String raw=store57(profile).load("term");
+                    revision57=DraftStore.hash(raw);opened57=profile;return raw;
+                }catch(Exception ex){return "!";}
+            }
+        }
+        @JavascriptInterface public boolean save57(int profile,String value){
+            synchronized(CampusActivity.class){
+                if(profile!=opened57||revision57==null||value==null||value.length()>64000)return false;
+                try{
+                    DraftStore vault=store57(profile);
+                    if(!revision57.equals(DraftStore.hash(vault.load("term"))))return false;
+                    JSONObject obj=new JSONObject(value);
+                    obj.getJSONArray("rules");obj.getJSONArray("courses");obj.getJSONArray("agenda");
+                    vault.save("term",value);
+                    if(!value.equals(vault.load("term")))return false;
+                    revision57=DraftStore.hash(value);return true;
+                }catch(Exception ex){return false;}
+            }
+        }
+        @JavascriptInterface public void sit57(){pick52(357,"application/pdf");}
+        @JavascriptInterface public void site57(int id){
+            if(id!=0&&id!=1)return;
+            String address=id==1?"https://info.sit.edu.cn/bmfw/bszn/tw.htm":"https://www.sit.edu.cn/";
+            runOnUiThread(()->{
+                try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(address)));}
+                catch(Exception missing){android.widget.Toast.makeText(CampusActivity.this,"请在浏览器打开 "+address,1).show();}
+            });
+        }
         @JavascriptInterface public void table52(){pick52(352,"*/*");}
         @JavascriptInterface public void locate56(String digest,int page){
             if(digest==null||!digest.matches("[0-9a-f]{64}")||page<0)return;
@@ -451,6 +487,17 @@ public final class CampusActivity extends LocalActivity {
     @Override protected void onActivityResult(int request,int result,android.content.Intent data){
         super.onActivityResult(request,result,data);
         if(request>=311&&request<=316){if(assistant!=null)assistant.result(request,result,data);return;}
+        if(request==357){
+            if(result!=RESULT_OK||data==null||data.getData()==null)return;
+            android.net.Uri source=data.getData();
+            if(!"content".equals(source.getScheme()))return;
+            new Thread(()->{
+                try(java.io.InputStream in=getContentResolver().openInputStream(source)){
+                    String rows=Sit57.parse(PublicLibrary.read(in,2000000));
+                    reply("onSit57",rows,"");
+                }catch(Exception ex){reply("onSit57","","无法完整识别，未写入。请选择上应大个人横版周课表原件或使用 CSV 入口。");}
+            },"sit-term").start();return;
+        }
         if(request==356){
             String expected=expected56;expected56=null;
             if(expected!=null&&result==RESULT_OK&&data!=null&&data.getData()!=null)

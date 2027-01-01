@@ -58,7 +58,7 @@ function openJump(){
  const close=()=>jump.close();
  const f=field('查找功能','','search',32),list=el('section','','jumpGrid');
  const links=[
-  ['时间块',board55],['智能收集箱',inbox54],['今日简报',briefPage],['消息中心',()=>messageCenter()],['设备协作',peerSpace],['小 Win',()=>workspace()],
+  ['校园与学业',()=>open57()],['时间块',board55],['智能收集箱',inbox54],['今日简报',briefPage],['消息中心',()=>messageCenter()],['设备协作',peerSpace],['小 Win',()=>workspace()],
   ['智能体任务',()=>missions()],['成长档案',growth],['备份恢复',backupPage],['拍照制卡',scanPage],['思维导图',mapList],
   ...['课表','约时间','知识笔记','会议纪要','学习中心'].map((name,i)=>[name,()=>{tab=i;query='';render()}])
  ];
@@ -85,7 +85,7 @@ function view(name,edit=false){
  if(!edit)['课表','约时间','笔记','纪要','学习'].forEach((name,i)=>{
    const b=btn(name,()=>{tab=i;query='';render()});b.setAttribute('aria-pressed',String(i===tab));nav.append(b)
  });
- main.classList.remove('planning55');main.replaceChildren(el('h1',name));
+ main.classList.remove('planning55','school57','home57');window.onSit57=null;main.replaceChildren(el('h1',name));
  if(main.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
   main.animate([{opacity:.78,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});window.scrollTo(0,0);
 }
@@ -93,7 +93,7 @@ function confirmAction(msg,run){
  const c=card(p(msg),row(btn('保留',()=>c.remove()),btn('确认',()=>{c.remove();run()},'danger')));
  main.prepend(c);window.scrollTo(0,0)
 }
-window.goBack=()=>main.classList.contains('planning55')?(main.querySelector('.studyPlan56')?study():inbox54()):main.querySelector('.strip55')?calendar():main.querySelector('.capture54')?Campus.exit():jump.open?jump.close():editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
+window.goBack=()=>main.classList.contains('school57')?(main.classList.contains('home57')?exit57():home57()):main.classList.contains('planning55')?(main.querySelector('.studyPlan56')?study():inbox54()):main.querySelector('.strip55')?calendar():main.querySelector('.capture54')?Campus.exit():jump.open?jump.close():editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
 $('#back').onclick=window.goBack;
 function commit(change,after=render,sync=false){
  const next=copy(book);change(next);if(!sync){track(next,book);trackCards(next,book)}
@@ -200,7 +200,7 @@ function parse52(raw,bells){
  return {term:rows[0][1],prefix:JSON.stringify(rows[0].slice(0,2)),events:[...map.values()],stopped:changes.filter(x=>x.action==='停课').map(x=>x.k)}
 }
 function import52(){
- view('上应大 · 本人课表',true);
+ view('上应大 · 本人课表',true);main.append(btn('个人 PDF 导入 · 独立校园空间',()=>{open57();if(school57)import57()},'soft'));
  const source=field('粘贴 CSV 或表格','', 'area',500000),time=field('各节时间 · 按本人实际作息核对','08:00-08:45,08:45-09:30,10:00-10:45,10:45-11:30','area',600);
  const result=el('section'),reset=()=>result.replaceChildren();
  source.controlEl.oninput=time.controlEl.oninput=reset;
@@ -296,7 +296,7 @@ function calendar(){
  const jump=field('跳至日期',day,'date');jump.controlEl.onchange=()=>{if(valid(val(jump))){day=val(jump);render()}};
  const chooser=el('details');chooser.append(el('summary','选择日期与管理全部安排'),jump);
  for(const e of book.events)chooser.append(row(btn(e.name+' · '+e.date+' · '+e.rule,()=>eventForm(e)),btn('删除整组',()=>remove(e,false),'danger')));
- main.append(row(btn('课表同步',syncPage,'soft'),btn('学习中心',study)),chooser);
+ main.append(row(btn('校园与学业',()=>open57(),'primary'),btn('课表同步',syncPage,'soft'),btn('学习中心',study)),chooser);
  if(!entries.length)main.append(card(title('这一天暂无安排'),p('可添加课程、考试、例会或个人日程。')));
  for(const e of entries){
    const conflict=entries.some(x=>x!==e&&x.begin<e.finish&&x.finish>e.begin);

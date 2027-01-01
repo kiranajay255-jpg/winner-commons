@@ -234,3 +234,14 @@ main .focus54{background:linear-gradient(120deg,#163653,#075c55);color:white}
 .links56 article{border-top:1px solid var(--line);border-radius:0;padding:12px 0 0}
 .excerpt56{border-left:3px solid #24ad93;background:var(--mint);color:var(--ink);border-radius:0 14px 14px 0;margin:12px 0;padding:14px;white-space:pre-wrap;line-height:1.8}
 .read52 mark{background:#ffe39c;color:#372b19;border-radius:4px}
+
+.school57 .hero{background:linear-gradient(115deg,#163b60,#086759);color:#fff}
+.school57 .hero h2{font-size:1.35rem;margin:10px 0;color:white}
+.school57 .row>label{flex:1 1 120px;min-width:0}
+.school57 .row{margin-bottom:10px}
+.school57 .scope57{display:flex;gap:10px;align-items:center;min-height:46px}
+.school57 .scope57 input{width:19px;height:19px;min-height:0;margin:0;flex-shrink:0}
+.school57 article{border:1px solid var(--line)}
+.school57 .scope57 span{overflow-wrap:anywhere}
+.school57 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.school57 .grid button{padding:6px 0;font-size:14px}
