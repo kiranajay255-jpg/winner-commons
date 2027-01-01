@@ -117,13 +117,17 @@ function materials(e){
  if(!notes.length)main.append(p('可关联课程大纲、读书笔记或复习提纲。资料与卡片仅留在本机。'))
 }
 function graph(root){
- view('知识图谱');
+ view('知识图谱');main.append(btn('小 Win · 跨领域探索',()=>explore59(),'soft'));
  const nodes=new Map(),edge=(a,b)=>{if(nodes.has(a)&&nodes.has(b)){nodes.get(a).to.add(b);nodes.get(b).to.add(a)}};
  const put=(id,type,name,open)=>nodes.set(id,{id,type,name,open,to:new Set()});
  for(const e of book.events)put(e.id,'日程',e.name,()=>materials(e));
  for(const d of book.docs)put(d.id,'资料',d.name,()=>reader(d));
  for(const n of book.notes)put(n.id,n.meeting?'纪要':'笔记',n.name,()=>detail(n));
  for(const c of book.cards)put(c.id,'卡片',c.q,()=>cardForm(c));
+ for(const x of book.ideas59||[]){
+  put(x.id,'灵感',x.name,()=>idea59(x));
+  for(const id of x.refs)edge(x.id,id)
+ }
  for(const n of book.notes)edge(n.id,n.link);
  for(const d of book.docs)edge(d.id,d.course);
  for(const c of book.cards){edge(c.id,c.doc);edge(c.id,c.course);edge(c.id,c.note)}

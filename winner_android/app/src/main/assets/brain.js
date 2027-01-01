@@ -187,7 +187,7 @@ function mistakes(){
  main.append(btn('返回学习中心',study))
 }
 function growth(){
- view('个人成长档案');
+ view('个人成长档案');main.append(btn('每周复盘 · 目标与时间',()=>review59(),'soft'));
  main.append(btn('我的数字作品集',()=>portfolio(),'primary'));annualReport();
  const days=Object.keys(book.practice).filter(x=>book.practice[x]>0),last=book.tests.slice(-7);
  const n=last.reduce((a,t)=>a+t.total,0),ok=last.reduce((a,t)=>a+t.correct,0);

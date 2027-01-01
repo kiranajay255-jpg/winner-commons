@@ -58,7 +58,7 @@ function openJump(){
  const close=()=>jump.close();
  const f=field('查找功能','','search',32),list=el('section','','jumpGrid');
  const links=[
-  ['团队工作流',flow58],['校园与学业',()=>open57()],['时间块',board55],['智能收集箱',inbox54],['今日简报',briefPage],['消息中心',()=>messageCenter()],['设备协作',peerSpace],['小 Win',()=>workspace()],
+  ['每周复盘',()=>review59()],['灵感库',()=>shelf59()],['团队工作流',flow58],['校园与学业',()=>open57()],['时间块',board55],['智能收集箱',inbox54],['今日简报',briefPage],['消息中心',()=>messageCenter()],['设备协作',peerSpace],['小 Win',()=>workspace()],
   ['智能体任务',()=>missions()],['成长档案',growth],['备份恢复',backupPage],['拍照制卡',scanPage],['思维导图',mapList],
   ...['课表','约时间','知识笔记','会议纪要','学习中心'].map((name,i)=>[name,()=>{tab=i;query='';render()}])
  ];

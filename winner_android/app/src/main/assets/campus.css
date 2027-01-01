@@ -250,3 +250,10 @@ main .focus54{background:linear-gradient(120deg,#163653,#075c55);color:white}
 .check58 input{width:19px;height:19px;min-height:0;margin:8px 0;accent-color:var(--teal)}
 main article .row>label{flex:1 1 110px;min-width:0}
 main .hero h2{color:white;font-size:1.34rem}
+
+main .sky59{background:radial-gradient(ellipse at top right,#396994,transparent 68%),linear-gradient(125deg,#103937,#105e58);overflow-wrap:anywhere}
+main .sky59 small,main .sky59 p,.bars59{color:#ecfffb}
+.bars59{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:end;gap:4px;margin-top:18px;font-size:12px;font-variant-numeric:tabular-nums}
+.bars59 div{display:grid;justify-items:center;gap:6px}
+.bars59 i{width:54%;max-width:24px;border-radius:7px;background:linear-gradient(#c1ffde,#6bcac4)}
+.meter59{display:block;width:100%;height:9px;margin:5px 0 15px;accent-color:var(--teal)}

@@ -121,7 +121,7 @@ function flow58(){
  const finished=all.filter(t=>t.ended===todayKey&&t.done).length;
  const summary='已完成 '+finished+' 项 · 逾期 '+late.length+' 项 · 等待前置 '+(todo.length-ready.length)+' 项';
  const hero=add(el('section','','hero'),info('小 Win · '+todayKey),title(first?'先做 '+first.name:todo.length?'先解决前置任务':'今天的清单已清空'),p(summary),btn('＋ 新任务',()=>edit58()));
- main.append(hero,row(btn('纪要提取',()=>{tab=3;notes()}),btn('统一排程',()=>planner58(),'soft'),btn('今日简报',briefPage)));
+ main.append(hero,row(btn('纪要提取',()=>{tab=3;notes()}),btn('统一排程',()=>planner58(),'soft'),btn('今日简报',briefPage)),btn('本周复盘与灵感',()=>review59(),'soft'));
  const load=el('details','','links56');load.append(el('summary','团队负荷 · 未来七天'),p('仅统计本机录入的任务。分钟包含逾期和七天内到期的预估工作，不含无截止日任务。按责任人文字合并。'));
  const people=load58(all,todayKey);
  for(const x of people){
