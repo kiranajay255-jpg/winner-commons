@@ -58,7 +58,7 @@ function openJump(){
  const close=()=>jump.close();
  const f=field('查找功能','','search',32),list=el('section','','jumpGrid');
  const links=[
-  ['今日简报',briefPage],['消息中心',()=>messageCenter()],['设备协作',peerSpace],['小 Win',()=>workspace()],
+  ['智能收集箱',inbox54],['今日简报',briefPage],['消息中心',()=>messageCenter()],['设备协作',peerSpace],['小 Win',()=>workspace()],
   ['智能体任务',()=>missions()],['成长档案',growth],['备份恢复',backupPage],['拍照制卡',scanPage],['思维导图',mapList],
   ...['课表','约时间','知识笔记','会议纪要','学习中心'].map((name,i)=>[name,()=>{tab=i;query='';render()}])
  ];
@@ -93,7 +93,7 @@ function confirmAction(msg,run){
  const c=card(p(msg),row(btn('保留',()=>c.remove()),btn('确认',()=>{c.remove();run()},'danger')));
  main.prepend(c);window.scrollTo(0,0)
 }
-window.goBack=()=>jump.open?jump.close():editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
+window.goBack=()=>main.querySelector('.capture54')?Campus.exit():jump.open?jump.close():editing?confirmAction('放弃未保存的内容并返回？',render):Campus.exit();
 $('#back').onclick=window.goBack;
 function commit(change,after=render,sync=false){
  const next=copy(book);change(next);if(!sync){track(next,book);trackCards(next,book)}
@@ -289,7 +289,7 @@ function calendar(){
  view('我的日程');
  const entries=occurrences(day),week=monday(day);
  const total=Array.from({length:7},(_,i)=>occurrences(shift(week,i)).length).reduce((a,b)=>a+b,0);
- main.append(add(el('section','','hero'),info(day+'  '+dayName(day)),el('h1',entries.length+' 项安排'),p('本周共 '+total+' 项 · 本机日程'),btn('＋ 新建安排',()=>eventForm())),days(day,s=>{day=s;render()}));
+ main.append(add(el('section','','hero'),info(day+'  '+dayName(day)),el('h1',entries.length+' 项安排'),p('本周共 '+total+' 项 · 本机日程'),row(btn('＋ 一句话收集',inbox54),btn('新建安排',()=>eventForm()))),days(day,s=>{day=s;render()}));
  main.append(row(btn('找空档',()=>quick52(),'primary'),btn('月历',month52),btn('导入课表',import52)));
  const now52=new Date().toTimeString().slice(0,5),next52=entries.find(e=>day!==today()||e.finish>now52);
  if(next52)main.querySelector('.hero').prepend(info((day===today()&&next52.begin<=now52?'进行中':'日程速览')+'　'+next52.begin+'　'+next52.name));
@@ -458,7 +458,7 @@ try{
  studyState(book);brainState(book);book.maps??=[];
  for(const e of book.events)book.clocks[e.id]??={[book.me]:1};
  const notice=acceptNewBatches();
- const initial=Campus.searchTerm?.(),desk=Campus.desk?.();if(desk==="tasks")missions();else if(desk==="center")messageCenter();else if(desk==="peers")peerSpace();else if(desk==="brief")briefPage();else if(desk==="sync")wireless();else if(desk==="backup")backupPage();else if(desk==="growth")growth();else if(typeof initial==="string")workspace(initial);else render();if(notice)flash(notice)
+ const initial=Campus.searchTerm?.(),desk=Campus.desk?.();if(desk==="capture")inbox54();else if(desk==="tasks")missions();else if(desk==="center")messageCenter();else if(desk==="peers")peerSpace();else if(desk==="brief")briefPage();else if(desk==="sync")wireless();else if(desk==="backup")backupPage();else if(desk==="growth")growth();else if(typeof initial==="string")workspace(initial);else render();if(notice)flash(notice)
 }catch{
  main.replaceChildren(card(title('校园资料暂时无法打开'),p('已保留原文件，请返回后重试。')))
 }

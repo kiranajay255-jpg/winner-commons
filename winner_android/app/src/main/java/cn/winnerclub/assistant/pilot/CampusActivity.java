@@ -170,6 +170,31 @@ public final class CampusActivity extends LocalActivity {
         }
         @JavascriptInterface public String desk(){return getIntent().getStringExtra("desk");}
         @JavascriptInterface public String searchTerm(){return getIntent().getStringExtra("personalSearch");}
+        // Device-only capture. Serialize writes across open WebViews and reject stale revisions.
+        private final DraftStore inbox54=new DraftStore(CampusActivity.this,"capture54");
+        private String revision54;
+        @JavascriptInterface public String read54(){
+            synchronized(CampusActivity.class){
+                try{
+                    String raw=inbox54.load("items");
+                    revision54=DraftStore.hash(raw);
+                    return raw;
+                }catch(Exception failure){revision54=null;return "!";}
+            }
+        }
+        @JavascriptInterface public boolean save54(String value){
+            synchronized(CampusActivity.class){
+                try{
+                    if(value==null||value.length()>64000||revision54==null)return false;
+                    if(!revision54.equals(DraftStore.hash(inbox54.load("items"))))return false;
+                    if(new JSONObject(value).getJSONArray("rows").length()>80)return false;
+                    inbox54.save("items",value);
+                    if(!value.equals(inbox54.load("items")))return false;
+                    revision54=DraftStore.hash(value);
+                    return true;
+                }catch(Exception failure){return false;}
+            }
+        }
         @JavascriptInterface public String personal(){
             try{
                 String value=plans.load("list");

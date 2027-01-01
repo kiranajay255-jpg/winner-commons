@@ -563,6 +563,7 @@ public final class LocalHubActivity extends LocalActivity {
         String detail=new String[]{java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("M 月 d 日  EEEE",java.util.Locale.CHINA)),"群消息与团队工作","文件、知识与创作","账号、设备与偏好"}[tab];
         TextView sub=text(detail,14,0xff52666d,false);sub.setPadding(0,dp(2),0,dp(13));body.addView(sub);
         if(tab==0){
+            body.addView(link("＋ 一句话收集    ·    今日重点",()->openDesk("capture")));
             appearance().add(body);
             String order=homeOrder();
             boolean simple=style().getBoolean("simple41",memberFirst&&!style().contains("blocks38")&&!style().contains("deck"));
@@ -696,6 +697,7 @@ public final class LocalHubActivity extends LocalActivity {
             change.setOnClickListener(v->switchLayout());mode.addView(change);body.addView(mode);
         }else body.addView(sub);
         if(tab==0){
+            body.addView(link("＋ 一句话收集    ·    今日重点",()->openDesk("capture")));
             appearance().add(body);
             card(body,"云工作区","原账号登录 · 自动准备离线资料",()->launch(CloudDesk.class));
             if(memberFirst)card(body,"个人工作空间","我的日程 · 甘特图 · 本周回顾",this::personal);
